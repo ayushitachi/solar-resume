@@ -16,7 +16,10 @@ import { Ship, RATE } from './ship';
 import { Inside } from './inside';
 import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
+import { Quality } from './quality';
 import { Pace } from './pace';
+import { fetchModels } from './figure';
+import { MODELS } from './desert';
 import { voyageLog as log } from './log';
 import { Timeline } from './timeline';
 import { Visitors } from './visitors';
@@ -289,10 +292,10 @@ const renderer = new THREE.WebGLRenderer({
 });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade pass does the conversion
 renderer.toneMapping = THREE.NoToneMapping;
-const fullRatio = () => Math.min(devicePixelRatio, small ? 1.5 : 1.75);
-const pace = new Pace(fullRatio(), 0.55);
+/** How much to draw: 2 is everything, 1 suits phones, and 0 is for anything that falls behind. */
+const quality = new Quality(small);
+const pace = new Pace(quality.ratio, 0.55);
 const jobs = new Jobs();
-const quality = { high: !small };
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(40, 1, 0.12, 9000);
@@ -903,7 +906,12 @@ const residents = (w: Land): Folk[] =>
 /** Everyone on a world who has something to say. */
 const locals = (w: Land) => w.places.flatMap((p) => p.folk);
 function groundFor(w: Land) {
-  const id = w.key;
+  const id = w.key,
+    kept = grounds.get(id);
+  if (kept?.settled && kept.level !== quality.level && !(surface.on && kept === surface.ground)) {
+    kept.dispose();
+    grounds.delete(id);
+  } // built for another level of detail
   if (grounds.has(id)) {
     const g = grounds.get(id)!;
     grounds.delete(id);
@@ -921,7 +929,7 @@ function groundFor(w: Land) {
         w.key,
         { tints: w.places.map((p) => p.tint), countries: w.places.map((p) => p.spots.length), folk: residents(w) },
         tex.moon,
-        quality.high,
+        quality.level,
       ),
     );
   }
@@ -932,7 +940,9 @@ const rehearsal = new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatTyp
  * Get a place ready to be seen: compile its shaders in the background, work out its terrain, and draw it once
  * out of sight so that everything is on the graphics card. Landing without this would stop the picture dead.
  */
-function prepare(w: Land): Promise<void> {
+async function prepare(w: Land): Promise<void> {
+  if (w.key === 'afrek')
+    await fetchModels(quality.level > 1 ? MODELS.flatMap((m) => [m, `${m}-light`]) : MODELS.map((m) => `${m}-light`));
   const g = groundFor(w);
   return (g.ready ||= (async () => {
     // Browsers without background compiling do it at the first drawing instead, which is why things are drawn one by one.
@@ -1274,8 +1284,18 @@ function standOn(w: Land, place: Place, spot = 0) {
   endDive();
   grade.uniforms.uExposure.value = EXPOSURE[w.key] ?? 0.95;
   grade.uniforms.uWarp.value = 0;
+  if (g.fine) film35(0.3, 0.55, 1);
+  else film35();
+}
+/** How the picture is finished: dark corners, grain and contrast. */
+function film35(corner = 0.62, grain = 1, punch = 0) {
+  const { uCorner, uGrain, uPunch } = grade.uniforms;
+  uCorner.value = corner;
+  uGrain.value = grain;
+  uPunch.value = punch;
 }
 function standOff() {
+  film35();
   setPace('space');
   leaveFoot();
   surface.on = false;
@@ -2199,6 +2219,14 @@ function setSound(on?: boolean) {
   $('sound').setAttribute('aria-pressed', String(score.on));
 }
 $('sound').addEventListener('click', () => setSound());
+const showDetail = () => ($('detail').textContent = `Detail: ${quality.choice}`);
+showDetail();
+$('detail').addEventListener('click', () => {
+  quality.next();
+  showDetail();
+  pace.reset(quality.ratio);
+  setSize();
+});
 
 // Throwing a comet: press where it starts, pull toward where it should go.
 const AIM_POINTS = 421;
@@ -3301,7 +3329,7 @@ function resize() {
   });
 }
 addEventListener('resize', () => {
-  if (!still) pace.reset(fullRatio());
+  if (!still) pace.reset(quality.ratio);
   resize();
 });
 
@@ -3414,6 +3442,7 @@ function frame(dt: number) {
       );
     g.camera.updateMatrixWorld();
     g.camera.matrixWorldInverse.copy(g.camera.matrixWorld).invert();
+    g.before(renderer, dt);
   }
   U.uPix.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / (innerHeight * pace.ratio);
   U.uScale.value = (innerHeight * pace.ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360));
@@ -3428,6 +3457,15 @@ function frame(dt: number) {
   placeTags();
   placeChips();
   placeBubble();
+}
+
+/** The lowest resolution was not enough. Drop detail in the distance first, and build the next place with less in it. */
+function lighten() {
+  pace.strained = false;
+  if (!surface.on || quality.choice !== 'auto') return;
+  const g = underfoot();
+  if (g.detail > 0.4) g.detail *= 0.7;
+  else if (g.level === quality.level) quality.ease();
 }
 
 let last = 0,
@@ -3448,6 +3486,7 @@ function loop(now: number) {
     jobs.tick();
     pace.rest(); // the extra work is ours, not the scene's
   } else if (pace.frame(raw)) resized = true;
+  else if (pace.strained) lighten();
 }
 
 /** Everything that would otherwise cause a pause later: pictures, shaders, and the six painted worlds. */
@@ -3526,6 +3565,18 @@ if (still)
     visitors,
     byKey,
     draw: () => composer.render(),
+    /** How many invalid pixels the scene holds now, before anything hides them. */
+    broken: () => {
+      const t = composer.readBuffer.width ? new THREE.WebGLRenderTarget(480, 270, { type: THREE.FloatType }) : null,
+        px = new Float32Array(480 * 270 * 4);
+      if (!t) return -1;
+      renderer.setRenderTarget(t);
+      renderer.render(scenePass.scene, scenePass.camera);
+      renderer.readRenderTargetPixels(t, 0, 0, 480, 270, px);
+      renderer.setRenderTarget(null);
+      t.dispose();
+      return px.reduce((n, v) => n + (Number.isFinite(v) && v < 4096 ? 0 : 1), 0);
+    },
     renderer,
     ratio: (r: number) => {
       pace.reset(r);

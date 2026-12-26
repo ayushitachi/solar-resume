@@ -5,6 +5,7 @@ import type { Folk, View } from '../types';
 import type { Ground } from './ground';
 import type { Realm, XZ } from './realm';
 import { BEING } from './life';
+import { Act, type Cloth, Figures } from './figure';
 import { ball, BODY, box, build, C, DARK, lathe, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
 
 const ARM = 7; // swings from the shoulder
@@ -221,7 +222,9 @@ export interface Resident {
   up?: number;
 }
 export interface Cast {
-  model: THREE.BufferGeometry;
+  /** What people look like: one shape for all, or sculpted figures shared out between them. */
+  model?: THREE.BufferGeometry;
+  models?: string[];
   robes: string[];
   trims: string[];
   /** Where the ones who have something to say stand. up: at this height, not on the ground. */
@@ -248,6 +251,10 @@ interface Soul extends XZ {
   /** Which speaker this is. */
   voice?: number;
   stuck: number;
+  /** Which sculpted model they use, and which copy of it. */
+  cast?: [model: number, copy: number];
+  /** Speed right now, where people gather it and lose it gradually. */
+  now?: number;
 }
 
 export class Crowd {
@@ -257,7 +264,9 @@ export class Crowd {
   room = 0;
   private souls: Soul[] = [];
   private herd: Soul[] = [];
-  private troupe: Troupe;
+  private troupe?: Troupe;
+  /** Sculpted people, one troupe for each model. */
+  private figures: Figures[] = [];
   private beasts?: Troupe;
   private shades: Shades;
   private clock = 20;
@@ -315,7 +324,15 @@ export class Crowd {
       dress();
     }
     this.roam = cast.herd?.roam ?? 26;
-    this.troupe = new Troupe(ground, LAND, cast.model, 2.5, looks);
+    if (cast.models) {
+      const shared: Cloth[][] = cast.models.map(() => []);
+      this.souls.forEach((p, i) => {
+        p.speed = 2.1 + R() * 0.6; // a walk at a natural pace for their height
+        const k = i % shared.length;
+        p.cast = [k, shared[k].push(looks[i]) - 1];
+      });
+      this.figures = cast.models.map((m, k) => new Figures(ground, LAND, m, shared[k]));
+    } else this.troupe = new Troupe(ground, LAND, cast.model!, 2.5, looks);
     if (cast.herd) {
       const { at, size, hides, model } = cast.herd,
         coats = at.map((a) => {
@@ -368,7 +385,7 @@ export class Crowd {
       R = this.ground.random,
       at = { x: 0, z: 0 };
     this.clock += dt;
-    const step = (p: Soul, i: number, troupe: Troupe, shade: number) => {
+    const step = (p: Soul, i: number, troupe: Troupe | undefined, shade: number) => {
       const dx = p.to.x - p.x,
         dz = p.to.z - p.z,
         d = Math.hypot(dx, dz),
@@ -376,7 +393,8 @@ export class Crowd {
       let pose = Pose.Idle,
         want: number;
       if (go) {
-        const v = Math.min(p.speed * dt, d);
+        if (p.cast) p.now = (p.now ?? 0) + (Math.min(p.speed, 0.4 + d * 0.9) - (p.now ?? 0)) * Math.min(1, dt * 2.6);
+        const v = Math.min((p.now ?? p.speed) * dt, d);
         at.x = p.x + (dx / d) * v;
         at.z = p.z + (dz / d) * v;
         if (solids.clear(at, 0.45)) {
@@ -398,6 +416,7 @@ export class Crowd {
       } else {
         pose = p.to.pose;
         want = p.to.face;
+        if (p.now) p.now = 0;
       }
       if (this.near(p, 9) && p.voice !== undefined) want = Math.atan2(this.guest.x - p.x, this.guest.z - p.z);
       if (this.room && p.up === undefined && this.near(p, this.room)) {
@@ -411,9 +430,28 @@ export class Crowd {
       }
       p.gait += ((go ? 1 : 0) - p.gait) * Math.min(1, dt * 6);
       p.stride += (dt * p.speed * 2.5) / (p.size * 0.5);
-      p.turn += Math.atan2(Math.sin(want - p.turn), Math.cos(want - p.turn)) * Math.min(1, dt * 5);
+      p.turn += Math.atan2(Math.sin(want - p.turn), Math.cos(want - p.turn)) * Math.min(1, dt * (p.cast ? 3.2 : 5));
       p.y = p.up ?? f.stand(p.x, p.z);
-      troupe.set(i, p.x, p.y, p.z, p.turn, p.stride, p.gait, pose, p.size);
+      if (p.cast) {
+        const [k, copy] = p.cast,
+          near = this.near(p, 11),
+          to = Math.atan2(this.guest.x - p.x, this.guest.z - p.z) - p.turn,
+          look = near ? Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(to), Math.cos(to)))) : 0; // heads turn to whoever comes by
+        this.figures[k].set(
+          copy,
+          p.x,
+          p.y,
+          p.z,
+          p.turn,
+          near && p.voice !== undefined ? Act.Talk : pose,
+          p.size,
+          1,
+          look,
+        );
+        this.shades.set(shade, p.x, p.y, p.z, this.ground.shadows ? 0 : p.size * 0.3);
+        return;
+      }
+      troupe!.set(i, p.x, p.y, p.z, p.turn, p.stride, p.gait, pose, p.size);
       this.shades.set(shade, p.x, p.y, p.z, p.size * 0.3);
     };
     this.souls.forEach((p, i) => {
@@ -444,7 +482,8 @@ export class Crowd {
       }
       step(p, i, this.beasts!, this.souls.length + i);
     });
-    this.troupe.send();
+    this.troupe?.send();
+    for (const f of this.figures) f.send();
     this.beasts?.send();
     this.shades.send();
   }

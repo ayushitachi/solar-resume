@@ -1,0 +1,61 @@
+# Art direction
+
+One look for all nine worlds. Afrek wears it now. The other eight still have their first look, and their entries below are
+the plan for them.
+
+## The idea
+
+**A small visitor in a very large, quiet place.** Think of the wide shots in _Dune_ and _Interstellar_: one low light, few
+colours, a lot of air, and something enormous on the horizon. The worlds should feel real enough to stand in, and strange
+enough to remember.
+
+Three rules decide most questions:
+
+1. **Scale first.** Every view has something close, something the size of a person, and something far too big.
+2. **One light tells the story.** A single strong source per world, low or to the side, never behind the visitor's back.
+3. **Fewer, better things.** Remove a prop before adding one. What stays gets a proper shape, material and shadow.
+
+## What every world shares
+
+| Part      | Rule                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------- |
+| Light     | Warm key against cool shade, or the other way round. Shade is never black and never grey: it takes the sky's colour |
+| Shadow    | Everything that stands on the ground casts one. It is what fixes a figure to the place                              |
+| Colour    | Two main hues and one accent. The accent is only for the visitor, and for what the visitor should walk to           |
+| Air       | Distance fades into the sky's colour, brighter towards the light and cooler away from it                            |
+| Materials | Each has a large pattern, a middle one and a fine one, and the fine one fades before it can shimmer                 |
+| Figures   | Real proportions, cloth with folds, no floating parts. Made in `tools/sculpt`                                       |
+| Movement  | Weight before speed. Feet stay where they land, big things start and stop slowly, cloth and dust follow late        |
+| Camera    | A person carrying a camera: it lags, leads into the walk and leans a little into a turn. It never jumps             |
+| Picture   | Light grain, soft corners, glow only from what is truly bright                                                      |
+| Meaning   | The landmarks and the resume facts they stand for do not change. The look serves them                               |
+
+## World by world
+
+| World   | Light                                       | Colours, then accent                | The enormous thing                      | What to rebuild first                                     |
+| ------- | ------------------------------------------- | ----------------------------------- | --------------------------------------- | --------------------------------------------------------- |
+| Afrek   | Low side Sun through dust                   | Pale gold, slate blue. Orange       | Wild worms, cliffs, a ringed giant      | Done                                                      |
+| Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Buildings with depth and lit rooms, wet streets, haze     |
+| Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Trunks, bark and roots, real leaf shapes, ground cover    |
+| Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Waves with weight and foam, the ship's timber and sails   |
+| Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |
+| Kōrero  | Glow-worms, and three lighthouse beams      | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Rock columns, beams in mist, still water with reflections |
+| Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Sand that forms sound patterns, wood, brass and strings   |
+| Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Coral and weed shapes, drifting specks, the manta's skin  |
+| Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Moon dust and rock, sharp shadows, the dragon's wings     |
+
+## Keeping it light
+
+- **Level 2** is for computers: sharp shadows near and far, full models close by.
+- **Level 1** is for phones and small computers: one shadow sample, smaller shadow pictures and the light models only.
+- **Level 0** is for anything that still falls behind: no cast shadows and no footprints. The light and colours stay the same.
+- A world may add about 2.5 MB on a computer and 1 MB on a phone. It loads only when someone lands there.
+- Every shader ends by throwing away invalid pixels. `window.solar.broken()` counts them in a test, and it must say 0.
+
+## Moving a world over
+
+1. Take pictures of it as it is, near and far, still and moving.
+2. Choose where the light stands, then get the ground and the sky right with nothing on them.
+3. Rebuild the landmarks, then people, then the ride.
+4. Add shadows, dust and tracks.
+5. Compare with the first pictures. Check level 0, a phone screen and `broken()`.

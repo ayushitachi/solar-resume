@@ -36,6 +36,11 @@ npm run format
 | `src/engine/ride.ts`                                                            | What a ride is. `worm.ts`, `sail.ts` and `flyer.ts` hold the rides themselves    |
 | `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                             |
 | `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                       |
+| `src/engine/figure.ts`                                                          | Sculpted people and animals, and how they walk, ride and sit                     |
+| `src/engine/sand.ts`                                                            | The light, air, sand and sky of Afrek, the first world with the new look         |
+| `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                  |
+| `src/engine/quality.ts`                                                         | How much to draw on this device                                                  |
+| `tools/sculpt/`                                                                 | Makes the models in `public/models/`                                             |
 | `src/engine/trailmap.ts`                                                        | The small round map in the corner                                                |
 | `src/engine/models.ts`                                                          | Shapes that people, animals and houses are built from                            |
 | `src/engine/ship.ts`                                                            | The ship and its autopilot                                                       |
@@ -79,6 +84,13 @@ still go straight to it.
 
 To add one, extend `Realm`, give it a layout and the shape of its ground in GLSL, and add it to the lists by world number in
 `ground.ts` and `life.ts`.
+
+## How the worlds should look
+
+[docs/ART.md](docs/ART.md) holds the art direction for all nine. Afrek follows it already.
+
+Its people, camels and tents are shapes described in code in `tools/sculpt/figures.mjs`. After changing one, run
+`npm run sculpt -- explorer` to make that model again, or `npm run sculpt` for all of them, and commit what it writes.
 
 ## Visitor stars
 
@@ -134,7 +146,8 @@ It uses Three.js directly, with no UI framework, because nearly all the time goe
 - **Shaders compile early**, in the background where the browser can, and each object is drawn once out of sight. The first
   frame of a landing then has nothing new to do.
 - **Each scene has its own resolution.** `Pace` lowers it only where a device falls behind.
-
+- **Less is drawn on slower devices.** `Quality` picks a level for the device, and the Detail button beside the timeline
+  overrides it. If the lowest resolution is still too slow, distant figures lose detail first, then the next landing drops a level.
 - **Broken pixels stay put.** One invalid number in a shader makes one bad pixel, and the glow pass can spread it into a black
   screen. The glow and the final grade both skip such pixels. New shaders should still clamp anything that goes into `pow()`.
 

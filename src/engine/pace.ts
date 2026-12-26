@@ -11,6 +11,8 @@ export class Pace {
   private kind = '';
   private times: number[] = [];
   private skip = SETTLE;
+  /** The scene is slow even at the lowest resolution, so there must be less of it. */
+  strained = false;
 
   constructor(
     private full: number,
@@ -27,6 +29,7 @@ export class Pace {
     if (kind === this.kind) return false;
     const before = this.ratio;
     this.kind = kind;
+    this.strained = false;
     this.rest();
     return this.ratio !== before;
   }
@@ -48,7 +51,8 @@ export class Pace {
     // The middle value, so a single long frame is not mistaken for a slow device.
     const middle = this.times.sort((a, b) => a - b)[WINDOW >> 1];
     this.rest();
-    if (middle < SLOW || this.ratio <= this.least) return false;
+    this.strained = middle >= SLOW && this.ratio <= this.least;
+    if (middle < SLOW || this.strained) return false;
     const step = Math.max(0.7, Math.min(0.88, Math.sqrt(1 / 60 / middle)));
     this.scales.set(this.kind, (this.scales.get(this.kind) ?? 1) * step);
     return true;
@@ -58,6 +62,7 @@ export class Pace {
   reset(full: number): void {
     this.full = full;
     this.scales.clear();
+    this.strained = false;
     this.rest();
   }
 }

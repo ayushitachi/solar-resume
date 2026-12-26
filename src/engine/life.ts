@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { Folk, Triple, View } from '../types';
 import type { Ground } from './ground';
-import { ant, BODY, bird, boat, box, build, C, LIGHT, type Piece, person, train, tree, V } from './models';
+import { bird, C, V } from './models';
 
 // Where something is right now. aA: from and to on the ground. aB: speed, phase, size, height at the start.
 // aD: how it moves, which way it faces, height at the end, and whether heights are measured from zero or the ground.
@@ -106,7 +106,7 @@ const MOTE = (LAND: string) => ({
 uniform float uPx; attribute vec4 aS; varying vec3 vC; varying float vA;
 void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 #if MOTE == 0
-  float fall = fract(s.y - uTime * (.020 + .014 * k)); w = vec3(mod(s.x * 130. + uTime * (2. + 2. * k) + sin(uTime * .8 + k * 40.) * 2.5, 130.) - 50., fall * 64. + 1., -s.z * 110. + 6. + sin(uTime * .5 + k * 60.) * 2.); vC = mix(vec3(1., .46, .58), vec3(1., .78, .80), k) * .55; size = .20; vA = smoothstep(0., .1, fall) * smoothstep(1., .85, fall) * (.5 + .5 * abs(sin(uTime * 2. + k * 70.)));
+  float fall = fract(s.y - uTime * (.020 + .014 * k)); w = vec3(s.x * 130. + uTime * (2. + 2. * k) + sin(uTime * .8 + k * 40.) * 2.5, fall * 64. + 1., s.z * 130. + sin(uTime * .5 + k * 60.) * 2.); w.xz = mod(w.xz - cameraPosition.xz + 65., 130.) - 65. + cameraPosition.xz; vC = mix(vec3(1., .46, .58), vec3(1., .78, .80), k) * .55; size = .20; vA = smoothstep(0., .1, fall) * smoothstep(1., .85, fall) * (.5 + .5 * abs(sin(uTime * 2. + k * 70.)));
 #elif MOTE == 1
   w = vec3(s.x * 120. - 40. + sin(uTime * .31 + k * 50.) * 4., 0., -s.z * 130. - 8. + cos(uTime * .27 + k * 80.) * 4.); w.y = land(w.xz) + .6 + s.y * s.y * 9. + sin(uTime * .8 + k * 30.) * .6; vC = mix(uTintA, vec3(1., .85, .5), z) * 1.5; size = .16; vA = pow(.5 + .5 * sin(uTime * (.8 + k) + k * 90.), 4.);
 #elif MOTE == 2
@@ -155,8 +155,6 @@ export interface Being extends Dress {
   fixed?: number;
   /** 0 stands, 1 walks, 2 circles and 3 leaps. */
   way?: number;
-  /** Stays, even if it blocks the view of someone talking. */
-  keep?: boolean;
   lamp?: Lamp | null;
   pack?: boolean;
 }
@@ -192,8 +190,7 @@ export class Life {
     this.defs = { SUNLIGHT: sun, FILL: fill, PALE: pale, GLOWC: lamp, WEAVE: weave };
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
     this.many = ground.high ? 1 : 0.45;
-    if (ground.realm) ground.realm.furnish(this);
-    else this.city(folk);
+    ground.realm.furnish(this);
     this.finish();
   }
   n(k: number) {
@@ -203,32 +200,7 @@ export class Life {
     return list[Math.floor(this.R() * list.length) % list.length];
   }
 
-  /** Does this stand between a speaker and the visitor who came to listen? */
-  private inTheWay(q: Pick<Being, 'at' | 'to' | 'way' | 'size'>) {
-    const a = V(q.at[0], 0, q.at[1]),
-      b = q.to && !q.way ? V(q.to[0], 0, q.to[1]) : a,
-      p = V();
-    return this.people.some(({ head, view }) => {
-      for (let i = 0; i <= 6; i++) {
-        p.lerpVectors(head, view.eye, i / 5).setY(0);
-        const d = b.clone().sub(a),
-          t = d.lengthSq() ? Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / d.lengthSq())) : 0;
-        if (p.distanceTo(d.multiplyScalar(t).add(a)) < Math.min(q.size, 5) * 0.55 + 0.9) return true;
-      }
-      return false;
-    });
-  }
   add(model: THREE.BufferGeometry, things: Being[], being = 0) {
-    if (this.ground.biome !== 0) things = things.filter((q) => q.keep || !this.inTheWay(q));
-    else
-      things = things.filter(
-        (q) =>
-          q.keep ||
-          !q.fixed ||
-          q.way ||
-          q.to ||
-          !this.people.some((p) => Math.hypot(p.head.x - q.at[0], p.head.z - q.at[1]) < 1.7),
-      );
     if (!things.length) return;
     const g = new THREE.InstancedBufferGeometry(),
       a: number[] = [],
@@ -369,32 +341,6 @@ export class Life {
     this.ground.scene.add(m);
   }
   /** Someone who will talk to you. */
-  private speaker(
-    i: number,
-    x: number,
-    y: number,
-    z: number,
-    size: number,
-    spot: number,
-    things: Being[],
-    looks: Dress,
-  ) {
-    things.push({
-      keep: true,
-      at: [x, z],
-      y,
-      fixed: 1,
-      size,
-      turn: Math.atan2(this.ground.views[spot].eye.x - x, this.ground.views[spot].eye.z - z) * 0.8,
-      ...looks,
-      lamp: { o: [0.17 * size, 0.42 * size, 0.2 * size], size: size * 0.9 },
-    });
-    const e = this.ground.views[spot].eye,
-      a = Math.atan2(e.x - x, e.z - z),
-      far = size * 4.4,
-      eye = V(x + Math.sin(a) * far, y + size * 1.25, z + Math.cos(a) * far);
-    this.people[i] = { head: V(x, y + size * 1.12, z), spot, view: { eye, aim: V(x, y + size * 0.86, z) } };
-  }
   dress(robes: string[], trims: string[]): Dress {
     return { tint: C(this.pick(robes)), trim: C(this.pick(trims)) };
   }
@@ -411,174 +357,5 @@ export class Life {
       })),
       1,
     );
-  }
-
-  // Shigoto. Trains, lantern streets and cherry trees; in the harbour town, ants that carry light along the wires.
-  private city(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      town = g.town,
-      S = g.spots,
-      robes = ['#2b3350', '#5a2c34', '#33443f', '#6a4a35', '#3c3048', '#23303c'],
-      trims = ['#d9a24e', '#c8503c', '#e6d3b0', '#4f8fa0'],
-      looks = () => this.dress(robes, trims),
-      out: Being[] = [];
-    // The streets run between the blocks. People keep to the sides.
-    for (let i = 0; i < this.n(300); i++) {
-      const along = R() < 0.5,
-        lane = (Math.floor(R() * 11) - 3) * 12 + 6 + (R() < 0.5 ? 2.1 : -2.1),
-        from = -16 - R() * 110,
-        len = 26 + R() * 40,
-        dir = R() < 0.5 ? 1 : -1,
-        h = 1.7 * (0.9 + R() * 0.2),
-        a: XZ = along ? [lane, from] : [R() * 90 - 20, -(Math.floor(R() * 10) + 1) * 12 + 6 + (R() < 0.5 ? 2.1 : -2.1)];
-      out.push({
-        at: a,
-        to: along ? [lane, from + len * dir] : [a[0] + len * dir, a[1]],
-        speed: 1.4 + R() * 0.5,
-        size: h,
-        ...looks(),
-        lamp: R() < 0.6 ? { o: [0.17 * h, 0.42 * h, 0.2 * h], size: 1.5 } : null,
-      });
-    }
-    const ledge = (s: { top: number; z: number }): XZ => [s.top * 0.8, s.z + (town ? 6.4 : 8.4) * 0.315],
-      trees: Being[] = [];
-    folk.forEach((f, i) => {
-      const k = f.at ?? Math.min(S.length - 1, i + (town ? 1 : 2)),
-        s = S[k],
-        [y, z] = ledge(s);
-      this.speaker(i, s.x + (i % 2 ? -0.8 : 0.8), y, z, 1.9, k + 1, out, looks());
-    });
-    S.forEach((s) => {
-      const [y, z] = ledge(s),
-        w = town ? 2.0 : 2.7;
-      trees.push(
-        { at: [s.x - w, z - 0.1], y, fixed: 1, size: 3.1, turn: R() * 6, tint: C('#ffb3c4') },
-        { at: [s.x + w, z - 0.2], y, fixed: 1, size: 2.4, turn: R() * 6, tint: C('#ffc4cf') },
-      );
-      for (let k = 0; k < 7; k++) this.light(s.x - w + (k / 6) * w * 2, y + 0.25, z + 0.55, 0.9);
-      if (R() < 0.9) {
-        const h = 1.75;
-        out.push({ at: [s.x + (R() - 0.5) * 2.4, z - 0.1], y, fixed: 1, size: h, turn: R() * 6, ...looks() });
-      }
-    });
-    for (let i = 0; i < this.n(70); i++)
-      trees.push({
-        at: [(Math.floor(R() * 12) - 3) * 12 + 6 + (R() < 0.5 ? 2.7 : -2.7), -12 - R() * 120],
-        size: 4.2 + R() * 2,
-        turn: R() * 6,
-        tint: C(this.pick(['#ffc6d2', '#ffd9de', '#ffb4c6'])),
-      });
-    this.add(tree(), trees);
-    // Festival cords from tower to tower.
-    for (let i = 0; i + 1 < S.length; i++)
-      for (const [h, sag] of town
-        ? [[0.66, 3]]
-        : [
-            [0.62, 4],
-            [0.42, 5],
-          ]) {
-        const a = S[i],
-          b = S[i + 1];
-        this.cord(V(a.x + 3, a.top * h, a.z + 2), V(b.x - 3, b.top * h, b.z + 2), sag, 15, (p, k) =>
-          this.light(p.x, p.y - 0.5, p.z, 2.1, k % 4 ? this.lamp : C('#ff5a3c')),
-        );
-      }
-    if (town) {
-      const ants: Being[] = []; // every ant carries one piece
-      for (let i = 0; i + 1 < S.length; i++) {
-        const a = S[i],
-          b = S[i + 1];
-        for (const [y, dir] of [
-          [0.8, 1],
-          [0.52, -1],
-        ]) {
-          const p: XZ = [a.x + 2.4, a.z + 3],
-            q: XZ = [b.x - 2.4, b.z + 3];
-          this.cord(V(p[0], a.top * y, p[1]), V(q[0], b.top * y, q[1]), 0, 0, () => {});
-          for (let k = 0; k < 9; k++)
-            ants.push({
-              at: dir > 0 ? p : q,
-              to: dir > 0 ? q : p,
-              y: (dir > 0 ? a : b).top * y,
-              y2: (dir > 0 ? b : a).top * y,
-              fixed: 1,
-              phase: k / 9 + i * 0.03,
-              speed: 2.1,
-              size: 2.0,
-              tint: C('#8a3f22'),
-              lamp: { o: [0, 1.28, 0.04], size: 2.2, c: C(k % 3 ? '#9fe6ff' : '#ffd08a') },
-            });
-        }
-      }
-      for (let i = 0; i < this.n(60); i++) {
-        const x = (Math.floor(R() * 8) - 1) * 12 + 6;
-        ants.push({
-          at: [x, -14],
-          to: [x, -130],
-          phase: R(),
-          speed: 3,
-          size: 1.6,
-          tint: C('#8a3f22'),
-          lamp: { o: [0, 1.02, 0.03], size: 1.8, c: C(R() < 0.6 ? '#9fe6ff' : '#ffd08a') },
-        });
-      }
-      this.add(ant(), ants);
-    } else {
-      const rail: Being[] = [],
-        paint = { tint: C('#c9ced6'), trim: C('#e2603c') },
-        line = (z: number, y: number, dir: number, k: number) => {
-          rail.push(
-            {
-              at: [-230 * dir, z],
-              to: [230 * dir, z],
-              y,
-              fixed: 1,
-              speed: 34 + k * 5,
-              phase: k * 0.37,
-              size: 0.95,
-              ...paint,
-            },
-            {
-              at: [-230 * dir, z],
-              to: [230 * dir, z],
-              y,
-              fixed: 1,
-              speed: 34 + k * 5,
-              phase: k * 0.37 + 0.5,
-              size: 0.95,
-              ...paint,
-            },
-          );
-          this.add(
-            build(
-              [box(520, 0.7, 3.2, 0, -0.35, 0), BODY],
-              [box(520, 0.1, 0.06, 0, -0.1, 1.63), LIGHT],
-              ...Array.from({ length: 22 }, (_, i): Piece => [box(0.9, y, 0.9, -252 + i * 24, -y / 2 - 0.4, 0), BODY]),
-            ),
-            [{ at: [6, z], y, fixed: 1, size: 1, tint: C('#2a2624') }],
-          );
-        };
-      line(-30, 11, 1, 0);
-      line(-102, 33, -1, 1);
-      this.add(train(), rail);
-    }
-    this.add(
-      boat(town),
-      Array.from({ length: this.n(16) }, (_, i) => ({
-        at: [(i % 2 ? 3 : -3) + R() * 2, i % 2 ? 20 : -240],
-        to: [0, i % 2 ? -240 : 20],
-        fixed: -1,
-        speed: 2.4 + R(),
-        size: 2.6,
-        tint: C('#4a3020'),
-        trim: C('#33415c'),
-        lamp: { o: [0, 1.56, 1.9], size: 3 },
-      })),
-      2,
-    );
-    this.add(person('shigoto'), out);
-    this.birds(12, 20, -95, 40, town ? 34 : 62, 1.5, C('#e8e2da'));
-    this.motes(0, town ? 200 : 420);
   }
 }

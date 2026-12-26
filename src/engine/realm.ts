@@ -100,7 +100,7 @@ export abstract class Realm {
     /** Height of the ground before its shape is known. */
     private level: number,
   ) {
-    this.plot = ground.plot!;
+    this.plot = ground.plot;
     this.R = ground.random;
   }
   /** Metres covered by the copy of the ground. */
@@ -122,7 +122,13 @@ export abstract class Realm {
       k = j * MAP + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + MAP] * (1 - a) + h[k + MAP + 1] * a) * b;
   }
-  /** The same, for a visitor at height y. A bridge only holds someone who is up on it. */
+  /** The highest thing that something flying has to pass over here. */
+  under(x: number, z: number): number {
+    return this.height(x, z);
+  }
+  /** Is this point inside a building? */
+  walled?(x: number, y: number, z: number): boolean;
+  /** The height of the ground for a visitor who is at height y. A bridge only holds someone who is up on it. */
   floor?(x: number, z: number, y: number): number;
   /** Where people's feet are, which is not the ground on a deck or in a boat. */
   stand(x: number, z: number): number {

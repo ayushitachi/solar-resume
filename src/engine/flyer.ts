@@ -121,6 +121,8 @@ export interface Wings {
   model: THREE.BufferGeometry;
   tint: string;
   trim: string;
+  /** Paper that glows from within. */
+  shine?: number;
   size: number;
   /** Where the visitor sits, measured on the model. */
   seat: THREE.Vector3;
@@ -171,7 +173,7 @@ export class Flyer extends Ride {
       ground,
       LAND,
       wings.model,
-      C(wings.tint),
+      C(wings.tint).multiplyScalar(wings.shine ?? 1),
       C(wings.trim),
       wings.size,
       // The wings bend as they beat. Material 8 is the band of colour on them.
@@ -188,7 +190,7 @@ export class Flyer extends Ride {
     if (!ridden && !Number.isNaN(this.y)) {
       // It comes down beside the visitor, and folds its wings a little.
       const at = this.craft.mesh.position,
-        floor = realm.height(at.x, at.z) + wings.size * 0.17;
+        floor = realm.under(at.x, at.z) + wings.size * 0.17;
       this.y += (floor - this.y) * Math.min(1, dt * 1.6);
       this.flap.value += (-0.25 - this.flap.value) * Math.min(1, dt * 2);
       this.craft.go.value = this.flap.value;
@@ -200,7 +202,7 @@ export class Flyer extends Ride {
     const sin = Math.sin(go.turn),
       cos = Math.cos(go.turn);
     let below = wings.least - wings.high;
-    for (const d of [0, 14, 30, 50]) below = Math.max(below, realm.height(go.x + sin * d, go.z + cos * d) - d * 0.12);
+    for (const d of [0, 14, 30, 50]) below = Math.max(below, realm.under(go.x + sin * d, go.z + cos * d) - d * 0.12);
     const want = below + wings.high,
       was = this.y;
     if (Number.isNaN(this.y)) this.y = want;

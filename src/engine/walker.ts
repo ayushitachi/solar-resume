@@ -63,8 +63,9 @@ export class Walker {
 
   /** Stand here, looking at something. */
   put(x: number, z: number, look: { x: number; z: number }) {
-    const p = { x, z };
+    let p = { x, z };
     this.clear(p);
+    if (!this.carried && this.realm.wet(p.x, p.z)) p = this.nearby(p, 0, (a, b) => !this.realm.wet(a, b)) ?? p;
     this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
     this.turn = Math.atan2(look.x - p.x, look.z - p.z);
     this.yaw = this.turn;
@@ -87,24 +88,24 @@ export class Walker {
     const a = !ride!.flies && solids.clear(p, ride!.room);
     return bounds.clear(p, ride!.room) || a;
   }
+  /** The nearest place to a point that will do. */
+  private nearby(from: { x: number; z: number }, near: number, good: (x: number, z: number) => boolean) {
+    const side = this.turn + Math.PI / 2;
+    for (let far = near; far < near + 26; far += 2)
+      for (let i = 0; i < 12; i++) {
+        const a = side + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.524,
+          p = { x: from.x + Math.sin(a) * far, z: from.z + Math.cos(a) * far };
+        if (good(p.x, p.z)) return p;
+      }
+    return null;
+  }
   /** Get on or off, where that can be done. Returns whether anything changed. */
   mount(on: boolean): boolean {
     const { ride } = this.realm;
     if (!ride?.leave || on === this.riding) return false;
-    // Look around for the nearest place where that works: land to stand on, or room for the ride.
-    const from = on ? this.at : ride.seat,
-      side = this.turn + Math.PI / 2,
-      near = on ? 0 : ride.room + 2.5,
-      p = { x: 0, z: 0 };
-    let found = false;
-    for (let far = near; !found && far < near + 26; far += 2)
-      for (let i = 0; !found && i < 12; i++) {
-        const a = side + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.524;
-        p.x = from.x + Math.sin(a) * far;
-        p.z = from.z + Math.cos(a) * far;
-        found = on ? !ride.blocked(p.x, p.z) : !this.realm.wet(p.x, p.z);
-      }
-    if (!found) return false;
+    const near = on ? 0 : ride.room + 2.5,
+      p = this.nearby(on ? this.at : ride.seat, near, (x, z) => (on ? !ride.blocked(x, z) : !this.realm.wet(x, z)));
+    if (!p) return false;
     this.riding = on;
     this.halt();
     this.goal = null;
@@ -307,7 +308,10 @@ export class Walker {
     let clear = far;
     const things = ride?.flies ? this.realm.bounds : this.realm.solids;
     for (let d = 1.2; d <= far; d += 0.4)
-      if (things.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {
+      if (
+        things.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35) ||
+        this.realm.walled?.(head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d)
+      ) {
         clear = Math.max(1.6, d - 0.6);
         break;
       }

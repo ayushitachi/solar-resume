@@ -26,7 +26,7 @@ export const WORLDS: World[] = [
     topic: 'Work',
     word: 'Japanese, 仕事: work',
     color: '#ffc27a',
-    lead: 'A world that never switches off. Two cities, one for each team I have built with.',
+    lead: 'A world that never switches off. One city on two sides of a river: the capital for one team I have built with, the harbour town for the other.',
     custom: {
       word: 'Otsukaresama',
       means: 'Japanese: thank you for your hard work',
@@ -135,7 +135,6 @@ export const WORLDS: World[] = [
     topic: 'Skills',
     word: 'Finnish: skill',
     color: '#8fe0c0',
-    open: true,
     lead: 'One forest goes right round this world. Every giant tree in it is a skill, and each kind of craft has a season of its own. In Finland anyone may walk in any forest, so go where you like.',
     custom: {
       word: 'Talkoot',
@@ -271,7 +270,6 @@ export const WORLDS: World[] = [
   },
   {
     key: 'srishti',
-    open: true,
     name: 'Srishti',
     topic: 'Projects',
     word: 'Sanskrit, सृष्टि: creation',
@@ -357,7 +355,6 @@ export const WORLDS: World[] = [
   },
   {
     key: 'afrek',
-    open: true,
     name: 'Afrek',
     topic: 'Achievements',
     word: 'Icelandic: achievement',
@@ -398,11 +395,6 @@ export const WORLDS: World[] = [
           },
         ],
         lead: 'The ads were running with no way to see what they did. I designed the tracking from scratch. Each pulse is a click on its way through it.',
-        at: [
-          [15, -52, 15],
-          [38, -96, 21],
-          [17, -158, 33],
-        ],
         spots: [
           { name: 'Ad click', text: 'Every dollar starts here. Before this, the trail also ended here.' },
           { name: 'Tag Manager', text: 'Google Tag Manager catches the click and the campaign behind it.' },
@@ -472,7 +464,6 @@ export const WORLDS: World[] = [
   },
   {
     key: 'yachay',
-    open: true,
     name: 'Yachay',
     topic: 'Education',
     word: 'Quechua: to learn, to know',
@@ -521,7 +512,6 @@ export const WORLDS: World[] = [
       means: 'Māori: hospitality, looking after your guests',
       text: 'There is a fire at the foot of every light, and a place kept beside it for whoever lands.',
     },
-    open: true,
     links: [
       ['Email Ayush', 'mailto:ayushc010@gmail.com'],
       ['LinkedIn', 'https://www.linkedin.com/in/ayush-choudhary-779a6b21b/'],

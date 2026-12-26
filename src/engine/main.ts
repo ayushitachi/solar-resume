@@ -890,19 +890,17 @@ const here = () => {
 };
 type Site = { name: string; text?: string };
 /** Landmarks on the ground at a place. */
-const landmarks = (place: Place): Site[] => place.spots!;
+const landmarks = (place: Place): Site[] => place.spots;
 /** On an open world, one landscape holds every place. This is where a place's own landmarks start in the list of them all. */
 const offset = (w: Land, place: Place) =>
-  w.open ? w.places.slice(0, w.places.indexOf(place)).reduce((n, p) => n + p.spots!.length, 0) : 0;
+  w.places.slice(0, w.places.indexOf(place)).reduce((n, p) => n + p.spots.length, 0);
 /** Everyone who stands on the same ground, each at a landmark counted over the whole of it. */
-const residents = (w: Land, place: Place): Folk[] =>
-  w.open
-    ? w.places.flatMap((p) => p.folk.map((f, i) => ({ ...f, at: offset(w, p) + (f.at ?? i % p.spots!.length) })))
-    : locals(w, place);
-/** Everyone at a place who has something to say. On an open world, that is everyone at all of them. */
-const locals = (w: Land, place: Place) => (w.open ? w.places.flatMap((p) => p.folk) : place.folk);
-function groundFor(w: Land, place: Place) {
-  const id = w.open ? w.key : place.key;
+const residents = (w: Land): Folk[] =>
+  w.places.flatMap((p) => p.folk.map((f, i) => ({ ...f, at: offset(w, p) + (f.at ?? i % p.spots.length) })));
+/** Everyone on a world who has something to say. */
+const locals = (w: Land) => w.places.flatMap((p) => p.folk);
+function groundFor(w: Land) {
+  const id = w.key;
   if (grounds.has(id)) {
     const g = grounds.get(id)!;
     grounds.delete(id);
@@ -914,23 +912,11 @@ function groundFor(w: Land, place: Place) {
       old[1].dispose();
       grounds.delete(old[0]);
     }
-    const spots = w.open
-        ? w.places.flatMap((p) => p.spots!)
-        : landmarks(place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
-      i = w.places.indexOf(place);
     grounds.set(
       id,
       new Ground(
         w.key,
-        {
-          spots,
-          tints: w.open ? w.places.map((p) => p.tint) : [place.tint],
-          countries: w.open ? w.places.map((p) => p.spots!.length) : undefined,
-          seed: w.open ? 3 : i,
-          style: w.open ? 0 : i,
-          small: place.key === 'feedants',
-          folk: residents(w, place),
-        },
+        { tints: w.places.map((p) => p.tint), countries: w.places.map((p) => p.spots.length), folk: residents(w) },
         tex.moon,
         quality.high,
       ),
@@ -943,8 +929,8 @@ const rehearsal = new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatTyp
  * Get a place ready to be seen: compile its shaders in the background, work out its terrain, and draw it once
  * out of sight so that everything is on the graphics card. Landing without this would stop the picture dead.
  */
-function prepare(w: Land, place: Place): Promise<void> {
-  const g = groundFor(w, place);
+function prepare(w: Land): Promise<void> {
+  const g = groundFor(w);
   return (g.ready ||= (async () => {
     // Browsers without background compiling do it at the first drawing instead, which is why things are drawn one by one.
     if (!still && renderer.extensions.has('KHR_parallel_shader_compile')) await within(8000, g.compile(renderer));
@@ -963,18 +949,16 @@ function prepare(w: Land, place: Place): Promise<void> {
     g.settled = true;
   })());
 }
-/** While someone reads about a world, get its places ready one at a time. */
+/** While someone reads about a world, get its landscape ready. */
 async function prepareAhead(key: string) {
-  for (const place of world(key).places?.slice(0, small ? 1 : 4) ?? []) {
-    await wait(400);
-    if (state.mode !== key || state.place || surface.busy) return;
-    await prepare(landAt(key), place);
-  }
+  if (!world(key).places) return;
+  await wait(400);
+  if (state.mode === key && !state.place && !surface.busy) await prepare(landAt(key));
 }
 /** Wait for a place, using a black screen to work faster. */
-async function readyToLand(w: Land, place: Place) {
+async function readyToLand(w: Land) {
   jobs.rate = 4;
-  await prepare(w, place);
+  await prepare(w);
   jobs.rate = 1;
 }
 const HOLE_BASE = Math.atan2(HOLE.at.x, HOLE.at.z); // looks at the hole with our Sun behind it
@@ -1276,7 +1260,7 @@ function standOn(w: Land, place: Place, spot = 0) {
   state.place = place.key;
   state.spot = spot;
   state.hover = null;
-  const g = (surface.ground = groundFor(w, place));
+  const g = (surface.ground = groundFor(w));
   if (!g.baked) g.bake(renderer).forEach((slice) => slice());
   setPace(`ground ${w.key}`);
   surface.on = true;
@@ -1320,13 +1304,13 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
   const w = landAt(worldKey),
     place = placeOf(w, placeKey),
     at = spot || 0;
-  if (state.place && w.open && state.mode === worldKey) return travel(place, spot || 0);
+  if (state.place && state.mode === worldKey) return travel(place, spot || 0);
   if (state.place) {
     surface.busy = true;
     closePanel();
-    prepare(w, place);
+    prepare(w);
     await dim(1, 700, w.color);
-    await readyToLand(w, place);
+    await readyToLand(w);
     surface.busy = false;
   } else {
     if (state.mode !== worldKey) await go(worldKey, { instant });
@@ -1334,7 +1318,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
     surface.busy = true;
     closePanel();
     if (!instant && !reduced) {
-      prepare(w, place);
+      prepare(w);
       document.body.classList.add('flying');
       dive.at = byKey[worldKey].spots[w.places.indexOf(place)];
       score.muffle(2.1);
@@ -1342,7 +1326,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
       await new Promise((ok) => setTimeout(ok, 900));
       await dim(1, 900, w.color);
     }
-    await readyToLand(w, place);
+    await readyToLand(w);
     surface.busy = false;
   }
   markNav(worldKey);
@@ -1408,15 +1392,9 @@ async function leaveGround(instant?: boolean, toShip?: boolean) {
 }
 /** Glide to a landmark. 0 is the view over the whole place. */
 function visitSpot(i: number) {
-  const { w, place } = here(),
+  const { place } = here(),
     all = landmarks(place);
-  if (w.open) return travel(place, (i + all.length + 1) % (all.length + 1));
-  state.spot = (i + all.length + 1) % (all.length + 1);
-  underfoot().focus = null;
-  hush();
-  talk.next = state.elapsed + 5;
-  Object.assign(rig, { gy: 0, gp: 0 });
-  showSpot();
+  return travel(place, (i + all.length + 1) % (all.length + 1));
 }
 
 // ---------------------------------------------------------------- on foot
@@ -1436,28 +1414,28 @@ function arriveOnFoot(w: Land, place: Place, spot: number) {
   const g = underfoot();
   $('foot').hidden = false;
   foot.map ??= new Trailmap($('map'), () => (foot.reading ? tuck() : unfold()));
-  foot.map.show(w, g.realm!);
-  g.walker!.onRound = () => say(`You have been right round ${w.name}.`, 5000);
-  g.walker!.riding = !!g.realm!.ride;
+  foot.map.show(w, g.realm);
+  g.walker.onRound = () => say(`You have been right round ${w.name}.`, 5000);
+  g.walker.riding = !!g.realm.ride;
   showMount();
   standBeside(w, place, spot);
-  if (!still && !reduced) setTimeout(() => surface.on && say(g.realm!.words[small ? 'touch' : 'keys'], 9000), 4200);
+  if (!still && !reduced) setTimeout(() => surface.on && say(g.realm.words[small ? 'touch' : 'keys'], 9000), 4200);
 }
 /** Put the visitor in front of a landmark, or at the entrance of a country when the spot is 0. */
 function standBeside(w: Land, place: Place, spot: number) {
   const g = underfoot(),
-    { spots, trails, gates } = g.realm!.plot,
+    { spots, trails, gates } = g.realm.plot,
     c = w.places.indexOf(place);
   if (spot) {
     const s = spots[offset(w, place) + spot - 1],
-      { ride } = g.realm!,
-      far = ride && g.walker!.riding ? ride.stop : 22,
+      { ride } = g.realm,
+      far = ride && g.walker.riding ? ride.stop : 22,
       inward = Math.atan2(-s.x, -s.z) + 0.12;
-    g.walker!.put(s.x + Math.sin(inward) * far, s.z + Math.cos(inward) * far, s);
+    g.walker.put(s.x + Math.sin(inward) * far, s.z + Math.cos(inward) * far, s);
   } else {
     const p = gates[c],
       t = trails[c];
-    g.walker!.put(p.x, p.y, { x: t[Math.min(t.length - 1, 42)].x, z: t[Math.min(t.length - 1, 42)].y });
+    g.walker.put(p.x, p.y, { x: t[Math.min(t.length - 1, 42)].x, z: t[Math.min(t.length - 1, 42)].y });
   }
   state.place = place.key;
   state.spot = spot;
@@ -1509,16 +1487,16 @@ function unfold() {
 /** Get on or off whatever carries the visitor here. */
 function swap() {
   const me = walker();
-  if (!me || !underfoot().realm!.ride?.leave) return;
-  if (!me.mount(!me.riding)) return say(underfoot().realm!.words.no ?? 'There is nowhere to land here.', 3000);
+  if (!me || !underfoot().realm.ride?.leave) return;
+  if (!me.mount(!me.riding)) return say(underfoot().realm.words.no ?? 'There is nowhere to land here.', 3000);
   showMount();
   if (foot.reading) tuck();
 }
 function showMount() {
-  const { ride, words } = underfoot().realm!,
+  const { ride, words } = underfoot().realm,
     b = $('mount');
   b.hidden = !ride?.leave;
-  b.textContent = (underfoot().walker!.riding ? words.off : words.on) ?? '';
+  b.textContent = (underfoot().walker.riding ? words.off : words.on) ?? '';
 }
 function leaveFoot() {
   document.body.classList.remove('roaming');
@@ -1529,7 +1507,7 @@ function leaveFoot() {
 }
 /** What the visitor has come across. */
 function lookAround(w: Land, at: THREE.Vector3) {
-  const { plot, crowd, words, ride } = underfoot().realm!,
+  const { plot, crowd, words, ride } = underfoot().realm,
     reach = ride && walker()!.riding ? ride.reach : 18;
   let best = -1,
     d = foot.beside >= 0 ? reach * 1.3 : reach;
@@ -1544,7 +1522,7 @@ function lookAround(w: Land, at: THREE.Vector3) {
   const away = plot.hearts.map((h) => Math.hypot(h.x - at.x, h.y - at.z)),
     c =
       best >= 0
-        ? w.places.findIndex((p, i) => best < offset(w, p) + p.spots!.length && i >= 0)
+        ? w.places.findIndex((p, i) => best < offset(w, p) + p.spots.length && i >= 0)
         : away.indexOf(Math.min(...away)),
     place = w.places[c];
   if (place.key !== state.place && (best >= 0 || Math.hypot(at.x, at.z) > 50)) {
@@ -1557,7 +1535,7 @@ function lookAround(w: Land, at: THREE.Vector3) {
     const card = $('find');
     card.hidden = best < 0;
     if (best >= 0) {
-      const spot = place.spots![best - offset(w, place)],
+      const spot = place.spots[best - offset(w, place)],
         fresh = foot.map!.find(best);
       state.spot = best - offset(w, place) + 1;
       card.style.setProperty('--tone', place.tint);
@@ -1702,7 +1680,7 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         'spots',
         landmarks(place).map((p, i) => {
           const li = el('li'),
-            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.open ? 0 : i + 1));
+            b = button('', p.name, () => visitSpot(i + 1));
           li.append(b);
           if (p.text) li.append(el('p', '', p.text));
           return li;
@@ -1743,7 +1721,7 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
     place.folk.forEach((f, i, all) => {
       p.append(
         i ? (i === all.length - 1 ? ' or ' : ', ') : '',
-        button('plain', f.name, () => meet(locals(w as Land, place).indexOf(f))),
+        button('plain', f.name, () => meet(locals(w as Land).indexOf(f))),
       );
     });
     box.append(p);
@@ -1782,7 +1760,10 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   panel.scrollTop = 0;
   panel.style.opacity = '1';
   if (place && !(quiet && chips.length))
-    showChips((w as Land).open ? (w as Land).places.flatMap((p) => p.spots!) : landmarks(place), underfoot());
+    showChips(
+      (w as Land).places.flatMap((p) => p.spots),
+      underfoot(),
+    );
   if (place) showSpot();
   else if (w.places) showPins(w as Land);
   if (key === 'hole') sendSignal();
@@ -1811,7 +1792,7 @@ function showSpot() {
     if (on && !still) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
   const w = state.place ? here().w : null,
-    first = w?.open ? offset(w, here().place) : 0;
+    first = w ? offset(w, here().place) : 0;
   chips.forEach((c, i) => {
     if (c.top && c.local === undefined) c.node.classList.toggle('on', state.spot > 0 && state.spot + first === i + 1);
   });
@@ -2007,14 +1988,14 @@ function showChips(all: Site[], ground: Ground) {
   const { w } = here(),
     /** A landmark, counted over the whole ground. */
     visit = (i: number) => {
-      const p = w.open && w.places.findLast((q) => offset(w, q) <= i);
+      const p = w.places.findLast((q) => offset(w, q) <= i);
       if (p) travel(p, i - offset(w, p) + 1);
       else visitSpot(i + 1);
     };
   all.forEach((s, i) => pin('station', s.name, '', () => visit(i), { top: ground.tops[i] }));
   ground.life.people.forEach((p, i) => {
-    const { w, place } = here(),
-      who = locals(w, place)[i],
+    const { w } = here(),
+      who = locals(w)[i],
       c = pin('local', who.name, '', () => meet(i), { top: p.head, local: i });
     c.node.title = `${who.name}, ${who.role}`;
   });
@@ -2025,8 +2006,8 @@ function showChips(all: Site[], ground: Ground) {
 // The people here talk: when asked, and now and then by themselves.
 const talk = { who: -1, until: 0, next: 0, turn: 0, w: 0, h: 0 };
 function speak(i: number, asked?: boolean) {
-  const { w, place } = here(),
-    who = locals(w, place)[i],
+  const { w } = here(),
+    who = locals(w)[i],
     b = $('bubble');
   if (!who) return;
   b.replaceChildren(el('p', 'name', `${who.name}, ${who.role}`), el('p', '', who.says));
@@ -2691,7 +2672,7 @@ async function startVoyage() {
   sharpen('shigoto');
   for (const s of SHOTS)
     if (s.space === undefined && film.on) {
-      await prepare(landAt(s.world), placeOf(landAt(s.world), s.place));
+      await prepare(landAt(s.world));
       await wait(250);
     } // ready before their cut comes
 }

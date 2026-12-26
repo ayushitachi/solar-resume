@@ -520,7 +520,6 @@ export class Sea extends Realm {
     life.add(
       boat(false),
       this.speakers.map((s) => ({
-        keep: true,
         at: [s.x, s.z],
         y: 0.1,
         size: 4.6,

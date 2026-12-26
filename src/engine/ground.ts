@@ -9,6 +9,7 @@ import { Walker } from './walker';
 import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
 import { DESERT, DESERT_FLOOR, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
+import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
@@ -37,7 +38,7 @@ ${DESERT}
 ${SEA_GLSL}
 ${PEAKS}
 ${CAVE}
-float river(float z){ return -34. + sin(z * .021 + uSeed) * 16. + sin(z * .009) * 22.; }
+${RIVER}
 float raw(vec2 p){
 #if BIOME == 0
   return smoothstep(9., 13., abs(p.x - river(p.y))) * 1.6 - 1.6;
@@ -269,8 +270,6 @@ void main(){
 #if THING == 2
   float w = uTime * 1.6 + aB.w * 30.; vec3 k = normalize(position); float bulge = sin(k.y * 4. + w) * .045 + sin(k.x * 5. - w * 1.2) * .035; q *= 1. + bulge; m = normalize(m + vec3(cos(k.x * 5. - w * 1.2) * .16, -cos(k.y * 4. + w) * .16, 0.));
   vec3 at = aA.xyz; at.y += sin(uTime * .7 + aB.w * 20.) * aB.x * .12; if (aB.x < 2.){ float rise = fract(uTime * (.018 + .03 * aB.w) + aB.w * 7.); at.y = mix(-130., 190., rise); q *= smoothstep(0., .1, rise) * smoothstep(1., .8, rise); }
-#elif THING == 1
-  float lean = (aB.w - .5) * .5; q.x += q.y * lean * step(aB.w, .97); vec3 at = aA.xyz; at.y += max(land(aA.xz), -1.) - aB.y * .06;
 #else
   vec3 at = aA.xyz;
 #endif
@@ -293,13 +292,6 @@ void main(){
   float top = vS.y * (.5 - vP.y); float edge = smoothstep(.55, .15, top) * (1. - float(roof)); c += mix(vTint, vec3(1., .8, .5), .15) * edge * (.10 + mark * 4.);
   if (mark > .5 && !roof){ vec2 q = abs(vP.xz) * 2.; float corner = smoothstep(.93, .97, max(min(q.x, q.y), 0.)); c += mix(vTint, vec3(1., .8, .5), .15) * corner * 1.1; float band = smoothstep(.985, 1., sin(vW.y * .42 - uTime * 1.2)); c += mix(vTint, vec3(1.), .3) * band * 1.2; }
   c += vec3(1., .10, .04) * float(roof) * step(.80, vS.w) * exp(-dot(vP.xz, vP.xz) * 60.) * pow(.5 + .5 * sin(uTime * 2.2 + vS.w * 50.), 8.) * 2.5;
-#elif THING == 1
-  // A crystal: light bends through it and collects at the edges.
-  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fn, rd) > 0.) fn = -fn; float fr = .05 + .95 * pow(1. - min(max(dot(fn, -rd), 0.), 1.), 4.), y = vP.y; vec3 in1 = refract(rd, fn, 1. / 1.45), t2 = pow(vTint, vec3(1.35)) + .03;
-  vec3 back = haze(normalize(vec3(in1.x, abs(in1.y) + .05, in1.z))); float veins = pow(vnoise(vW * vec3(.7, .35, .7) + fn * 2.), 3.); float big = step(.97, vS.w);
-  c = back * mix(vec3(1.), vTint, .75) * .75 + t2 * (.10 + .55 * smoothstep(.75, 0., y) + veins * 1.6) * (.45 + big * .9) + t2 * big * .5 * pow(.5 + .5 * sin(uTime * 1.1 - y * 7.), 6.);
-  c = mix(c, haze(reflect(rd, fn)) * 1.4, fr); c += vec3(1., .92, .85) * (pow(max(dot(reflect(rd, fn), uSunDir), 0.), 40.) * 3.5 + square(max(dot(fn, uSunDir), 0.)) * .22);
-  vec3 b = fwidth(fn); c += mix(vTint, vec3(1.), .5) * smoothstep(.05, .5, length(b)) * .5;
 #elif THING == 2
   // A drop: the whole sky, upside down, inside it.
   float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = haze(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
@@ -317,7 +309,7 @@ void main(){
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`;
 
-const LAND_SOFT = 120; // metres around the centre where the baked ground is sharpest
+const LAND_SOFT = 240; // metres around the centre where the baked ground is sharpest
 const LAND_REACH = 1700;
 const TILES = 4; // the bake is cut into this many squares each way, one per frame
 
@@ -352,32 +344,30 @@ export interface Thing {
   tint: THREE.Color;
 }
 interface Plan {
-  spots: { name: string; at?: Triple }[];
-  /** One colour for each spot, or one for all of them. */
+  /** One colour for each place on the world. */
   tints: string[];
-  seed?: number;
-  style?: number;
-  small?: boolean;
+  /** How many landmarks each place has. */
+  countries: number[];
   folk?: Folk[];
-  /** On a world with one open landscape: how many landmarks each of its places has. */
-  countries?: number[];
 }
+
+/** Every world grows from this number. */
+export const SEED = 3;
 
 export class Ground {
   /** The open landscape, on a world that has one. */
-  realm?: Realm;
-  plot?: Layout;
+  realm!: Realm;
+  plot: Layout;
   /** How thick the air is here. */
   mist: number;
   /** The visitor, where they can move about. */
-  walker?: Walker;
+  walker: Walker;
   /** Settles when this ground can be shown without a pause. */
   ready?: Promise<void>;
   settled = false;
   baked = false;
   biome: number;
   high: boolean;
-  town: boolean;
   random: () => number;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -401,42 +391,28 @@ export class Ground {
   private bakeTarget?: THREE.WebGLRenderTarget;
   private bakeScene?: THREE.Scene;
 
-  constructor(
-    worldKey: string,
-    { spots, tints, seed = 0, style = 0, small = false, folk = [], countries }: Plan,
-    moon: THREE.Texture,
-    high: boolean,
-  ) {
-    const biome = (this.biome = KINDS[worldKey]),
-      n = spots.length;
+  constructor(worldKey: string, { tints, countries, folk = [] }: Plan, moon: THREE.Texture, high: boolean) {
+    const biome = (this.biome = KINDS[worldKey]);
+    let seed = SEED * 7919 + 77;
     this.random = () => {
       seed = (seed * 16807 + 11) % 2147483647;
       return (seed & 0xfffff) / 0xfffff;
     };
-    const start = seed;
-    seed = seed * 7919 + 77;
     this.high = high;
-    this.town = small;
     this.folk = folk;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = FOG[biome];
-    if (countries) this.plot = [layout, layout, water, dunes, mountain, cavern][biome](countries);
-    this.spots = spots.map((s, i) => {
-      if (this.plot) return this.plot.spots[i];
-      if (s.at) return { x: s.at[0], z: s.at[1], top: s.at[2] };
-      const side = i - (n - 1) / 2,
-        x = side * (biome === 5 ? 36 : 27) + 14,
-        z = -66 - (i % 2) * 30 - Math.abs(side) * 4;
-      return { x, z, top: [small ? 40 : 66, 25, 23, 21, 22, 27][biome] - (i % 3) * 3 };
-    });
+    this.plot = [streets, layout, water, dunes, mountain, cavern][biome](countries);
+    this.spots = this.plot.spots;
     const base = [0, LEVEL, 0, 5, 0, 5][biome],
+      n = this.spots.length,
       room = Math.max(MAX, n);
     this.uniforms = {
       uTime: { value: 0 },
       uGuest: { value: new THREE.Vector3() },
       uYaw: { value: 0 },
-      uSeed: { value: start },
+      uSeed: { value: SEED },
       uFog: { value: FOG[biome] },
       uSunDir: { value: new THREE.Vector3(...SUN[biome]).normalize() },
       uMoon: { value: moon },
@@ -453,13 +429,12 @@ export class Ground {
       BIOME: biome,
       COUNT: n,
       SPOTS: room,
-      STYLE: style,
       SHADOW: high ? 24 : 12,
       FAN: biome === 1 ? '1.5' : '1.15',
     };
     if (biome !== 0 && biome !== 2) this.setUpBake(high ? 2048 : 1024); // city streets are flat, and the sea never keeps still
     const floor = new THREE.Mesh(
-      biome === 4 ? rings(high) : grid(this.plot ? (high ? 400 : 240) : high ? 560 : 300),
+      biome === 4 ? rings(high) : grid(high ? 400 : 240),
       this.material(FLOOR, { side: THREE.DoubleSide }),
     );
     const sky = new THREE.Mesh(dome, this.material(SKYDOME, { side: THREE.BackSide, depthWrite: false }));
@@ -469,15 +444,13 @@ export class Ground {
     sky.renderOrder = 2;
     this.scene.add(floor, sky);
     this.colours = tints.map((t) => new THREE.Color(t).convertSRGBToLinear());
-    this.views = this.plot?.views ?? [this.wide(), ...this.spots.map((s, i) => this.closeUp(s, i))];
+    this.views = this.plot.views;
     this.tops = this.spots.map((s) => new THREE.Vector3(s.x, s.top + 1.4, s.z));
     [this.city, this.wood, this.drops, this.sands, this.peaks, this.coast][biome].call(this);
     if (biome === 3) this.wind(high ? 2400 : 800);
     this.life = new Life(this, worldKey, folk, LAND);
-    if (this.realm) {
-      this.realm.settle(folk);
-      this.walker = new Walker(this, this.realm, LAND);
-    }
+    this.realm.settle(folk);
+    this.walker = new Walker(this, this.realm, LAND);
     this.eye = this.views[0].eye.clone();
     this.aim = this.views[0].aim.clone();
   }
@@ -485,9 +458,9 @@ export class Ground {
   private setUpBake(size: number) {
     this.bakeTarget = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false });
     const float = (n: number) => n.toFixed(6),
-      soft = this.plot ? 240 : LAND_SOFT; // an open landscape is walked all over
+      soft = LAND_SOFT;
     Object.assign(this.defines, {
-      LAND_CENTRE: this.plot ? 'vec2(0.)' : 'vec2(12., -35.)',
+      LAND_CENTRE: 'vec2(0.)',
       LAND_SOFT: float(soft),
       LAND_LOG: float(Math.log(1 + LAND_REACH / soft)),
       LAND_SIZE: float(size / 2),
@@ -515,7 +488,7 @@ export class Ground {
       scene = this.bakeScene;
     if (!target || !scene) return [];
     const size = target.width / TILES;
-    const more = this.realm?.bake(renderer) ?? [];
+    const more = this.realm.bake(renderer);
     const tiles = Array.from({ length: TILES * TILES }, (_, i) => () => {
       target.scissorTest = true;
       target.scissor.set((i % TILES) * size, Math.floor(i / TILES) * size, size, size);
@@ -533,40 +506,6 @@ export class Ground {
       defines: { ...this.defines, ...defines },
       ...extra,
     });
-  }
-
-  // Camera positions: one that takes in everything, then one for each landmark.
-  private wide(): View {
-    const b = this.biome,
-      y = [this.town ? 30 : 40, 25, 15, 23.5, 12, 17][b],
-      z = [34, 22, 16, 9, 12, 26][b] + Math.max(0, this.spots.length - 4) * 7;
-    return {
-      eye: new THREE.Vector3(2, y, z),
-      aim: new THREE.Vector3(
-        b === 3 ? 18 : 12 - Math.max(0, this.spots.length - 3) * 5,
-        [27, 14, 13, 19.5, 17, 17][b],
-        -92,
-      ),
-    };
-  }
-  private closeUp(s: Landmark, i: number): View {
-    const b = this.biome,
-      back = [44, 35, 34, 42, 35, 39][b],
-      side = (i % 2 ? 1 : -1) * [15, 8, 8, 9, 9, 11][b];
-    return {
-      eye: new THREE.Vector3(s.x + side, [s.top * 0.62, 17, 9, 24, 8, 12][b], s.z + back),
-      aim: new THREE.Vector3(s.x, s.top * [0.74, 0.53, 0.52, 0.64, 0.5, 0.57][b], s.z),
-    };
-  }
-  /** Is this point in the way of a camera, or between a camera and its landmark? */
-  blocks(x: number, z: number, room: number) {
-    const near = (a: { x: number; z: number }, b: { x: number; z: number }) => {
-      const dx = b.x - a.x,
-        dz = b.z - a.z,
-        t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-      return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < room;
-    };
-    return this.views.slice(1).some((v, i) => near(v.eye, this.spots[i])) || near(this.views[0].eye, { x: 12, z: -20 });
   }
 
   add(geometry: THREE.BufferGeometry, things: Thing[], kind: number): Shaded {
@@ -596,61 +535,9 @@ export class Ground {
   }
 
   private city() {
-    const R = this.random,
-      things: Thing[] = [],
-      seed = this.uniforms.uSeed.value,
-      river = (z: number) => -34 + Math.sin(z * 0.021 + seed) * 16 + Math.sin(z * 0.009) * 22,
-      reach = this.high ? 30 : 20;
-    for (let i = -reach; i <= reach; i++)
-      for (let j = -46; j <= 5; j++) {
-        const x = i * 12,
-          z = j * 12; // blocks sit between the streets
-        if (Math.abs(x - river(z)) < 19 || this.spots.some((s) => Math.hypot(x - s.x, z - s.z) < 11)) continue;
-        const pull = Math.max(...this.spots.map((s) => Math.exp(-Math.hypot(x - s.x, z - s.z) / 46))),
-          far = Math.min(1, Math.hypot(x, z + 80) / 420),
-          count = R() < 0.55 ? 1 : 2,
-          clear = this.blocks(x, z, 13);
-        for (let k = 0; k < count; k++) {
-          let h =
-            (this.town ? 4 : 7) +
-            R() ** 2.4 * (this.town ? 16 : 34) +
-            pull * (this.town ? 12 : 26) * R() +
-            (R() > 0.965 ? 24 : 0) * (this.town ? 0.4 : 1) +
-            far * R() * 16;
-          if (clear) h = Math.min(h, this.town ? 7 : 11);
-          const w = count === 1 ? 5.4 + R() * 2.2 : 3.1 + R() * 0.8,
-            off = count === 1 ? 0 : k ? 2 : -2;
-          things.push({
-            at: [x + off, h / 2 - 0.2, z + (count === 1 ? 0 : R() * 2 - 1)],
-            size: [w, h, count === 1 ? w * (0.8 + R() * 0.2) : 6.8],
-            tone: R() * 0.98,
-            tint: this.colours[0],
-          });
-          if (h > 34 && !clear)
-            things.push({
-              at: [x + off, h + 2.4, z],
-              size: [w * 0.55, 5.4, w * 0.5],
-              tone: R() * 0.98,
-              tint: this.colours[0],
-            });
-        }
-      }
-    this.spots.forEach((s, i) => {
-      // each landmark steps inward as it climbs
-      const tint = this.colours[i % this.colours.length],
-        w = this.town ? 6.4 : 8.4;
-      [
-        [1, 0, 0.52],
-        [0.76, 0.52, 0.8],
-        [0.5, 0.8, 1],
-      ].forEach(([k, a, b]) =>
-        things.push({ at: [s.x, (s.top * (a + b)) / 2, s.z], size: [w * k, s.top * (b - a), w * k], tone: 1, tint }),
-      );
-    });
-    this.add(new THREE.BoxGeometry(1, 1, 1), things, 0);
-    this.traffic(this.high ? 520 : 200);
+    this.realm = new City(this, LAND);
   }
-  private traffic(count: number) {
+  traffic(count: number) {
     // lights moving between the towers
     const p = new Float32Array(count * 3).map(() => this.random()),
       g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
@@ -661,7 +548,7 @@ export class Ground {
           vertexShader:
             LAND +
             `varying vec3 vC; void main(){ vec3 s = position; float lane = floor(s.y * 7.), dir = mod(lane, 2.) < 1. ? 1. : -1., cross = step(4., lane); float a = fract(s.x + uTime * (.012 + .010 * hash13(vec3(lane, 1., 1.))) * dir) * 520. - 260.; float b = floor((s.z - .5) * 9.) * 24. + 6.;
-  vec3 w = mix(vec3(a, 14. + lane * 5. + s.z * 2., b - 100.), vec3(b + 6., 12. + lane * 4. + s.z * 2., a - 130.), cross); vC = mix(vec3(1., .18, .06), vec3(1., .85, .62), step(.0, dir)); vec4 m = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * m; gl_PointSize = clamp(260. / -m.z, 1.5, 9.); vC *= exp(-max(-m.z - 40., 0.) * .006); }`,
+  vec2 far = cameraPosition.xz; vec3 w = mix(vec3(a, 14. + lane * 5. + s.z * 2., b + floor(far.y / 24.) * 24.), vec3(b + floor(far.x / 24.) * 24., 12. + lane * 4. + s.z * 2., a), cross); vec2 q = mod(w.xz - far + 260., 520.) - 260. + far; w.xz = mix(vec2(q.x, w.z), vec2(w.x, q.y), cross); vC = mix(vec3(1., .18, .06), vec3(1., .85, .62), step(.0, dir)); vec4 m = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * m; gl_PointSize = clamp(260. / -m.z, 1.5, 9.); vC *= exp(-max(-m.z - 40., 0.) * .006); }`,
           fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * exp(-d * d * 5.) * 2.2, 1.); }`,
         },
         { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
@@ -774,7 +661,7 @@ export class Ground {
   live(time: number, dt: number) {
     this.uniforms.uTime.value = time;
     this.uniforms.uPx.value = this.pixels;
-    this.realm?.update(dt, this.camera.position);
+    this.realm.update(dt, this.camera.position);
   }
 
   /** at: 0 for the whole place, 1 and up for a landmark. drop: 1 while still falling out of the sky. */
@@ -811,10 +698,10 @@ export class Ground {
       this.beams.forEach((b, i) => {
         b.rotation.y = -time * (0.32 + i * 0.05) - i * 2.1 - 0.6;
       });
-    this.realm?.update(dt, c.position);
+    this.realm.update(dt, c.position);
   }
   dispose() {
-    this.realm?.dispose();
+    this.realm.dispose();
     this.bakeTarget?.dispose();
     for (const root of [this.scene, this.bakeScene])
       root?.traverse((o) => {

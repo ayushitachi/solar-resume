@@ -94,7 +94,9 @@ float chladni(vec2 q){ return cos(q.x * 2.) * cos(q.y * 3.) - cos(q.x * 3.) * co
 float ringing(vec2 p){ return chladni(p * .0165 + (vnoise(vec3(p * .010, 2.)) - .5) * 1.1); }
 float stage(vec2 p){ float d = 1e3; ${STAGES.map((s) => `d = min(d, distance(p, ${at2(s)}) - ${f1(s.r)});`).join(' ')} return d; }
 float town(vec2 p){ float d = 1e3; ${TOWNS.map((s) => `d = min(d, distance(p, ${at2(s)}) - ${f1(s.r)});`).join(' ')} return d; }
-float road(vec2 p){ vec2 a, b; float d = 1e3; ${ROAD.slice(1)
+float road(vec2 p){ if (p.x < 30. || p.x > 190. || p.y < -56. || p.y > 74.) return 1e3; vec2 a, b; float d = 1e3; ${ROAD.slice(
+  1,
+)
   .map(
     (q, i) =>
       `a = ${at2(ROAD[i])}; b = ${at2(q)} - a; d = min(d, length(p - a - b * clamp(dot(p - a, b) / dot(b, b), 0., 1.)));`,
@@ -338,8 +340,8 @@ export class Song extends Realm {
       beat: 0.3,
       glide: 0.6,
       back: 13,
-      reach: 40,
-      stop: 48,
+      reach: 50,
+      stop: 56,
     });
     ride.craft.mesh.material = carried(ground, LAND, C('#17131a'), C('#8a3f4a'));
     ground.shadows?.cast(ride.craft.mesh);

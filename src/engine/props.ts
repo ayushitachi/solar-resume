@@ -445,8 +445,8 @@ export const sprout = () =>
           [0, 16.8, 8],
         ],
         (t) => bell(0.5, 7)(t) * 0.55,
-        44,
-        18,
+        26,
+        11,
       ),
       Stuff.Brass,
     ],
@@ -762,14 +762,14 @@ export function drum() {
         Stuff.Hide,
         0.8,
       ],
-      [hoop(1.075, 0.03, 1.0), Stuff.Brass],
+      [hoop(1.075, 0.03, 1.0, 30, 5), Stuff.Brass],
       // A mast on the roof, for the strings of lamps.
       [rod(V(0, 1.27, 0), V(0, 2.06, 0), 0.02, 0.013, 8), Stuff.Rosewood],
       [hoop(0.05, 0.022, 1.3, 12, 6), Stuff.Brass],
       [ball(0.032, 0.032, 0.032, 0, 2.07, 0, 8), Stuff.Brass],
-      [hoop(1.05, 0.028, 0.14), Stuff.Rope],
-      [hoop(wall(0.52) + 0.012, 0.022, 0.52), Stuff.Rope],
-      [hoop(wall(0.56) + 0.012, 0.022, 0.56), Stuff.Rope],
+      [hoop(1.05, 0.028, 0.14, 30, 5), Stuff.Rope],
+      [hoop(wall(0.52) + 0.012, 0.022, 0.52, 30, 5), Stuff.Rope],
+      [hoop(wall(0.56) + 0.012, 0.022, 0.56, 30, 5), Stuff.Rope],
     ];
   for (let i = 0; i < n; i++) {
     const at = (k: number, r: number, y: number): THREE.Vector3 =>
@@ -811,7 +811,7 @@ export function drum() {
       put = (g: THREE.BufferGeometry) => g.translate(0, 0.56, wall(0.5) + 0.02).rotateY(a);
     out.push(
       [put(new THREE.CircleGeometry(0.12, 20)), Stuff.Light],
-      [put(new THREE.TorusGeometry(0.13, 0.022, 8, 24)), Stuff.Brass],
+      [put(new THREE.TorusGeometry(0.13, 0.022, 5, 18)), Stuff.Brass],
     );
   }
   return join(out);
@@ -820,7 +820,7 @@ export function drum() {
 export function palm(rich: boolean) {
   const out: Part[] = [],
     fronds = rich ? 19 : 12,
-    leaves = rich ? 15 : 8,
+    leaves = rich ? 11 : 8,
     lean = (t: number): Point => [Math.sin(t * 1.3) * 0.1, t * 0.8, Math.sin(t * 2.4) * 0.018];
   out.push(
     [
@@ -876,7 +876,7 @@ export function palm(rich: boolean) {
             .clone()
             .lerp(tip, 0.45)
             .add(V(0, size * 0.09, 0)),
-          w = fwd.clone().multiplyScalar(rich ? 0.0088 : 0.015),
+          w = fwd.clone().multiplyScalar(rich ? 0.0105 : 0.015),
           up = V().crossVectors(tip.clone().sub(from), fwd).multiplyScalar(s).normalize();
         if (up.y < 0) up.negate();
         const corners = [from, mid.clone().add(w), mid.clone().sub(w), mid.clone().sub(w), mid.clone().add(w), tip];

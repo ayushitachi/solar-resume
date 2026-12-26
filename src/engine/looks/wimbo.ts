@@ -54,8 +54,11 @@ void main(){
   float rock = smoothstep(400., 440., far) * smoothstep(.12, .26, steep), m = ringing(p), pulse = beat(p);
   // Sand lies along the lines that stay still. Between them the plate shows, crossed by the same pattern again and again, each time smaller.
   float level2 = min(smoothstep(0., 9., on), smoothstep(-6., 4., away)) * smoothstep(4., 9., way); vec2 bend = (broad.rg - .5) * .8 + (mid.rg - .5) * .08;
-  vec3 f1 = figure(p * .150 + bend, .150, 26., dist), f2 = figure(p * .60 + 3., .60, 16., dist);
-  float deep = exp(-m * m * 3.4), bare = level2 * smoothstep(.62, .30, deep + (mid.r - .5) * .30) * (1. - smoothstep(380., 430., far)), cover = clamp(1. - bare * (1. - clamp(f1.z * 1.25 + f2.z * .30 * (1. - smoothstep(20., 60., dist)) + (fine.r - .5) * .22 + (grain.r - .5) * .7 * near, 0., 1.)), 0., 1.);
+  float deep = exp(-m * m * 3.4), bare = level2 * smoothstep(.62, .30, deep + (mid.r - .5) * .30) * (1. - smoothstep(380., 430., far)), cover = 1., small = smoothstep(90., 45., dist); vec3 f1 = vec3(0.), f2 = vec3(0.);
+  if (bare > .01){
+    f1 = figure(p * .150 + bend, .150, 26., dist); if (small > 0.) f2 = figure(p * .60 + 3., .60, 16., dist) * vec3(small, small, 1.);
+    cover = clamp(1. - bare * (1. - clamp(f1.z * 1.25 + f2.z * .30 * (1. - smoothstep(20., 60., dist)) + (fine.r - .5) * .22 + (grain.r - .5) * .36 * near, 0., 1.)), 0., 1.);
+  }
   float along = dot(p, WIND), across = dot(p, vec2(-WIND.y, WIND.x)), warp = (mid.r - .5) * 1.5 + m * 7.5, x1 = (along + warp) / 3.1 + sin(across * .16 + mid.r * 3.) * .10, x2 = (along + warp * .9 + (texture2D(uDetail, p * .057).r - .5) * .62) / .40 + sin(across * 1.1 + mid.r * 9.) * .11;
   float slip = smoothstep(.10, .20, steep) * smoothstep(.0, .25, lee), calm = (1. - slip) * (1. - rock) * (1. - bare), r1 = ripple(x1, fwidth(x1)) * (.35 + .65 * broad.r), r2 = ripple(x2, fwidth(x2)) * smoothstep(.20, .58, mid.r * .6 + broad.r * .4) * smoothstep(-2., 12., on); vec3 n = slope;
   n.xz -= WIND * (r1 * .070 + r2 * .17) * calm; n.xz -= (f1.xy * .150 * .42 + f2.xy * .60 * .030) * bare;

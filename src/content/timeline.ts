@@ -1,5 +1,5 @@
 // When each world came to be. Dates come from the resume. "today" is for anything without a date yet:
-// it joins at the end of the timeline. Give Droplet a date here and Srishti will be born on it.
+// it joins at the end of the timeline.
 
 /** A year and month, such as '2023-06', or 'today'. */
 export type When = `${number}-${number}` | 'today';
@@ -14,7 +14,7 @@ export const BORN: Record<string, [when: When, size: number][]> = {
   ],
   afrek: [['today', 1]],
   taito: [['today', 1]],
-  srishti: [['today', 1]],
+  srishti: [['2025-10', 1]], // Droplet
   korero: [['today', 1]],
   hole: [['today', 1]],
 };
@@ -51,9 +51,15 @@ export const ERAS: Era[] = [
     text: 'I join PocketPills, and the world of work grows to its full size.',
   },
   {
+    when: '2025-10',
+    stop: 'Droplet',
+    title: 'Something of my own',
+    text: 'I build Droplet, a cloud IDE that gives each user a private machine. The world of projects begins.',
+  },
+  {
     when: 'today',
     stop: 'Today',
     title: 'The whole system',
-    text: 'Skills, projects and achievements, each with a world of its own.',
+    text: 'Skills and achievements join in, each with a world of its own.',
   },
 ];

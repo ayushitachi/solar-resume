@@ -18,6 +18,8 @@ export interface Store {
   all(): Promise<Star[]>;
   put(star: Star): Promise<void>;
   remove(id: string): Promise<void>;
+  /** Note a visit, unless this address already has `most` of them after `since`. Says whether it was allowed. */
+  allow(who: string, most: number, since: number): Promise<boolean>;
 }
 interface Options {
   store: Store;
@@ -58,6 +60,7 @@ async function same(a: string, b: string) {
 
 async function read(request: Request): Promise<Record<string, unknown> | null> {
   if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
+  if (Number(request.headers.get('content-length')) > MOST_BYTES) return null;
   const text = await request.text();
   if (text.length > MOST_BYTES) return null;
   try {
@@ -69,15 +72,6 @@ async function read(request: Request): Promise<Record<string, unknown> | null> {
 }
 
 export function starsApi({ store, key }: Options) {
-  const recent = new Map<string, number[]>(); // when each address last left a star; kept in memory only
-  const tooMany = (who: string) => {
-    const hourAgo = Date.now() - 3_600_000;
-    for (const [k, times] of recent) if (times.at(-1)! < hourAgo) recent.delete(k);
-    const times = (recent.get(who) ?? []).filter((t) => t > hourAgo);
-    if (times.length >= MOST_AN_HOUR) return true;
-    recent.set(who, [...times, Date.now()]);
-    return false;
-  };
   const isOwner = async (request: Request) => {
     const given = request.headers.get('authorization')?.replace(/^Bearer /, '');
     return !!key && !!given && same(given, key);
@@ -102,7 +96,8 @@ export function starsApi({ store, key }: Options) {
       if ([...name].length > LIMITS.name || [...message].length > LIMITS.message) return no(400, 'That is too long.');
       const star: Star = { id: crypto.randomUUID(), name, message, at: new Date().toISOString(), approved: false };
       if (body.website) return json({ id: star.id }, 201); // a field people can't see, so only a bot fills it in
-      if (tooMany(who)) return no(429, 'That is a lot of stars. Try again in an hour.');
+      if (!(await store.allow(who, MOST_AN_HOUR, Date.now() - 3_600_000)))
+        return no(429, 'That is a lot of stars. Try again in an hour.');
       if ((await store.all()).filter((s) => !s.approved).length >= MOST_WAITING)
         return no(503, 'Too many stars are waiting. Try again another day.');
       await store.put(star);

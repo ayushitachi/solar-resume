@@ -2,7 +2,7 @@
 // has to steer.
 import * as THREE from 'three';
 import type { Ground } from './ground';
-import { ball, BODY, box, build, C, DARK, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
+import { ball, BODY, build, C, DARK, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
 import type { Realm } from './realm';
 import { Craft, type Going, Ride } from './ride';
 
@@ -144,24 +144,6 @@ export function manta() {
     }
     out.push([sheet([s * 0.3, 0.07, 0.3], [s * 0.62, 0.052, 0.24], [s * 0.36, 0.066, 0.17]), 8, 1]);
   }
-  return build(...out);
-}
-
-/** A record, with a label in the middle to stand on. */
-export function disc() {
-  const out: Piece[] = [
-    [new THREE.CylinderGeometry(1, 1, 0.045, 56), BODY],
-    [new THREE.TorusGeometry(1, 0.026, 6, 56).rotateX(Math.PI / 2), LIGHT],
-    [new THREE.CylinderGeometry(0.34, 0.34, 0.06, 30), TRIM],
-    [new THREE.CylinderGeometry(0.05, 0.05, 0.075, 12), SKIN],
-    [box(0.2, 0.064, 0.05, 0.19, 0, 0), SKIN],
-    [new THREE.ConeGeometry(0.5, 0.24, 28, 1, true).rotateX(Math.PI).translate(0, -0.14, 0), TRIM],
-  ];
-  for (const r of [0.5, 0.64, 0.78, 0.9])
-    out.push([new THREE.TorusGeometry(r, 0.007, 4, 48).rotateX(Math.PI / 2).translate(0, 0.024, 0), DARK]);
-  // A streak of light on the grooves shows that it turns.
-  for (const a of [0.4, 3.5])
-    out.push([new THREE.RingGeometry(0.4, 0.95, 6, 1, a, 0.16).rotateX(-Math.PI / 2).translate(0, 0.029, 0), SKIN]);
   return build(...out);
 }
 

@@ -67,14 +67,14 @@ export class Shadows {
     uniforms.uGrain = { value: new THREE.Vector2((NEAR * 2) / size, (FAR * 2) / size) };
     this.defines = { SHADOWS: fine ? 2 : 1, RANGE_A: NEAR.toFixed(1), RANGE_B: FAR.toFixed(1) };
   }
-  /** Let a mesh cast a shadow. The same vertex shader runs again, seen from the Sun. */
-  cast(mesh: THREE.Mesh) {
+  /** Let a mesh cast a shadow. The same vertex shader runs again, seen from the Sun. outline: a fragment shader that leaves out the holes. */
+  cast(mesh: THREE.Mesh, outline = 'void main(){ gl_FragColor = vec4(1.); }') {
     const m = mesh.material as THREE.ShaderMaterial,
       twin = new THREE.Mesh(
         mesh.geometry,
         new THREE.ShaderMaterial({
           vertexShader: m.vertexShader,
-          fragmentShader: 'void main(){ gl_FragColor = vec4(1.); }',
+          fragmentShader: outline,
           uniforms: m.uniforms,
           defines: m.defines,
           side: THREE.DoubleSide,

@@ -161,20 +161,6 @@ export function person(world: string) {
       ],
       [ball(0.08, 0.055, 0.085, 0, 0.95, -0.012), DARK],
     ], // a long cloak
-    wimbo: [
-      [new THREE.TorusGeometry(0.088, 0.014, 6, 16, Math.PI).translate(0, 0.9, 0), DARK],
-      [ball(0.022, 0.042, 0.042, 0.08, 0.885, 0, 8), TRIM],
-      [ball(0.022, 0.042, 0.042, -0.08, 0.885, 0, 8), TRIM],
-      [ball(0.074, 0.05, 0.08, 0, 0.945, -0.012), DARK],
-      [
-        lathe([
-          [0.13, 0.62],
-          [0.14, 0.74],
-          [0.08, 0.82],
-        ]),
-        TRIM,
-      ],
-    ], // headphones and a loose scarf
     taith: [
       [ball(0.125, 0.13, 0.125, 0, 0.89, 0, 14), TRIM],
       [
@@ -435,24 +421,6 @@ export function tree() {
     [0.0, 0.74, -0.24, 0.2],
   ])
     out.push([new THREE.IcosahedronGeometry(1, 2).scale(r, r * 0.74, r).translate(x, y, z), BLOOM]);
-  return build(...out);
-}
-export function train() {
-  const out: Piece[] = []; // five cars; it runs along +z
-  for (let i = 0; i < 5; i++) {
-    const z = (i - 2) * 11.4;
-    out.push(
-      [box(2.5, 2.5, 10.9, 0, 1.5, z), BODY],
-      [box(2.56, 0.85, 10.1, 0, 1.95, z), LIGHT],
-      [box(2.58, 0.16, 10.9, 0, 1.02, z), TRIM],
-    );
-    for (let k = -4; k <= 4; k++) out.push([box(2.62, 0.9, 0.22, 0, 1.95, z + k * 1.13), BODY]);
-  }
-  out.push(
-    [ball(1.24, 1.05, 3.2, 0, 1.25, 28.4, 12), BODY],
-    [ball(1.24, 1.05, 3.2, 0, 1.25, -28.4, 12), BODY],
-    [box(1.5, 0.2, 0.3, 0, 0.8, 31.2), LIGHT],
-  );
   return build(...out);
 }
 export function lotus() {

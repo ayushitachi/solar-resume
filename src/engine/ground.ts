@@ -6,17 +6,18 @@ import { NOISE } from './shaders';
 import { KINDS } from './worlds';
 import { Life } from './life';
 import { Walker } from './walker';
-import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
+import { FOREST, Forest, LEVEL, layout } from './forest';
 import { DESERT, Desert, dunes } from './desert';
 import { CAVE } from './grotto';
 import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
-import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
+import { cinema, Reel, REEL } from './reel';
 import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
-import { plates, Song, SONG, SONG_FLOOR } from './song';
-import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
+import { plates, Song, SONG } from './song';
+import { OCEAN } from './ocean';
+import { Sea, water } from './sea';
 import { detail } from './detail';
 import { Powers } from './powers';
 import { Prints } from './prints';
@@ -30,22 +31,16 @@ const MAX = 7;
 const SUN: Record<number, Triple> = {
   0: [0.55, 0.1, -0.83],
   1: [0.46, 0.44, -0.77],
-  2: [0.3, 0.2, -0.93],
   4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
-  6: [-0.34, 0.16, -0.93],
   7: [0.3, 0.92, -0.25],
-  8: [-0.75, 0.3, 0.45],
 };
 const FOG: Record<number, number> = {
   0: 0.0052,
   1: 0.0062,
-  2: 0.002,
   4: 0.0011,
   5: 0.0042,
-  6: 0.0021,
   7: 0.0098,
-  8: 0.0017,
 };
 
 /** What every shader on a world starts with. */
@@ -60,7 +55,7 @@ float ridge(float x){
 ${look ? lookColours(look) : ''}
 ${FOREST}
 ${DESERT}
-${SEA_GLSL}
+${OCEAN}
 ${PEAKS}
 ${CAVE}
 ${RIVER}
@@ -132,19 +127,11 @@ ${look?.haze ?? ''}
   c = mix(yearly(vec3(.36, .50, .17), vec3(.78, .42, .22), vec3(.50, .46, .66), vec3(.60, .74, .50)), yearly(vec3(.11, .33, .24), vec3(.44, .25, .27), vec3(.17, .25, .50), vec3(.24, .52, .62)), smoothstep(0., .30, up));
   c = mix(c, yearly(vec3(.03, .17, .23), vec3(.13, .11, .24), vec3(.03, .06, .20), vec3(.07, .26, .50)), smoothstep(.18, .85, up));
   c += sunlight() * (pow(s, 5.) * .075 + pow(s, 40.) * .20) * yearly(vec3(1.3), vec3(1.2), vec3(.7), vec3(.7));
-#elif BIOME == 2
-  c = mix(mix(vec3(.13, .30, .40), vec3(.92, .40, .22), smoothstep(-.7, 1., dot(d, uSunDir))), vec3(.105, .225, .37), smoothstep(0., .24, up)); c = mix(c, vec3(.016, .060, .185), smoothstep(.12, .75, up));
-  c += vec3(1., .62, .34) * (pow(s, 7.) * .13 + pow(s, 50.) * .5);
 #elif BIOME == 4
   c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
-#elif BIOME == 6
-  c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
-  c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
 #elif BIOME == 7
   c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
-#elif BIOME == 8
-  c = mix(vec3(.066, .070, .082), vec3(.010, .011, .016), smoothstep(0., .34, up)); c += vec3(.5, .55, .62) * pow(s, 12.) * .06;
 #endif
   return c;
 }
@@ -159,32 +146,16 @@ ${look?.heaven ?? ''}
   c += stars(d) * smoothstep(.10, .5, up) * uSeason.z; c = disc(c, d, normalize(vec3(-.62, .40, .67)), .16, vec3(.9, .95, 1.), .30, vec3(.6, .5, -.7));
   vec2 q = d.xz / (up + .16) * .8 + uTime * .004; float b = vnoise(vec3(q, 3.)) * .62 + vnoise(vec3(q * 2.7, 6.)) * .38; c = mix(c, haze(vec3(0., .02, -1.)) * 1.15 + sunlight() * .10, smoothstep(.50, .78, b) * smoothstep(.05, .30, up) * .55);
   c += sunlight() * smoothstep(.9988, .9994, s) * 3.;
-#elif BIOME == 2
-  // Towers of cloud along the horizon, lit from the side of the sun, with thin ones above.
-  vec2 far = d.xz / max(length(d.xz), .001); float pile = vnoise(vec3(far * 2.3, 4.)) * .30 + vnoise(vec3(far * 6., 7.)) * .10, puff = fbm(vec3(far * 9., d.y * 15. - uTime * .006)), body = smoothstep(.0, .07, pile - up - .16 + (puff - .5) * .26) * smoothstep(-.02, .03, d.y);
-  float glow = .5 + .5 * dot(far, normalize(uSunDir.xz)), light = smoothstep(.35, .75, puff + (up - pile * .5) * 1.1); c = mix(c, mix(vec3(.13, .16, .29), mix(vec3(.62, .40, .44), vec3(1.15, .60, .34), glow), light), body * .86);
-  float thin = vnoise(vec3(d.xz / (up + .14) * vec2(.7, 1.9) + uTime * .008, 3.)) * .6 + vnoise(vec3(d.xz / (up + .14) * vec2(1.9, 5.), 8.)) * .4; c = mix(c, vec3(.95, .52, .42), smoothstep(.52, .82, thin) * smoothstep(.10, .34, up) * .42 * (1. - body));
-  c += vec3(1., .80, .52) * smoothstep(.9991, .9995, s) * 14. * (1. - body); c = disc(c, d, normalize(vec3(-.55, .40, -.70)), .13, vec3(.85, .92, 1.), .42 * (1. - body), vec3(.8, .1, -.2));
 #elif BIOME == 4
   c += stars(d) * smoothstep(.45, .95, up) * .5; c = disc(c, d, normalize(vec3(-.42, .36, -.80)), .10, vec3(1.), .34, vec3(.8, .3, -.1));
   vec2 q = d.xz / (up + .10); float wisp = vnoise(vec3(q * vec2(.5, 1.7) + uTime * .006, 3.)) * .6 + vnoise(vec3(q * vec2(1.6, 4.6), 8.)) * .4; c = mix(c, vec3(.96, .95, .95), smoothstep(.55, .85, wisp) * smoothstep(.06, .24, up) * .5);
   // A rainbow stands opposite the sun, as Andean flags remember it.
   float bow = (acos(clamp(dot(d, -uSunDir), -1., 1.)) - .70) / .075; if (bow > 0. && bow < 1.) c += (.5 + .5 * cos(6.283 * (vec3(0., .33, .67) + (1. - bow) * .78 + .02))) * smoothstep(0., .2, bow) * smoothstep(1., .8, bow) * .16 * smoothstep(-.02, .08, d.y);
   c += vec3(1., .88, .66) * smoothstep(.9992, .9996, s) * 14.;
-#elif BIOME == 6
-  c += stars(d) * smoothstep(.18, .6, up) * .7; c = disc(c, d, normalize(vec3(.52, .34, -.78)), .12, vec3(1., .72, .78), .6, vec3(-.9, .2, .2)); c += vec3(1., .74, .50) * smoothstep(.9988, .9994, s) * 9.;
-  // Five lines of music cross the sky, with notes that drift along them.
-  float along = atan(d.x, -d.z), lift = (d.y - .40 - .07 * sin(along * 2. + uTime * .05)) / .030, near = abs(lift - floor(lift + .5)), aa = .045, on = step(-2.4, lift) * step(lift, 2.4); c += vec3(1., .66, .72) * smoothstep(.035 + aa, .035, near) * on * .34;
-  float beatn = along * 9. - uTime * .06, slot = floor(beatn); vec3 h = hash33(vec3(mod(slot, 56.), 2., 7.)); float line = floor(h.x * 5.) * .5 * 2. - 2.; vec2 q = vec2((beatn - slot - .5) / 9. / .030 * .9, lift - line); q.y -= q.x * .35; float head = smoothstep(1.05, .85, length(q * vec2(1.5, 2.2))), tail = smoothstep(.11, .05, abs(q.x - .60)) * step(0., q.y + .2) * step(q.y, 3.); if (h.y > .42) c += vec3(1., .80, .74) * max(head, tail) * .8;
-  float b = fbm(vec3(d.x * 2.4 + uTime * .008, d.y * 13., 3.)); c = mix(c, vec3(1., .46, .42), smoothstep(.46, .80, b) * exp(-up * 5.) * .5);
 #elif BIOME == 7
   if (d.y > .02){ // the surface, seen from underneath
     vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
   c += vec3(.75, 1., .92) * pow(s, 90.) * 1.1;
-#elif BIOME == 8
-  c += stars(d) * smoothstep(.03, .30, up) * 1.1; c = disc(c, d, normalize(vec3(.10, .44, -.86)), .125, vec3(1., .98, .94), .9, uSunDir);
-  // A strip of film runs from one side of the sky to the other.
-  vec3 q = normalize(vec3(.30, .80, .52)); float across = dot(d, q) - .10, e = across / .085; vec3 t = normalize(cross(q, vec3(0., 0., 1.))), b = cross(q, t); float along = atan(dot(d, b), dot(d, t)) * 14. - uTime * .05; if (abs(e) < 1.){ float f = fract(along), id = mod(floor(along), 88.); vec3 h = hash33(vec3(id, 1., 5.)); float frame = smoothstep(.04, .07, f) * smoothstep(.96, .93, f) * smoothstep(.72, .69, abs(e)), hole = step(.80, abs(e)) * step(abs(e), .93) * step(.25, fract(f * 4.)) * step(fract(f * 4.), .75); vec3 shot = mix(vec3(.9, .62, .34), vec3(.40, .62, .95), h.x) * (.25 + .6 * vnoise(vec3(f * 3., e * 2., id + uTime * .2))); vec3 strip = vec3(.012, .011, .014) + shot * frame * .42 + vec3(.5) * hole * .35; c = mix(c, strip, .92 * smoothstep(.03, .16, up)); }
 #endif
   return c;
 }
@@ -192,6 +163,9 @@ vec3 heaven(vec3 d){ return heavenIn(d, 14.); }
 ${look ? lookLight(look) : ''}
 vec3 veil(vec3 c, vec3 rd, float dist, float y){
   float f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.));
+#if BIOME == 2
+  f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(1. - .20 * smoothstep(20., 260., dist), 1., clamp(y * .055, 0., 1.)); // the air close by is clear
+#endif
 #if BIOME == 1
   f *= mix(1., .55, smoothstep(12., 60., y)); // mist lies low, and the crowns stand clear of it
 #endif
@@ -220,12 +194,8 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
   return sqrt(vec2(d1, d2));
 }
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
-${FOREST_FLOOR}
-${SEA_FLOOR}
 ${PEAKS_FLOOR}
-${SONG_FLOOR}
 ${REEF_FLOOR}
-${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -262,18 +232,12 @@ void main(){
     vec3 w = normalize(vec3((vnoise(vec3(p * .8, uTime * .6)) - .5) * .10, 1., (vnoise(vec3(p * .5, uTime * .5 + 5.)) - .5) * .30)); c = haze(reflect(rd, w)) * .8;
     float col = pow(vnoise(vec3(p.x * .55, p.y * .02, uSeed)), 5.); c += col * uTintA * vec3(1., .66, .36) * 2.2 * (.4 + .6 * vnoise(vec3(p.x * 2., p.y * .7 + uTime * 1.5, 2.)));
   }
-#elif BIOME == 1
-  c = forestFloor(p, n, rd, h0, light, close, dist);
-#elif BIOME == 2
-  c = swell(p, n, rd, h0, close, dist);
 #elif BIOME == 4
   c = slopes(p, n, rd, h0, light, close, dist);
-#elif BIOME == 6
-  c = tuned(p, n, rd, h0, light, close, dist);
 #elif BIOME == 7
   c = seaground(p, n, rd, h0, light, close, dist);
 #else
-  c = plain(p, n, rd, h0, light, close, dist);
+  c = vec3(0.); // the rest have floors of their own
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
@@ -702,6 +666,7 @@ export class Ground {
 
   /** Draw what this frame needs before the picture itself: shadows, and marks in the sand. */
   before(renderer: THREE.WebGLRenderer, dt: number) {
+    this.realm.prepare?.(renderer);
     if (!this.shadows) return;
     const { x, y, z } = this.walker.at,
       e = this.camera.matrixWorld.elements,
@@ -709,7 +674,6 @@ export class Ground {
     this.focusAt.set(x, y, z);
     this.shadows.draw(renderer, this.focusAt, this.aheadTo.set(-e[8] / flat, 0, -e[10] / flat));
     this.prints?.draw(renderer, x, z, dt);
-    this.realm.before?.(renderer);
   }
   private focusAt = new THREE.Vector3();
   private aheadTo = new THREE.Vector3();

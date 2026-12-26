@@ -663,7 +663,7 @@ export class Cave extends Realm {
     for (const p of this.doors) halos!.set(n++, p, 2.6, flame, 0.8);
   }
 
-  override before(renderer: THREE.WebGLRenderer) {
+  override prepare(renderer: THREE.WebGLRenderer) {
     this.mirror?.draw(renderer, this.ground.camera);
   }
   override dispose() {

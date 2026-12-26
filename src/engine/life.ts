@@ -86,6 +86,11 @@ void main(){
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
 });
+/** The same, in the look of the world it is for. */
+export function beingFor({ look }: Ground, LAND: string) {
+  const shader = BEING(LAND);
+  return look?.being ? { ...shader, fragmentShader: LAND + look.being } : shader;
+}
 // Lanterns, windows, fires and beads: soft points of light that move with whoever carries them.
 const GLOW = (LAND: string) => ({
   vertexShader:
@@ -131,7 +136,7 @@ void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 // How light falls on living things in each landscape, as shader constants: sunlight, fill, skin, lamp.
 const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: number][] = [
   ['vec3(.30, .17, .09)', 'vec3(.80, .54, .34)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 0],
-  ['(sunlight() * .9 * lit(vW.xz))', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
+  ['(sunlight() * .9)', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
   ['vec3(3.2, 2.1, 1.35)', 'vec3(.26, .27, .30)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
   ['vec3(2.5, 2.05, 1.5)', 'vec3(.17, .19, .25)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
@@ -266,7 +271,11 @@ export class Life {
     g.instanceCount = things.length;
     const m = new THREE.Mesh(
       g,
-      this.ground.material(BEING(this.LAND), { side: THREE.DoubleSide }, { ...this.defs, BEING: being }),
+      this.ground.material(
+        beingFor(this.ground, this.LAND),
+        { side: THREE.DoubleSide },
+        { ...this.defs, BEING: being },
+      ),
     );
     m.frustumCulled = false;
     this.ground.scene.add(m);

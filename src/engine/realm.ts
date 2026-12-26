@@ -193,5 +193,7 @@ export abstract class Realm {
     tint.lerp(this.shade.setScalar(1), 0.12);
     this.crowd.update(dt);
   }
+  /** Draw something the picture needs before the picture itself. */
+  before?(renderer: THREE.WebGLRenderer): void;
   dispose(): void {}
 }

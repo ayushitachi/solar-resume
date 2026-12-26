@@ -86,6 +86,11 @@ void main(){
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
 });
+/** The same, in the look of the world it is for. */
+export function beingFor({ look }: Ground, LAND: string) {
+  const shader = BEING(LAND);
+  return look?.being ? { ...shader, fragmentShader: LAND + look.being } : shader;
+}
 // Lanterns, windows, fires and beads: soft points of light that move with whoever carries them.
 const GLOW = (LAND: string) => ({
   vertexShader:
@@ -266,7 +271,7 @@ export class Life {
     g.instanceCount = things.length;
     const m = new THREE.Mesh(
       g,
-      this.ground.material(BEING(this.LAND), { side: THREE.DoubleSide }, { ...this.defs, BEING: being }),
+      this.ground.material(beingFor(this.ground, this.LAND), { side: THREE.DoubleSide }, { ...this.defs, BEING: being }),
     );
     m.frustumCulled = false;
     this.ground.scene.add(m);

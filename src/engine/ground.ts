@@ -761,6 +761,7 @@ export class Ground {
 
   /** Draw what this frame needs before the picture itself: shadows, and marks in the sand. */
   before(renderer: THREE.WebGLRenderer, dt: number) {
+    this.realm.before?.(renderer);
     if (!this.shadows) return;
     const { x, y, z } = this.walker.at,
       e = this.camera.matrixWorld.elements,

@@ -22,6 +22,8 @@ export interface Look {
   heaven?: string;
   /** A floor of its own, drawn on the rug (see rug.ts). */
   floor?: { vertexShader: string; fragmentShader: string };
+  /** A fragment shader for everything built in models.ts: boats, trains, animals, flyers. It gets what BEING in life.ts gets. */
+  being?: string;
   /** A GLSL sum, from 0 to 1, for the shade that never moves at a point w on the ground. Worked out once. */
   shade?: string;
   /** Models to fetch from public/models, apart from the visitor's. */

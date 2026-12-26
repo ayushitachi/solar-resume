@@ -225,7 +225,7 @@ export class Cave extends Realm {
     grow(32, 30, 330, () => 5 + R() * R() * 8);
     for (const [x, z, r] of this.columns) this.solids.put(x, z, r * 1.05, 6);
     const tubes = (round: number, long: number) => new THREE.PlaneGeometry(1, 1, round, long).translate(0.5, 0.5, 0);
-    this.put(this.many(high ? tubes(56, 84) : tubes(30, 40), this.columns).geometry, COLUMN);
+    this.put(this.many(high ? tubes(48, 64) : tubes(30, 40), this.columns).geometry, COLUMN);
 
     const teeth: number[][] = [];
     for (let i = 0; i < 500 && teeth.length < (high ? 80 : 40); i++) {
@@ -284,7 +284,7 @@ export class Cave extends Realm {
       this.LAND,
       model,
       list.map((s) => s.cloth),
-      { rig: Rig.Still, near, defines, fragment: 'MATTER' in defines ? GROTTO_THINGS : undefined },
+      { rig: Rig.Still, near, far: near * 1.7, defines, fragment: 'MATTER' in defines ? GROTTO_THINGS : undefined },
     );
     this.still.push({ figures, list, floats });
     return figures;
@@ -311,7 +311,7 @@ export class Cave extends Realm {
     );
     this.set(
       'korero-hut',
-      70,
+      40,
       this.homes.map((h) => ({
         ...h,
         cloth: cloth(
@@ -358,7 +358,7 @@ export class Cave extends Realm {
     const loose = [blocks.length, spires.length]; // the ones that a visitor's powers can break
     // More of them stand in the shallows round the columns.
     this.columns.forEach(([x, z, r], i) => {
-      for (let k = 0; k < (i < 5 ? 5 : 2); k++) {
+      for (let k = 0; k < (i < 5 ? 4 : 1); k++) {
         const a = R() * TAU,
           size = 2.5 + R() * 2.5;
         blocks.push({
@@ -372,8 +372,8 @@ export class Cave extends Realm {
       }
     });
     [
-      this.set('korero-boulder', 40, blocks, { MATTER: 0, MOSSY: '1.' }),
-      this.set('korero-spire', 40, spires, { MATTER: 0, MOSSY: '.5' }),
+      this.set('korero-boulder', 26, blocks, { MATTER: 0, MOSSY: '1.' }),
+      this.set('korero-spire', 26, spires, { MATTER: 0, MOSSY: '.5' }),
     ].forEach((figures, k) =>
       [blocks, spires][k].slice(0, loose[k]).forEach((s, i) => {
         const { x, z, size } = s;

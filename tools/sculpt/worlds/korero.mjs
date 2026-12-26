@@ -308,7 +308,7 @@ const PIVOT = [-0.2, 0.16, -0.55];
 /** Points along the oar: 0 is where it turns, and its handle is at -1.12. */
 const along = (t) => PIVOT.map((p, i) => p + [-0.2, -0.13, -0.18][i] * t);
 /** Bone 1 is the oar, and everything else is the boat. */
-function skiff() {
+function skiff(solid = false) {
   const wall = (x, y, z, off) => {
     const s = sheer(z),
       k = keel(z),
@@ -320,7 +320,7 @@ function skiff() {
     const rib = 0.012 * step(0.02, 0.008, abs(((z + 2.05) % 0.16) - 0.08)),
       out = max(wall(x, y, z, 0), keel(z) - y, abs(z) - 0.985),
       hold = max(wall(x, y, z, -0.032 - rib), keel(z) + 0.028 - y, abs(z) - 0.95);
-    return max(out, -hold, y - sheer(z)) * 0.72;
+    return max(out, solid ? y - sheer(z) + 0.05 : -hold, y - sheer(z)) * 0.72;
   };
   const rail = (x, y, z) => max(hypot(abs(x) - beam(z) - 0.004, y - sheer(z) - 0.004) - 0.0165, abs(z) - 0.97) * 0.8;
   const boards = (y0, a, b) => (x, y, z) =>
@@ -692,6 +692,18 @@ export const models = {
     (m) => rails.forEach((rail) => cord(m, ...rail)),
   ],
   'korero-boulder': [boulder(), { lo: [-0.8, -0.35, -0.65], hi: [0.85, 0.75, 0.75] }, 0.032, 0.055],
+  // What is drawn when they are far away.
+  'korero-keeper-far': [keeper(), body, 0.036, 0.042],
+  'korero-pilot-far': [pilot(), body, 0.036, 0.042],
+  'korero-skiff-far': [
+    skiff(true),
+    { lo: [-0.72, -0.34, -1.12], hi: [0.32, 0.64, 1.32] },
+    0.044,
+    0.05,
+    (m) => cord(m, along(-1.12), along(2.6), 0.018, 'skin', { bone: 1, parts: 2 }),
+  ],
+  'korero-hut-far': [hut(), { lo: [-0.72, -0.2, -0.84], hi: [0.74, 1.5, 0.88] }, 0.062, 0.075],
+  'korero-boulder-far': [boulder(), { lo: [-0.8, -0.35, -0.65], hi: [0.85, 0.75, 0.75] }, 0.1, 0.13],
   'korero-spire': [spire(), { lo: [-0.5, -0.12, -0.5], hi: [0.6, 1.05, 0.55] }, 0.021, 0.036],
   'korero-floater': [floater(), { lo: [-0.6, -0.12, -0.6], hi: [0.6, 0.6, 0.6] }, 0.045, 0.07],
 };

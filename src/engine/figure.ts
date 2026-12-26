@@ -217,6 +217,8 @@ interface Making {
   rig?: Rig;
   /** Metres from the camera within which the full model is drawn. */
   near?: number;
+  /** And beyond which an even simpler one is, for models that have a version called -far. */
+  far?: number;
   defines?: Record<string, string | number>;
   /** GLSL for its surface, where cloth and skin won't do. */
   fragment?: string;
@@ -233,6 +235,9 @@ export class Figures {
   private last: Float32Array;
   private rig: Rig;
   private near: number;
+  private far: number;
+  /** How many models there are apart from the simplest. */
+  private tiers: number;
   private dt = 0;
   private then = -1;
 
@@ -241,16 +246,19 @@ export class Figures {
     LAND: string,
     model: string,
     private looks: Cloth[],
-    { rig = Rig.Person, near = 26, defines = {}, fragment = FRAGMENT }: Making = {},
+    { rig = Rig.Person, near = 26, far = 60, defines = {}, fragment = FRAGMENT }: Making = {},
   ) {
     const n = looks.length;
     this.rig = rig;
     this.near = near;
+    this.far = far;
     this.data = new Float32Array(n * 12);
     this.last = new Float32Array(n * 5).fill(NaN);
     for (let i = 0; i < n; i++) this.data[i * 12 + 11] = (i * 0.618) % 1;
-    const full = ground.high && near > 0 ? [model, `${model}-light`] : [`${model}-light`];
-    for (const name of full) {
+    const names = ground.high && near > 0 ? [model, `${model}-light`] : [`${model}-light`];
+    this.tiers = names.length;
+    if (shape(`${model}-far`)) names.push(`${model}-far`);
+    for (const name of names) {
       const { attributes, index, span } = shape(name),
         geometry = new THREE.InstancedBufferGeometry(),
         buffers = [4, 4, 4, 3, 3].map((k) =>
@@ -322,7 +330,8 @@ export class Figures {
       e = matrixWorld.elements,
       { data: d, kinds, looks } = this,
       many = kinds.map(() => 0),
-      close = this.near * this.ground.detail;
+      close = this.near * this.ground.detail,
+      remote = this.far * this.ground.detail;
     for (let i = 0; i < looks.length; i++) {
       const o = i * 12,
         size = d[o + 7];
@@ -332,7 +341,7 @@ export class Figures {
         dz = d[o + 2] - position.z,
         far = Math.hypot(dx, dy, dz);
       if (far > 26 + size * 3 && -(dx * e[8] + dy * e[9] + dz * e[10]) < 0) continue; // well behind, shadow and all
-      const k = kinds.length > 1 && far > close ? 1 : 0,
+      const k = kinds.length > this.tiers && far > remote ? this.tiers : this.tiers > 1 && far > close ? 1 : 0,
         j = many[k]++,
         [p, q, m, c, t] = kinds[k].buffers;
       p.setXYZW(j, d[o], d[o + 1], d[o + 2], d[o + 3]);

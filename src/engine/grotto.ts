@@ -115,7 +115,7 @@ const vec2 FIRES[${FIRES.length}] = ${list('vec2', FIRES.map(at2))};
 /** Light at a point from the fires, the visitor's lantern and the three beams. */
 vec3 nearby(vec3 w, vec3 n){
   vec3 c = vec3(0.);
-  for (int i = 0; i < ${FIRES.length}; i++){ vec3 l = vec3(FIRES[i].x, 4.6, FIRES[i].y) - w; float d2 = dot(l, l); if (d2 > 700.) continue; c += vec3(1., .56, .26) * (.25 + .75 * max(dot(n, l) / sqrt(d2 + .01), 0.)) * 7.5 / (1. + d2 * .085) * square(1. - d2 / 700.) * (.88 + .12 * sin(uTime * 7. + float(i) * 9.) * sin(uTime * 4.3 + float(i))); }
+  if (w.y < 32.) for (int i = 0; i < ${FIRES.length}; i++){ vec3 l = vec3(FIRES[i].x, 4.6, FIRES[i].y) - w; float d2 = dot(l, l); if (d2 > 700.) continue; c += vec3(1., .56, .26) * (.25 + .75 * max(dot(n, l) / sqrt(d2 + .01), 0.)) * 7.5 / (1. + d2 * .085) * square(1. - d2 / 700.) * (.88 + .12 * sin(uTime * 7. + float(i) * 9.) * sin(uTime * 4.3 + float(i))); }
   vec3 l = uLantern.xyz - w; float d2 = dot(l, l); if (d2 < 900.) c += vec3(1., .74, .48) * (.2 + .8 * max(dot(n, l) / sqrt(d2 + .01), 0.)) * uLantern.w / (1. + d2 * .055) * square(1. - d2 / 900.);
   for (int i = 0; i < 3; i++){ vec3 v = w - uLamps[i].xyz; float s = dot(v, uBeams[i]); if (s > 0. && s < uLamps[i].w + 16.){ float r = .9 + .066 * s, k = exp(-(dot(v, v) - s * s) / (r * r)); c += TONES[i] * k * max(.15 - dot(n, normalize(v)), 0.) * 9. / (1. + s * .014); } }
   return c;
@@ -126,7 +126,7 @@ vec3 tangle(vec3 w, vec3 n, float s, out float soft, out float grain){ // the pa
 }
 /** Limestone: beds of different greys, stains where water runs, and grain. n is roughened. Gives its colour, and in a how wet it is. */
 vec4 limestone(vec3 w, inout vec3 n, float dist){
-  float a, b, c, d, e, f, near = exp(-dist * .016); vec3 g1 = tangle(w, n, .023, a, b), g2 = tangle(w, n, .13, c, d), g3 = tangle(w, n, .71, e, f); float steep = smoothstep(.92, .6, abs(n.y)), run = texture2D(uDetail, vec2((w.x + w.z) * .11, w.y * .008)).r, bed = texture2D(uDetail, vec2(w.y * .035 + a * .10, .37)).r;
+  float a, b, c, d, e, f, near = exp(-dist * .016); vec3 g1 = tangle(w, n, .023, a, b), g2 = tangle(w, n, .13, c, d), g3 = vec3(0.); e = f = .5; if (near > .03) g3 = tangle(w, n, .71, e, f); float steep = smoothstep(.92, .6, abs(n.y)), run = texture2D(uDetail, vec2((w.x + w.z) * .11, w.y * .008)).r, bed = texture2D(uDetail, vec2(w.y * .035 + a * .10, .37)).r;
   float crack = smoothstep(.055, .0, abs(c - .5)) * smoothstep(.35, .6, a) * .7 + smoothstep(.05, .0, abs(e - .47)) * .35 * near, lay = texture2D(uDetail, vec2(w.y * .21 + a * .22 + c * .05, .5)).r;
   n = normalize(n + g2 * 1.7 + g3 * 1.9 * near + vec3(0., (lay - .5) * 1.1 * steep, 0.)); vec3 s = mix(vec3(.080, .088, .090), vec3(.285, .270, .240), smoothstep(.15, .85, a * .35 + c * .3 + bed * .35)); s *= .62 + .76 * mix(.5, e * .45 + f * .25 + d * .3, .35 + .65 * near); s *= mix(1., .55 + .8 * lay, steep) * (1. - .6 * crack); s = mix(s, vec3(.20, .135, .085), smoothstep(.58, .85, run) * .5 * steep); s *= 1. - .45 * smoothstep(.45, .15, c);
   return vec4(s, smoothstep(.35, .75, mix(c, run, steep) * .5 + (1. - c) * .5));

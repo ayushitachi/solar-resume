@@ -35,7 +35,7 @@ export const look: Look = {
   shade: 'max(pool(w.xz), .13)',
   models: ['keeper', 'pilot', 'skiff', 'hut', 'lighthouse', 'boulder', 'spire', 'floater']
     .map((m) => `korero-${m}`)
-    .concat('hearth'),
+    .concat('hearth', ...['keeper', 'pilot', 'skiff', 'hut', 'boulder'].map((m) => `korero-${m}-far`)),
   visitor: {
     model: 'korero-explorer',
     cloth: { tint: C('#8fa6a4'), trim: C('#e88a34') },

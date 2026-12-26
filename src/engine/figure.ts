@@ -75,6 +75,7 @@ export enum Act {
   Ride,
   Astride,
   Talk,
+  Cast,
 }
 /** How far one full cycle of steps carries a body one unit tall, at a speed in heights a second. */
 const cycle = (v: number, rig: Rig) => (rig === Rig.Beast ? 0.85 + 0.42 * v : 0.48 + 0.42 * v);
@@ -99,7 +100,7 @@ vec2 reach(vec2 d, float a, float b, float way){
 const PERSON = /* glsl */ `
 void pose(float bone, inout vec3 p, inout vec3 n, vec4 q, vec4 m, vec2 rise){
   float v = q.y, g = smoothstep(.02, .45, v), run = smoothstep(1.3, 3.2, v), act = q.z, t = uTime + m.w * 37.;
-  float work = step(.5, act) * step(act, 1.5), sit = step(1.5, act) * step(act, 2.5), ride = step(2.5, act) * step(act, 3.5), astride = step(3.5, act) * step(act, 4.5), talk = step(4.5, act);
+  float work = step(.5, act) * step(act, 1.5), sit = step(1.5, act) * step(act, 2.5), ride = step(2.5, act) * step(act, 3.5), astride = step(3.5, act) * step(act, 4.5), talk = step(4.5, act) * step(act, 5.5), aimed = step(5.5, act);
   float stride = .48 + .42 * v, share = min(.62, .66 / stride), beat = cos(12.56637 * (q.x - share * .5)), still = 1. - g;
   float drop = g * (.020 + .030 * run) - g * mix(.011, -.026, run) * beat + sit * .355 + ride * .045 + still * .004 * sin(t * .7);
   vec3 hip = vec3(0., .5, 0.), shift = vec3(still * (1. - sit - astride) * .010 * sin(t * .43), -drop, 0.);
@@ -120,6 +121,7 @@ void pose(float bone, inout vec3 p, inout vec3 n, vec4 q, vec4 m, vec2 rise){
     vec3 a = vec3(side * .108, .79, -.004), e = vec3(side * .16, .632, -.012); float swing = -cos(6.28318 * (q.x + own)) * g * mix(.36, .78, run) - .04 + still * .03 * sin(t * .8 + side), bend = .16 + g * (.18 + 1.15 * run) + .20 * max(swing, 0.);
     float reachUp = work * (.95 + .28 * sin(t * 2.1 + side * .9)); swing += reachUp; bend += work * (.55 + .35 * sin(t * 2.1 + 1.4 + side * .9)); swing += sit * .55 + astride * .45; bend += (sit + astride) * .75;
     swing += ride * mix(.30, .95, step(0., side)); bend += ride * mix(1.25, .35, step(0., side)); // one hand on the rail
+    swing += aimed * mix(1.50, .55, step(0., side)); bend *= 1. - .8 * aimed; // the right arm points the way
     float tell = talk * smoothstep(-.2, .9, sin(t * .9)) * step(side, 0.); swing += tell * .55; bend += tell * (1.1 + .25 * sin(t * 3.7));
     vec3 e2 = e, dummy = vec3(0.); hinge(e2, dummy, a, swing); if (bone < 10.5) hinge(p, n, a, swing); else { hinge(p, n, e, swing + bend); p += e2 - e; }
   }

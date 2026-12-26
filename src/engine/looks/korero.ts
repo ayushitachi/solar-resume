@@ -23,6 +23,11 @@ const HEAVEN = /* glsl */ `
   c = lightIn(c, d, 700.);
 `;
 
+/** Mist, and then the light that hangs in it. */
+const VEIL = /* glsl */ `
+  { float mist = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.)); return lightIn(mix(c, haze(normalize(vec3(rd.x, max(rd.y, 0.), rd.z))), clamp(mist, 0., 1.)), rd, dist); }
+`;
+
 export const look: Look = {
   sun: MOON,
   mist: 0.003,
@@ -30,7 +35,7 @@ export const look: Look = {
   ambient: GROTTO_LIGHT,
   haze: HAZE,
   heaven: HEAVEN,
-  air: 'c = lightIn(c, rd, dist);',
+  veil: VEIL,
   floor: { vertexShader: RUG_VERTEX, fragmentShader: GROTTO_FLOOR },
   shade: 'max(pool(w.xz), .13)',
   models: ['keeper', 'pilot', 'skiff', 'hut', 'lighthouse', 'boulder', 'spire', 'floater']

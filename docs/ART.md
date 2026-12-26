@@ -41,7 +41,7 @@ Three rules decide most questions:
 | Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |
 | Kōrero  | Glow-worms, moonlight, three lamp beams     | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Done                                                      |
 | Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Done                                                      |
-| Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Coral and weed shapes, drifting specks, the manta's skin  |
+| Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Done                                                      |
 | Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Done                                                      |
 
 ## Keeping it light

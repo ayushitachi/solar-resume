@@ -20,8 +20,8 @@ export function build(...pieces: Piece[]) {
     r: number[] = [];
   for (const [g0, role, swing = 0] of pieces) {
     const g = g0.index ? g0.toNonIndexed() : g0;
-    p.push(...g.attributes.position.array);
-    n.push(...g.attributes.normal.array);
+    for (const v of g.attributes.position.array) p.push(v);
+    for (const v of g.attributes.normal.array) n.push(v);
     for (let i = 0; i < g.attributes.position.count; i++) r.push(role, swing);
   }
   return new THREE.BufferGeometry()

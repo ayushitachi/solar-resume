@@ -9,6 +9,7 @@ import { FILMS, Films } from './films';
 
 import type { Ground } from './ground';
 import type { Life } from './life';
+import { Stuff } from './loose';
 import { C, V } from './models';
 import { curve, type Layout, Realm, type XZ } from './realm';
 import { aisleLamp, booth, filmCamera, habitat, lounger, mast, type Place, Props, stand } from './studio';
@@ -151,7 +152,7 @@ export class Reel extends Realm {
   private sets: XZ[] = [];
   private films: Films;
   /** Things that stand still. They are put on the ground once its shape is known. */
-  private props: Props[] = [];
+  private built: Props[] = [];
   private figures: Figures[] = [];
   private standing: [Figures, (XZ & { up: number; turn: number; act: Act; size: number })[]][] = [];
   private ahead = V();
@@ -236,7 +237,11 @@ export class Reel extends Realm {
   furnish(life: Life) {
     const { R, ground, LAND } = this,
       fine = ground.high,
-      put = (model: THREE.BufferGeometry, places: Place[]) => this.props.push(new Props(ground, LAND, model, places)),
+      put = (model: THREE.BufferGeometry, places: Place[]) => {
+        const p = new Props(ground, LAND, model, places);
+        this.built.push(p);
+        return p;
+      },
       white = C('#c4c2bc'),
       grey = C('#6c6f76'),
       rust = C('#a8482a');
@@ -272,9 +277,16 @@ export class Reel extends Realm {
       mast(fine),
       TOWNS.map((t) => ({ ...t, turn: R() * 6, tint: grey, trim: rust })),
     );
-    put(
-      filmCamera(),
-      this.sets.map((t) => ({ ...t, turn: R() * 6.283, size: 1.05 + R() * 0.35, tint: C('#3b3d43'), trim: white })),
+    const shoots = this.sets.map((t) => ({
+        ...t,
+        turn: R() * 6.283,
+        size: 1.05 + R() * 0.35,
+        tint: C('#3b3d43'),
+        trim: white,
+      })),
+      cameras = put(filmCamera(), shoots);
+    shoots.forEach(({ x, z, size, tint }, i) =>
+      this.props.push({ x, z, r: 0.5, h: 2.3 * size, tint, stuff: Stuff.Metal, hide: (gone) => cameras.hide(i, gone) }),
     );
     put(
       aisleLamp(),
@@ -307,6 +319,17 @@ export class Reel extends Realm {
       );
     this.figures.push(boulders);
     this.standing.push([boulders, rocks]);
+    // Powers can break the ones that are no taller than a house.
+    for (const [i, { x, z, up, turn, size }] of rocks.entries())
+      if (size > 1 && size < 5)
+        this.props.push({
+          x,
+          z,
+          r: size * 0.42,
+          h: size * 0.7,
+          tint: stone,
+          hide: (gone) => boulders.set(i, x, this.height(x, z) + up, z, turn, Act.Idle, gone ? 0 : size, 0),
+        });
     // Most of the seats are taken.
     const taken = this.rows.filter(() => R() < 0.48).slice(0, 200),
       seated = taken.filter((_, i) => fine || i % 5 < 2);
@@ -336,7 +359,7 @@ export class Reel extends Realm {
   /** Put everything that stands still on the ground. */
   private settleDown() {
     const at = (x: number, z: number) => this.height(x, z);
-    for (const p of this.props) p.place(at);
+    for (const p of this.built) p.place(at);
     for (const [f, list] of this.standing)
       list.forEach(({ x, z, up, turn, act, size }, i) => f.set(i, x, at(x, z) + up, z, turn, act, size, 0));
   }

@@ -60,6 +60,7 @@ export interface Place extends XZ {
 /** Copies of one thing that people made, standing here and there. */
 export class Props {
   private at: THREE.InstancedBufferAttribute;
+  private size: THREE.InstancedBufferAttribute;
   constructor(
     ground: Ground,
     LAND: string,
@@ -71,19 +72,16 @@ export class Props {
         new THREE.InstancedBufferAttribute(new Float32Array(places.flatMap(of)), size);
     for (const k of ['position', 'normal', 'aR']) g.setAttribute(k, model.attributes[k]);
     this.at = many(4, (p) => [p.x, 0, p.z, p.turn]);
-    g.setAttribute('aP', this.at)
-      .setAttribute(
-        'aS',
-        many(2, (p, i) => [p.size ?? 1, (i * 0.618) % 1]),
-      )
-      .setAttribute(
-        'aC',
-        many(3, (p) => p.tint.toArray()),
-      )
-      .setAttribute(
-        'aT',
-        many(3, (p) => p.trim.toArray()),
-      );
+    this.size = many(2, (p, i) => [p.size ?? 1, (i * 0.618) % 1]);
+    g.setAttribute('aP', this.at).setAttribute('aS', this.size);
+    g.setAttribute(
+      'aC',
+      many(3, (p) => p.tint.toArray()),
+    );
+    g.setAttribute(
+      'aT',
+      many(3, (p) => p.trim.toArray()),
+    );
     g.instanceCount = places.length;
     const mesh = new THREE.Mesh(
       g,
@@ -97,6 +95,11 @@ export class Props {
   place(height: (x: number, z: number) => number) {
     this.places.forEach((p, i) => this.at.setY(i, height(p.x, p.z)));
     this.at.needsUpdate = true;
+  }
+  /** Take one of them away, or put it back. */
+  hide(i: number, gone: boolean) {
+    this.size.setX(i, gone ? 0 : (this.places[i].size ?? 1));
+    this.size.needsUpdate = true;
   }
 }
 

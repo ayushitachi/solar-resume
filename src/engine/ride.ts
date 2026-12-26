@@ -2,7 +2,7 @@
 // and what it looks like.
 import * as THREE from 'three';
 import type { Ground } from './ground';
-import { BEING } from './life';
+import { beingFor } from './life';
 import type { Realm } from './realm';
 
 /** What a ride needs to know each frame. */
@@ -67,7 +67,7 @@ export class Craft {
   ) {
     const material = ground.material(
       {
-        fragmentShader: BEING(LAND).fragmentShader,
+        fragmentShader: beingFor(ground, LAND).fragmentShader,
         vertexShader:
           LAND +
           /* glsl */ `

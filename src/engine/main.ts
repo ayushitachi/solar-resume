@@ -889,8 +889,8 @@ const here = () => {
   return { w, place: placeOf(w, state.place!) };
 };
 type Site = { name: string; text?: string };
-/** Landmarks on the ground at a place. On a shared coast, the places themselves are the landmarks. */
-const landmarks = (w: Land, place: Place): Site[] => (w.shared ? w.places.map(({ name }) => ({ name })) : place.spots!);
+/** Landmarks on the ground at a place. */
+const landmarks = (place: Place): Site[] => place.spots!;
 /** On an open world, one landscape holds every place. This is where a place's own landmarks start in the list of them all. */
 const offset = (w: Land, place: Place) =>
   w.open ? w.places.slice(0, w.places.indexOf(place)).reduce((n, p) => n + p.spots!.length, 0) : 0;
@@ -899,10 +899,10 @@ const residents = (w: Land, place: Place): Folk[] =>
   w.open
     ? w.places.flatMap((p) => p.folk.map((f, i) => ({ ...f, at: offset(w, p) + (f.at ?? i % p.spots!.length) })))
     : locals(w, place);
-/** Everyone at a place who has something to say. On a shared coast, that is everyone at all of them. */
-const locals = (w: Land, place: Place) => (w.shared || w.open ? w.places.flatMap((p) => p.folk) : place.folk);
+/** Everyone at a place who has something to say. On an open world, that is everyone at all of them. */
+const locals = (w: Land, place: Place) => (w.open ? w.places.flatMap((p) => p.folk) : place.folk);
 function groundFor(w: Land, place: Place) {
-  const id = w.shared || w.open ? w.key : place.key;
+  const id = w.open ? w.key : place.key;
   if (grounds.has(id)) {
     const g = grounds.get(id)!;
     grounds.delete(id);
@@ -916,7 +916,7 @@ function groundFor(w: Land, place: Place) {
     }
     const spots = w.open
         ? w.places.flatMap((p) => p.spots!)
-        : landmarks(w, place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
+        : landmarks(place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
       i = w.places.indexOf(place);
     grounds.set(
       id,
@@ -924,9 +924,9 @@ function groundFor(w: Land, place: Place) {
         w.key,
         {
           spots,
-          tints: w.shared || w.open ? w.places.map((p) => p.tint) : [place.tint],
+          tints: w.open ? w.places.map((p) => p.tint) : [place.tint],
           countries: w.open ? w.places.map((p) => p.spots!.length) : undefined,
-          seed: w.shared ? 0 : w.open ? 3 : i,
+          seed: w.open ? 3 : i,
           style: w.open ? 0 : i,
           small: place.key === 'feedants',
           folk: residents(w, place),
@@ -1270,7 +1270,7 @@ function arrive(key: string, wait: number) {
   }, wait);
 }
 
-const EXPOSURE: Record<string, number> = { srishti: 0.88, korero: 0.86, yachay: 1.15 };
+const EXPOSURE: Record<string, number> = { srishti: 0.88, korero: 1.2, yachay: 1.15 };
 /** Show the ground of a place in place of open space. */
 function standOn(w: Land, place: Place, spot = 0) {
   state.place = place.key;
@@ -1319,11 +1319,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
   if (surface.busy) return;
   const w = landAt(worldKey),
     place = placeOf(w, placeKey),
-    at = w.shared ? w.places.indexOf(place) + 1 : spot || 0;
-  if (state.place && w.shared && state.mode === worldKey) {
-    state.place = placeKey;
-    return visitSpot(at);
-  } // already standing on that coast
+    at = spot || 0;
   if (state.place && w.open && state.mode === worldKey) return travel(place, spot || 0);
   if (state.place) {
     surface.busy = true;
@@ -1413,16 +1409,12 @@ async function leaveGround(instant?: boolean, toShip?: boolean) {
 /** Glide to a landmark. 0 is the view over the whole place. */
 function visitSpot(i: number) {
   const { w, place } = here(),
-    all = landmarks(w, place);
+    all = landmarks(place);
   if (w.open) return travel(place, (i + all.length + 1) % (all.length + 1));
   state.spot = (i + all.length + 1) % (all.length + 1);
   underfoot().focus = null;
   hush();
   talk.next = state.elapsed + 5;
-  if (w.shared && state.spot > 0) {
-    state.place = w.places[state.spot - 1].key;
-    openPanel(w.key, state.place, true);
-  }
   Object.assign(rig, { gy: 0, gp: 0 });
   showSpot();
 }
@@ -1518,7 +1510,7 @@ function unfold() {
 function swap() {
   const me = walker();
   if (!me || !underfoot().realm!.ride?.leave) return;
-  if (!me.mount(!me.riding)) return say('There is nowhere to land here.', 3000);
+  if (!me.mount(!me.riding)) return say(underfoot().realm!.words.no ?? 'There is nowhere to land here.', 3000);
   showMount();
   if (foot.reading) tuck();
 }
@@ -1708,9 +1700,9 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
     box.append(
       list(
         'spots',
-        landmarks(w as Land, place).map((p, i) => {
+        landmarks(place).map((p, i) => {
           const li = el('li'),
-            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.shared && !w.open ? 0 : i + 1));
+            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.open ? 0 : i + 1));
           li.append(b);
           if (p.text) li.append(el('p', '', p.text));
           return li;
@@ -1778,7 +1770,7 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
       : button('plain', 'Whole system', () => go(realm.far ? 'beyond' : 'overview')),
   );
   const places = w.places ?? [],
-    sibling = place && !w.shared && places.length > 1 ? places[(places.indexOf(place) + 1) % places.length] : null;
+    sibling = place && places.length > 1 ? places[(places.indexOf(place) + 1) % places.length] : null;
   turn.append(
     sibling
       ? button('plain', `Next: ${sibling.name}`, () => land(key, sibling.key))
@@ -1790,10 +1782,7 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   panel.scrollTop = 0;
   panel.style.opacity = '1';
   if (place && !(quiet && chips.length))
-    showChips(
-      (w as Land).open ? (w as Land).places.flatMap((p) => p.spots!) : landmarks(w as Land, place),
-      underfoot(),
-    );
+    showChips((w as Land).open ? (w as Land).places.flatMap((p) => p.spots!) : landmarks(place), underfoot());
   if (place) showSpot();
   else if (w.places) showPins(w as Land);
   if (key === 'hole') sendSignal();

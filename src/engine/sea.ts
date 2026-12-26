@@ -249,7 +249,10 @@ export class Sea extends Realm {
   readonly words = {
     found: 'landmarks',
     touch: 'Drag on the left to steer your ship, and on the right to look around. Push further for full sail.',
-    keys: 'Steer your ship with W, A, S and D or the arrows, and hold Shift for full sail. Drag to look around, or click where you want to go.',
+    keys: 'Steer your ship with W, A, S and D or the arrows, and hold Shift for full sail. Drag to look around, or click where you want to go. E steps ashore when a village is close.',
+    on: 'Sail the ship',
+    off: 'Step ashore',
+    no: 'Sail closer to a village first.',
   };
   private homes: (XZ & { raft: number })[] = [];
 

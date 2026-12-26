@@ -334,6 +334,18 @@ export class Crowd {
 
   /** The ground is known now, so put everyone on it. */
   place() {
+    // Nobody lives or works under water: move such places toward the fire until they are dry.
+    for (const p of this.souls) {
+      if (!p.life || p.up !== undefined) continue;
+      const { home, work, rest } = p.life,
+        dry = (q: XZ) => {
+          for (let i = 0; i < 12 && this.realm.wet(q.x, q.z); i++) {
+            q.x += (rest.x - q.x) * 0.15;
+            q.z += (rest.z - q.z) * 0.15;
+          }
+        };
+      [home, work, p, p.to].forEach(dry);
+    }
     for (let i = 0; i < 40; i++) this.update(0.5); // start in the middle of a day, not at the beginning of one
   }
 

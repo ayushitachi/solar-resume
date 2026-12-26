@@ -515,13 +515,13 @@ export const WORLDS: World[] = [
     topic: 'Contact',
     word: 'Māori: to talk, a conversation',
     color: '#f2c9b8',
-    lead: 'Three lighthouses, always lit. Pick the one you like to talk through.',
+    lead: 'A still sea in a cave full of glow-worms, with three lighthouses, always lit. Pick the one you like to talk through.',
     custom: {
       word: 'Manaakitanga',
       means: 'Māori: hospitality, looking after your guests',
       text: 'There is a fire at the foot of every light, and a place kept beside it for whoever lands.',
     },
-    shared: true, // all three places stand on the same coast
+    open: true,
     links: [
       ['Email Ayush', 'mailto:ayushc010@gmail.com'],
       ['LinkedIn', 'https://www.linkedin.com/in/ayush-choudhary-779a6b21b/'],
@@ -544,6 +544,7 @@ export const WORLDS: World[] = [
           },
         ],
         lead: 'The quickest way to reach me.',
+        spots: [{ name: 'The first light' }],
         links: [['Email Ayush', 'mailto:ayushc010@gmail.com']],
       },
       {
@@ -558,6 +559,7 @@ export const WORLDS: World[] = [
           { name: 'Tama', role: 'boat pilot', says: 'Most who land here come about work. You are welcome either way.' },
         ],
         lead: 'For work, and for people we both know.',
+        spots: [{ name: 'The blue light' }],
         links: [['Open LinkedIn', 'https://www.linkedin.com/in/ayush-choudhary-779a6b21b/']],
       },
       {
@@ -572,6 +574,7 @@ export const WORLDS: World[] = [
           { name: 'Maia', role: 'storyteller', says: 'Every story here is written in code. Read as many as you like.' },
         ],
         lead: 'Where the code is.',
+        spots: [{ name: 'The red light' }],
         links: [['Open GitHub', 'https://github.com/ayushitachi']],
       },
     ],

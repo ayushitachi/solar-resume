@@ -82,24 +82,27 @@ export function ship(): THREE.BufferGeometry {
     }
   return build(...out);
 }
-/** A narrow rowing boat with a lamp hung over the front. */
+/** A rowing boat with its oars out, and a lamp hung over the front. */
 export function skiff(): THREE.BufferGeometry {
   return build(
-    [hull(0.2, 0.2, 0.26), BODY],
-    [hull(0.208, 0.04, 0.26).translate(0, 0.012, 0), TRIM],
+    [hull(0.27, 0.24, 0.17), BODY],
+    [hull(0.28, 0.05, 0.17).translate(0, 0.014, 0), TRIM],
     [
       new THREE.CircleGeometry(1, 24)
         .rotateX(-Math.PI / 2)
-        .scale(0.18, 1, 0.84)
-        .translate(0, -0.07, 0),
-      DARK,
+        .scale(0.25, 1, 0.84)
+        .translate(0, -0.05, 0),
+      SKIN,
     ],
-    [box(0.32, 0.02, 0.09, 0, 0.0, -0.1), TRIM],
-    [box(0.28, 0.02, 0.09, 0, 0.0, 0.36), TRIM],
-    [rod(V(0, 0.22, 0.95), V(0, 0.66, 1.02), 0.014, 0.009), DARK],
-    [rod(V(0, 0.65, 1.02), V(0, 0.62, 1.16), 0.009), DARK],
-    [ball(0.045, 0.06, 0.045, 0, 0.54, 1.16, 8), LIGHT],
-    [rod(V(0, 0.22, -0.95), V(0, 0.42, -1.04), 0.022, 0.012), TRIM],
+    ...[-0.62, -0.05, 0.4].map((z): Piece => [box(0.5 - Math.abs(z) * 0.22, 0.025, 0.1, 0, 0.015, z), TRIM]),
+    [rod(V(0, 0.15, 0.96), V(0, 0.62, 1.04), 0.016, 0.01), DARK],
+    [rod(V(0, 0.61, 1.04), V(0, 0.58, 1.2), 0.01), DARK],
+    [ball(0.055, 0.075, 0.055, 0, 0.49, 1.2, 8), LIGHT],
+    [rod(V(0, 0.15, -0.95), V(0, 0.3, -1.03), 0.024, 0.014), TRIM],
+    ...[1, -1].flatMap((s): Piece[] => [
+      [rod(V(s * 0.12, 0.1, -0.1), V(s * 0.66, -0.06, 0.02), 0.014, 0.012), SKIN],
+      [box(0.2, 0.015, 0.07, s * 0.72, -0.075, 0.03), SKIN],
+    ]),
   );
 }
 
@@ -118,6 +121,8 @@ export interface Rig {
   aside?: number;
   /** How far it sits above the water, for its size. */
   low?: number;
+  /** How far behind its middle the wake begins, for its size. */
+  stern?: number;
   reach: number;
   stop: number;
 }
@@ -131,10 +136,12 @@ export class Boat extends Ride {
   readonly stop: number;
   readonly room: number;
   override readonly aside: number;
+  override readonly leave = true;
   readonly craft: Craft;
   private heel = 0;
   private wake: THREE.Vector2[] = [];
   private level = NaN;
+  private last: Going = { x: 0, z: 0, turn: 0, speed: 0, lean: 0 };
 
   constructor(
     realm: Realm,
@@ -158,8 +165,8 @@ export class Boat extends Ride {
       C(rig.tint),
       C(rig.trim),
       rig.size,
-      // cloth that shakes a little in the wind
-      `if (abs(aR.x - 1.) < .1) q.x += sin(q.y * 9. + q.z * 5. - uTime * 5.) * .012 * (1. + uGo);`,
+      // cloth that shakes a little in the wind, and oars that pull
+      `if (abs(q.x) > .29 && q.z < .3){ q.z += sin(uTime * 3.2) * .16 * uGo; q.y += max(cos(uTime * 3.2), 0.) * .10 * uGo; } if (abs(aR.x - 1.) < .1) q.x += sin(q.y * 9. + q.z * 5. - uTime * 5.) * .012 * (1. + uGo);`,
     );
   }
   put(x: number, z: number, turn: number) {
@@ -169,12 +176,15 @@ export class Boat extends Ride {
     );
     this.level = NaN;
     this.heel = 0;
-    this.update(0, { x, z, turn, speed: 0, lean: 0 });
+    this.update(0, { x, z, turn, speed: 0, lean: 0 }, true);
   }
   shift(dx: number, dz: number) {
     for (const w of this.wake) w.set(w.x + dx, w.y + dz);
   }
-  update(dt: number, go: Going) {
+  update(dt: number, now: Going, ridden: boolean) {
+    // Left alone, it stays where it was, rocking a little.
+    if (ridden) this.last = now;
+    const go = ridden ? now : Object.assign(this.last, { speed: 0, lean: 0 });
     const { realm, rig, wake } = this,
       sin = Math.sin(go.turn),
       cos = Math.cos(go.turn),
@@ -198,7 +208,7 @@ export class Boat extends Ride {
     );
     this.craft.at(rig.seat, this.seat);
     // The wake: a few points of where the stern has been.
-    const stern = { x: go.x - sin * rig.size * 0.8, z: go.z - cos * rig.size * 0.8 };
+    const stern = { x: go.x - sin * rig.size * (rig.stern ?? 0.8), z: go.z - cos * rig.size * (rig.stern ?? 0.8) };
     wake[0].set(stern.x, stern.z);
     if (wake[1].distanceTo(wake[0]) > 5) {
       const last = wake.pop()!;

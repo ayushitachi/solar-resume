@@ -91,24 +91,28 @@ export class Walker {
   mount(on: boolean): boolean {
     const { ride } = this.realm;
     if (!ride?.leave || on === this.riding) return false;
-    if (!on && this.realm.wet(ride.seat.x, ride.seat.z)) return false;
+    // Look around for the nearest place where that works: land to stand on, or room for the ride.
+    const from = on ? this.at : ride.seat,
+      side = this.turn + Math.PI / 2,
+      near = on ? 0 : ride.room + 2.5,
+      p = { x: 0, z: 0 };
+    let found = false;
+    for (let far = near; !found && far < near + 26; far += 2)
+      for (let i = 0; !found && i < 12; i++) {
+        const a = side + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.524;
+        p.x = from.x + Math.sin(a) * far;
+        p.z = from.z + Math.cos(a) * far;
+        found = on ? !ride.blocked(p.x, p.z) : !this.realm.wet(p.x, p.z);
+      }
+    if (!found) return false;
     this.riding = on;
     this.halt();
     this.goal = null;
     this.speed = 0;
-    if (on) {
-      const p = { x: this.at.x, z: this.at.z };
-      this.clear(p);
-      this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
-      ride.put(p.x, p.z, this.turn);
-    } else {
-      const side = this.turn + Math.PI / 2,
-        p = {
-          x: ride.seat.x + Math.sin(side) * (ride.room + 2.5),
-          z: ride.seat.z + Math.cos(side) * (ride.room + 2.5),
-        };
-      this.clear(p);
-      this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
+    this.clear(p);
+    this.at.set(p.x, this.realm.stand(p.x, p.z), p.z);
+    if (on) ride.put(p.x, p.z, this.turn);
+    else {
       this.lift = this.at.y;
       this.back = 0;
     }
@@ -184,7 +188,8 @@ export class Walker {
     for (let t = 2; t < (this.carried ? 420 : 140); t += 0.6) {
       ray.at(t, p);
       if (p.y > this.realm.height(p.x, p.z)) continue;
-      if (!this.realm.wet(p.x, p.z)) this.goal = { x: p.x, z: p.z, near: this.carried ? this.realm.ride!.back : 0.8 };
+      if (this.carried ? !this.realm.ride!.blocked(p.x, p.z) : !this.realm.wet(p.x, p.z))
+        this.goal = { x: p.x, z: p.z, near: this.carried ? this.realm.ride!.back : 0.8 };
       this.lost = 0;
       return;
     }
@@ -310,6 +315,12 @@ export class Walker {
     this.back += (clear - this.back) * Math.min(1, dt * (clear < this.back ? 14 : 2.5));
     this.eye.copy(head).addScaledVector(dir, this.back);
     this.eye.y = Math.max(this.eye.y, this.realm.height(this.eye.x, this.eye.z) + (ride ? 2.4 : 0.7), 0.1);
+    // Rising ground between the two must not hide the visitor.
+    if (!ride)
+      for (const t of [0.3, 0.55, 0.8]) {
+        const h = this.realm.height(head.x + (this.eye.x - head.x) * t, head.z + (this.eye.z - head.z) * t) + 0.4;
+        this.eye.y = Math.max(this.eye.y, Math.min(this.eye.y + 3, head.y + (h - head.y) / t));
+      }
     this.aim.copy(head).addScaledVector(dir, -14);
     this.aim.y += 0.2;
     const c = this.ground.camera;

@@ -3,23 +3,7 @@
 import * as THREE from 'three';
 import type { Folk, Triple, View } from '../types';
 import type { Ground } from './ground';
-import {
-  ant,
-  BODY,
-  bird,
-  boat,
-  box,
-  build,
-  C,
-  house,
-  LIGHT,
-  type Piece,
-  person,
-  train,
-  tree,
-  V,
-  whale,
-} from './models';
+import { ant, BODY, bird, boat, box, build, C, LIGHT, type Piece, person, train, tree, V } from './models';
 
 // Where something is right now. aA: from and to on the ground. aB: speed, phase, size, height at the start.
 // aD: how it moves, which way it faces, height at the end, and whether heights are measured from zero or the ground.
@@ -142,7 +126,7 @@ const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: numbe
   ['vec3(3.2, 2.1, 1.35)', 'vec3(.26, .27, .30)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
   ['vec3(2.5, 2.05, 1.5)', 'vec3(.17, .19, .25)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
-  ['vec3(3.2, 1.9, 1.2)', 'vec3(.13, .10, .11)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 3],
+  ['(cavelight(vW, n) * 1.4)', 'vec3(.20, .24, .28)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 3],
 ];
 
 type XZ = [x: number, z: number];
@@ -209,7 +193,7 @@ export class Life {
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
     this.many = ground.high ? 1 : 0.45;
     if (ground.realm) ground.realm.furnish(this);
-    else [this.city, this.shore][ground.biome && 1].call(this, folk);
+    else this.city(folk);
     this.finish();
   }
   n(k: number) {
@@ -596,91 +580,5 @@ export class Life {
     this.add(person('shigoto'), out);
     this.birds(12, 20, -95, 40, town ? 34 : 62, 1.5, C('#e8e2da'));
     this.motes(0, town ? 200 : 420);
-  }
-
-  // Kōrero. Boats come home to the lights, there is a fire on the shore, and someone is always telling a story.
-  private shore(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      S = g.spots,
-      looks = () => this.dress(['#4a2c22', '#2c3a42', '#5e4632', '#3a2430'], ['#b98a54', '#8f3a2c', '#d8cbb0']),
-      out: Being[] = [],
-      boats: Being[] = [],
-      homes: Being[] = [],
-      top = 5.4;
-    folk.forEach((f, i) => {
-      const k = f.at ?? i % S.length,
-        s = S[k],
-        v = k + 1,
-        side = g.views[v].eye.x > s.x ? -1 : 1;
-      this.speaker(i, s.x + side * 4.8, top, s.z + 4.2, 2.5, v, out, looks());
-    });
-    S.forEach((s, i) => {
-      const side = g.views[i + 1].eye.x > s.x ? 1 : -1,
-        fx = s.x + side * 5.2,
-        fz = s.z + 3.0;
-      this.fire(fx, fz, top, 3.8);
-      for (let k = 0; k < 6; k++) {
-        const a = -0.5 + k * 0.95,
-          r = 2.1 + R() * 0.4;
-        out.push({
-          at: [fx + Math.cos(a) * r, fz + Math.sin(a) * r],
-          y: top - 0.25,
-          fixed: 1,
-          size: 1.9 + R() * 0.4,
-          turn: Math.atan2(-Math.cos(a), -Math.sin(a)),
-          ...looks(),
-        });
-      }
-      homes.push({
-        at: [s.x - side * 6.5, s.z - 4.5],
-        y: top - 0.6,
-        fixed: 1,
-        size: 3.8,
-        turn: side * 0.3,
-        tint: C('#6d4a38'),
-        trim: C('#4a2a22'),
-      });
-      for (let k = 0; k < 4; k++) {
-        const a = R() * 6.283;
-        boats.push({
-          at: [s.x + Math.cos(a) * 90, s.z + 6 + Math.abs(Math.sin(a)) * 30],
-          to: [s.x + Math.cos(a) * 17, s.z + 14 + Math.sin(a) * 3],
-          speed: 1.8 + R(),
-          size: 3.8 + R(),
-          y: -0.1,
-          tint: C('#54301f'),
-          trim: C('#2c3a42'),
-          lamp: { o: [0, 2.4, 3], size: 3.2 },
-        });
-      }
-    });
-    for (let i = 0; i < this.n(14); i++) {
-      const x = R() * 150 - 50,
-        z = -110 - R() * 90;
-      boats.push({
-        at: [x, z],
-        to: [x + (R() < 0.5 ? 70 : -70), z + R() * 20],
-        speed: 1.8 + R(),
-        size: 5,
-        y: -0.1,
-        tint: C('#54301f'),
-        trim: C('#2c3a42'),
-        lamp: { o: [0, 3, 3.7], size: 4 },
-      });
-    }
-    this.add(boat(true), boats, 2);
-    this.add(house(0.75), homes);
-    this.add(person('korero'), out);
-    this.add(
-      whale(),
-      [
-        { at: [-2, -118], to: [34, -128], way: 3, phase: 0.72, size: 9, y: 7, tint: C('#20303a') },
-        { at: [62, -52], to: [36, -44], way: 3, phase: 0.2, size: 3.4, y: 4, tint: C('#4a5a64') },
-        { at: [64, -54], to: [38, -46], way: 3, phase: 0.18, size: 3.1, y: 4, tint: C('#4a5a64') },
-      ],
-      3,
-    );
-    this.birds(30, 16, -66, 24, 20, 1.5, C('#f2e6dc'));
   }
 }

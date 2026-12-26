@@ -9,6 +9,7 @@ import { Walker } from './walker';
 import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
 import { DESERT, DESERT_FLOOR, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
+import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 
@@ -19,9 +20,9 @@ const SUN: Triple[] = [
   [0.3, 0.2, -0.93],
   [0.4, 0.135, -0.92],
   [0.84, 0.44, 0.3],
-  [0.34, 0.075, -0.94],
+  [0.28, 0.9, 0.3],
 ];
-const FOG = [0.0052, 0.0062, 0.002, 0.004, 0.0011, 0.0034];
+const FOG = [0.0052, 0.0062, 0.002, 0.004, 0.0011, 0.0042];
 
 const LAND =
   NOISE +
@@ -35,6 +36,7 @@ ${FOREST}
 ${DESERT}
 ${SEA_GLSL}
 ${PEAKS}
+${CAVE}
 float river(float z){ return -34. + sin(z * .021 + uSeed) * 16. + sin(z * .009) * 22.; }
 float raw(vec2 p){
 #if BIOME == 0
@@ -48,9 +50,7 @@ float raw(vec2 p){
 #elif BIOME == 4
   return mountains(p);
 #else
-  float w = vnoise(vec3(p * .055, 2.)) * 9. + vnoise(vec3(p * .19, 5.)) * 3., d = 1e3; for (int i = 0; i < COUNT; i++) d = min(d, distance(p, uSpots[i].xy));
-  float far = smoothstep(210., 420., length(p + vec2(0., 60.))) * square(vnoise(vec3(p * .010, 3.))) * 74.;
-  return max(mix(5.5, -3.5, smoothstep(6., 21., d + w - 6.)), far - 7.) + (vnoise(vec3(p * .5, 1.)) - .5) * .9;
+  return isles(p);
 #endif
 }
 float landExact(vec2 p){
@@ -105,8 +105,7 @@ vec3 haze(vec3 d){
   c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
 #else
-  c = mix(vec3(.60, .30, .205), vec3(.200, .125, .195), smoothstep(0., .20, up)); c = mix(c, vec3(.026, .032, .088), smoothstep(.10, .62, up));
-  c += vec3(1., .55, .30) * (pow(max(s, 0.), 6.) * .30 + pow(max(s, 0.), 60.) * .7);
+  c = mix(vec3(.022, .085, .115), vec3(.010, .034, .062), smoothstep(0., .5, up)); // the air inside the cave
 #endif
   return c;
 }
@@ -136,7 +135,7 @@ vec3 heavenIn(vec3 d, float steps){
   float bow = (acos(clamp(dot(d, -uSunDir), -1., 1.)) - .70) / .075; if (bow > 0. && bow < 1.) c += (.5 + .5 * cos(6.283 * (vec3(0., .33, .67) + (1. - bow) * .78 + .02))) * smoothstep(0., .2, bow) * smoothstep(1., .8, bow) * .16 * smoothstep(-.02, .08, d.y);
   c += vec3(1., .88, .66) * smoothstep(.9992, .9996, s) * 14.;
 #elif BIOME == 5
-  c += stars(d) * smoothstep(.2, .6, up) * .8; c += vec3(1., .66, .42) * smoothstep(.9990, .9994, s) * 12.;
+  c = mix(vec3(.20, .15, .27), vec3(.030, .045, .125), smoothstep(.1, .8, up)); c += stars(d) * smoothstep(.2, .6, up) * .8; c += vec3(1., .66, .42) * smoothstep(.9990, .9994, s) * 12.;
   // Seen from the ground, the world's own rings are an arch across the sky.
   vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
   c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
@@ -180,6 +179,7 @@ ${FOREST_FLOOR}
 ${DESERT_FLOOR}
 ${SEA_FLOOR}
 ${PEAKS_FLOOR}
+${CAVE_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -232,15 +232,7 @@ void main(){
 #elif BIOME == 4
   c = slopes(p, n, rd, h0, light, close, dist);
 #else
-  if (h0 > SEA){
-    float f = vnoise(vec3(p * .35, 2.)) * .6 + vnoise(vec3(p * 3., 2.)) * .4, wet = smoothstep(1.2, -.6, h0); vec3 rock = mix(vec3(.13, .085, .080), vec3(.46, .30, .25), f); rock = mix(rock, vec3(.10, .14, .075), smoothstep(.72, .92, n.y) * smoothstep(1.4, 3., h0) * .8);
-    c = rock * (1. - .6 * wet) * (light * vec3(1., .62, .42) * 4.6 + vec3(.20, .15, .19) * (.4 + .6 * n.y));
-  } else {
-    vec3 w = normalize(vec3((vnoise(vec3(p * vec2(.35, .8), uTime * .5)) - .5) * .13, 1., (vnoise(vec3(p * vec2(.5, 1.1), uTime * .6 + 5.)) - .5) * .13)); float fr = .06 + .94 * pow(1. - min(max(dot(w, -rd), 0.), 1.), 4.);
-    c = mix(vec3(.018, .055, .070), mirror(rd, w), fr); c += vec3(1., .60, .36) * pow(max(dot(reflect(rd, w), uSunDir), 0.), 240.) * 8.;
-    float foam = smoothstep(-2.4, -.8, h0) * smoothstep(.45, .8, vnoise(vec3(p * .9, uTime * .4)) + .35 * sin(h0 * 5. + uTime * 1.4)); c += foam * vec3(.55, .42, .38) * .6;
-    for (int i = 0; i < COUNT; i++){ vec2 q = p - uSpots[i].xy; vec2 v = normalize(cameraPosition.xz - uSpots[i].xy); float al = dot(q, v), ac = abs(dot(q, vec2(-v.y, v.x))); if (al > 0.) c += uSpots[i].w * vec3(1., .72, .46) * exp(-ac * ac * .5) * exp(-al * .025) * (.25 + vnoise(vec3(p * vec2(.6, 2.), uTime))) * .5; }
-  }
+  c = grotto(p, n, rd, h0, close, dist);
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
@@ -429,7 +421,7 @@ export class Ground {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = FOG[biome];
-    if (countries) this.plot = [layout, layout, water, dunes, mountain, layout][biome](countries);
+    if (countries) this.plot = [layout, layout, water, dunes, mountain, cavern][biome](countries);
     this.spots = spots.map((s, i) => {
       if (this.plot) return this.plot.spots[i];
       if (s.at) return { x: s.at[0], z: s.at[1], top: s.at[2] };
@@ -696,6 +688,7 @@ export class Ground {
   }
 
   private coast() {
+    this.realm = new Cave(this, LAND);
     const tower = new THREE.LatheGeometry(
       [
         [0, -0.5],
@@ -715,8 +708,8 @@ export class Ground {
     this.add(
       tower,
       this.spots.map((s, i) => ({
-        at: [s.x, (s.top + 4) / 2, s.z],
-        size: [6.4, s.top - 4, 6.4],
+        at: [s.x, (s.top + 1.6) / 2, s.z],
+        size: [6.4, s.top - 1.6, 6.4],
         tone: i / 5,
         tint: this.colours[i % this.colours.length],
       })),
@@ -740,8 +733,8 @@ export class Ground {
             'varying float vX; varying vec3 vN, vV; uniform vec3 uC; void main(){ float a = pow(abs(dot(vN, vV)), 1.6) * pow(max(1. - vX, 0.), 2.2) / (.25 + vX * 3.); gl_FragColor = vec4(uC * vec3(1., .85, .65) * a * .34, 1.); }',
         }),
       );
-      const h = s.top - 4;
-      m.position.set(s.x, 4 + h * 0.93, s.z);
+      const h = s.top - 1.6;
+      m.position.set(s.x, 1.6 + h * 0.93, s.z);
       m.frustumCulled = false;
       this.scene.add(m);
       return m;

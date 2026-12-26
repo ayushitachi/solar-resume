@@ -75,6 +75,8 @@ export interface Words {
   /** The button that gets on and off, where the visitor can do both. */
   on?: string;
   off?: string;
+  /** Why getting off isn't possible right here. */
+  no?: string;
 }
 
 const MAP = 512; // points each way in the copy of the ground that people walk on

@@ -1,5 +1,6 @@
 // The new look, one world at a time. A world that has it describes itself in looks/<its key>.ts, and everything shared
 // between them is here: cast shadows, marks in the ground, sculpted figures and the shader parts those need.
+import type * as THREE from 'three';
 import type { Triple } from '../types';
 import type { Act, Cloth } from './figure';
 import { PRINTS_GLSL } from './prints';
@@ -20,8 +21,12 @@ export interface Look {
   haze?: string;
   /** GLSL that adds to c what hangs in the sky in direction d: suns, moons, clouds. */
   heaven?: string;
-  /** A floor of its own, drawn on the rug (see rug.ts). */
-  floor?: { vertexShader: string; fragmentShader: string };
+  /** GLSL that returns the colour c as it looks from dist metres away in direction rd, for air that isn't just mist. */
+  veil?: string;
+  /** A floor of its own, drawn on the rug (see rug.ts). rings: how many squares the rug has, where eight are too many. */
+  floor?: { vertexShader: string; fragmentShader: string; rings?: number };
+  /** Pictures of its own that its shaders read, by their names there. */
+  pictures?: () => Record<string, THREE.Texture>;
   /** A GLSL sum, from 0 to 1, for the shade that never moves at a point w on the ground. Worked out once. */
   shade?: string;
   /** Models to fetch from public/models, apart from the visitor's. */
@@ -35,8 +40,8 @@ export interface Look {
 }
 
 /** The first thing in every shader on a world with the new look. */
-export const lookColours = (look: Look) => `${look.colours}
-uniform sampler2D uDetail;`;
+export const lookColours = (look: Look) => `uniform sampler2D uDetail;
+${look.colours}`;
 /** What every shader there can use, once the ground and the sky are known. */
 export const lookLight = (look: Look) => /* glsl */ `
 ${SHADOW_GLSL}

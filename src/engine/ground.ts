@@ -13,7 +13,7 @@ import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
 import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
-import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
+import { Reef, REEF, seabed } from './reef';
 import { plates, Song, SONG, SONG_FLOOR } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 import { detail } from './detail';
@@ -32,7 +32,6 @@ const SUN: Record<number, Triple> = {
   4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
   6: [-0.34, 0.16, -0.93],
-  7: [0.3, 0.92, -0.25],
   8: [-0.75, 0.3, 0.45],
 };
 const FOG: Record<number, number> = {
@@ -42,7 +41,6 @@ const FOG: Record<number, number> = {
   4: 0.0011,
   5: 0.0042,
   6: 0.0021,
-  7: 0.0098,
   8: 0.0017,
 };
 
@@ -139,8 +137,6 @@ ${look?.haze ?? ''}
 #elif BIOME == 6
   c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
   c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
-#elif BIOME == 7
-  c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
 #elif BIOME == 8
   c = mix(vec3(.066, .070, .082), vec3(.010, .011, .016), smoothstep(0., .34, up)); c += vec3(.5, .55, .62) * pow(s, 12.) * .06;
 #else
@@ -183,10 +179,6 @@ ${look?.heaven ?? ''}
   float along = atan(d.x, -d.z), lift = (d.y - .40 - .07 * sin(along * 2. + uTime * .05)) / .030, near = abs(lift - floor(lift + .5)), aa = .045, on = step(-2.4, lift) * step(lift, 2.4); c += vec3(1., .66, .72) * smoothstep(.035 + aa, .035, near) * on * .34;
   float beatn = along * 9. - uTime * .06, slot = floor(beatn); vec3 h = hash33(vec3(mod(slot, 56.), 2., 7.)); float line = floor(h.x * 5.) * .5 * 2. - 2.; vec2 q = vec2((beatn - slot - .5) / 9. / .030 * .9, lift - line); q.y -= q.x * .35; float head = smoothstep(1.05, .85, length(q * vec2(1.5, 2.2))), tail = smoothstep(.11, .05, abs(q.x - .60)) * step(0., q.y + .2) * step(q.y, 3.); if (h.y > .42) c += vec3(1., .80, .74) * max(head, tail) * .8;
   float b = fbm(vec3(d.x * 2.4 + uTime * .008, d.y * 13., 3.)); c = mix(c, vec3(1., .46, .42), smoothstep(.46, .80, b) * exp(-up * 5.) * .5);
-#elif BIOME == 7
-  if (d.y > .02){ // the surface, seen from underneath
-    vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
-  c += vec3(.75, 1., .92) * pow(s, 90.) * 1.1;
 #elif BIOME == 8
   c += stars(d) * smoothstep(.03, .30, up) * 1.1; c = disc(c, d, normalize(vec3(.10, .44, -.86)), .125, vec3(1., .98, .94), .9, uSunDir);
   // A strip of film runs from one side of the sky to the other.
@@ -197,6 +189,7 @@ ${look?.heaven ?? ''}
 vec3 heaven(vec3 d){ return heavenIn(d, 14.); }
 ${look ? lookLight(look) : ''}
 vec3 veil(vec3 c, vec3 rd, float dist, float y){
+${look?.veil ?? ''}
   float f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.));
 #if BIOME == 1
   f *= mix(1., .55, smoothstep(12., 60., y)); // mist lies low, and the crowns stand clear of it
@@ -229,7 +222,6 @@ ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
 ${SONG_FLOOR}
-${REEF_FLOOR}
 ${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
@@ -248,7 +240,7 @@ void main(){
   vec2 way = p - vec2(0., -120.); float ring = length(way) + bend(way); if (ring < 156. && distance(p, vec2(152., -38.)) > 62.){ h0 = vW.y; n = wall(ring) > .5 ? vec3(way / length(way), .2) .xzy : vec3((vnoise(vec3(p * .6, 1.)) - .5) * .16, 1., (vnoise(vec3(p * .6, 6.)) - .5) * .16); }
 #endif
   n = normalize(n); float light = max(dot(n, uSunDir), 0.);
-#if BIOME != 0 && BIOME != 2 && BIOME != 5 && BIOME != 7
+#if BIOME != 0 && BIOME != 2 && BIOME != 5
   light *= here.w;
 #endif
 #if BIOME == 0
@@ -277,8 +269,6 @@ void main(){
   c = grotto(p, n, rd, h0, close, dist);
 #elif BIOME == 6
   c = tuned(p, n, rd, h0, light, close, dist);
-#elif BIOME == 7
-  c = seaground(p, n, rd, h0, light, close, dist);
 #else
   c = plain(p, n, rd, h0, light, close, dist);
 #endif
@@ -497,6 +487,7 @@ export class Ground {
     };
     if (look) {
       this.uniforms.uDetail = { value: detail() };
+      for (const [name, value] of Object.entries(look.pictures?.() ?? {})) this.uniforms[name] = { value };
       Object.assign(this.defines, { RUG: n1.toFixed(1), SHADOWS: 0 });
       if (level) {
         this.shadows = new Shadows(this.uniforms, high);
@@ -506,7 +497,7 @@ export class Ground {
     }
     if (biome !== 0 && biome !== 2) this.setUpBake(high ? 2048 : 1024); // city streets are flat, and the sea never keeps still
     const floor = new THREE.Mesh(
-      biome === 4 ? rings(high) : look?.floor ? rug(n1, 8) : grid(high ? 400 : 240),
+      biome === 4 ? rings(high) : look?.floor ? rug(n1, look.floor.rings ?? 8) : grid(high ? 400 : 240),
       this.material(this.landed(look?.floor ?? FLOOR), { side: THREE.DoubleSide }),
     );
     const sky = new THREE.Mesh(

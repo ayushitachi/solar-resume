@@ -117,36 +117,6 @@ export function crane() {
   return build(...out);
 }
 
-/** A manta ray: wide wings that taper to a point, two horns, and a long tail. */
-export function manta() {
-  const out: Piece[] = [
-    [ball(0.3, 0.095, 0.5, 0, 0, 0, 16), BODY],
-    [ball(0.27, 0.08, 0.44, 0, -0.03, 0.03, 14), TRIM],
-    [rod(V(0, 0.01, -0.4), V(0, 0.03, -1.5), 0.03, 0.006, 6), BODY],
-    [sheet([0, 0.05, -0.36], [0, 0.17, -0.55], [0, 0.03, -0.58]), BODY],
-    [ball(0.14, 0.03, 0.12, 0, 0.09, 0.05, 10), SKIN],
-  ];
-  for (const s of [1, -1]) {
-    out.push(
-      [rod(V(s * 0.17, -0.01, 0.42), V(s * 0.12, -0.05, 0.68), 0.05, 0.02, 6), BODY],
-      [ball(0.018, 0.022, 0.022, s * 0.285, 0.03, 0.26, 6), DARK],
-    );
-    // Each wing is a row of strips, so that it curls as it beats.
-    const edge = (t: number, back: boolean) => [
-      s * (0.16 + t * 1.2),
-      0.05 * (1 - t) - 0.01,
-      back ? -0.36 + t * 0.12 - Math.sin(t * 3.1) * 0.02 : 0.4 - t * t * 0.62 + t * 0.06,
-    ];
-    for (let i = 0; i < 7; i++) {
-      const a = i / 7,
-        b = (i + 1) / 7;
-      out.push([sheet(edge(a, false), edge(b, false), edge(b, true), edge(a, true)), LIMB, 1]);
-    }
-    out.push([sheet([s * 0.3, 0.07, 0.3], [s * 0.62, 0.052, 0.24], [s * 0.36, 0.066, 0.17]), 8, 1]);
-  }
-  return build(...out);
-}
-
 /** A record, with a label in the middle to stand on. */
 export function disc() {
   const out: Piece[] = [
@@ -274,7 +244,7 @@ export class Flyer extends Ride {
   private y = NaN;
   private climb = 0;
   private roll = 0;
-  private phase = 0;
+  protected phase = 0;
   private flap = { value: 0 };
 
   constructor(

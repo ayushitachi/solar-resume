@@ -58,7 +58,7 @@ export const fetchModels = (names: string[]) =>
       return asked.get(n)!;
     }),
   );
-const shape = (name: string) =>
+export const shape = (name: string) =>
   shapes.get(name) ?? shapes.get(`${name}-light`) ?? shapes.get(name.replace('-light', ''))!;
 
 // ---------------------------------------------------------------- how bodies move
@@ -172,7 +172,10 @@ void main(){
   float gust = .55 + .45 * sin(uTime * 1.3 + at.x * .05 + at.z * .04); w.xz += WIND * aJ.w * size * (.020 * gust + .012 * gust * sin(uTime * 7. + rest.y * 14. + rest.x * 9. + aM.w * 20.)); w.y += aJ.w * size * .006 * sin(uTime * 8. + rest.x * 16. + aM.w * 9.);
   vN = R * n1; vW = at + w; vP = rest; vTint = aC; vTrim = aT; vLa = aLa; vLb = aLb; vOpen = aN.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
 }`;
-const FRAGMENT = /* glsl */ `
+export const FIGURE = /* glsl */ `
+#ifndef METAL
+#define METAL vec3(.30, .29, .28)
+#endif
 varying vec3 vN, vW, vP, vTint, vTrim; varying vec4 vLa, vLb; varying float vOpen;
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN); bool under = dot(n, rd) > .25; if (under) n = -n;
@@ -180,7 +183,7 @@ void main(){
   // la: trim, dark, metal, skin. lb: glass, light.
   vec2 u = vP.xy * WEAVE + vP.z * WEAVE * vec2(.7, .3); vec4 d = texture2D(uDetail, u), d2 = texture2D(uDetail, vP.zy * 1.3 + vP.x * .7); float cloth = rest + la.x, near = exp(-dist * .05);
   n = normalize(n + (vec3(d.b - .5, d.a - .5, d.b - d.a) * (cloth * .9 + la.y * .4 + la.w * .25)) * near * ROUGH);
-  vec3 a = vTint * rest + vTrim * la.x + vec3(.045, .040, .038) * la.y + vec3(.30, .29, .28) * la.z + SKIN * la.w; a *= .74 + .52 * mix(d.g, .5, .35); a *= .80 + .40 * d2.r;
+  vec3 a = vTint * rest + vTrim * la.x + vec3(.045, .040, .038) * la.y + METAL * la.z + SKIN * la.w; a *= .74 + .52 * mix(d.g, .5, .35); a *= .80 + .40 * d2.r;
   // Dust settles on whatever faces up, and climbs from the hem.
   float dust = clamp(smoothstep(.42, .0, vP.y + (d2.r - .5) * .22) * .62 + max(n.y, 0.) * .22 * d2.r, 0., .8) * DUSTY; a = mix(a, DUST, dust * (1. - lb.x));
   float open = clamp(vOpen, 0., 1.), lit = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist), graze = pow(max(1. + dot(n, rd), 0.), 4.);
@@ -250,7 +253,7 @@ export class Figures {
         ground.material(
           {
             vertexShader: LAND + BONES + [PERSON, BEAST, STILL][rig] + VERTEX,
-            fragmentShader: LAND + FRAGMENT,
+            fragmentShader: LAND + FIGURE,
           },
           { side: rig === Rig.Still ? THREE.DoubleSide : THREE.FrontSide },
           { RIG: rig, SPAN: span.toFixed(6), WEAVE: '5.', ROUGH: '1.', DUSTY: '1.', ...defines },

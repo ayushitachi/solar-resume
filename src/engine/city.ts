@@ -851,7 +851,7 @@ export class City extends Realm {
         d = back ? s.far * 2 - lap : lap,
         x = s.from.x + s.way.x * d,
         z = s.from.z + s.way.z * d,
-        seen = Math.hypot(x - eye.x, z - eye.z) < 66,
+        seen = Math.hypot(x - eye.x, eye.y, z - eye.z) < 66,
         want = Math.atan2(s.way.x, s.way.z) + (back ? Math.PI : 0);
       s.turn += Math.atan2(Math.sin(want - s.turn), Math.cos(want - s.turn)) * Math.min(1, dt * 5);
       this.walkers[s.troupe].set(s.copy, x, 0, z, s.turn, Act.Idle, seen ? s.size : 0);

@@ -20,8 +20,8 @@ export function build(...pieces: Piece[]) {
     r: number[] = [];
   for (const [g0, role, swing = 0] of pieces) {
     const g = g0.index ? g0.toNonIndexed() : g0;
-    p.push(...g.attributes.position.array);
-    n.push(...g.attributes.normal.array);
+    for (const v of g.attributes.position.array) p.push(v);
+    for (const v of g.attributes.normal.array) n.push(v);
     for (let i = 0; i < g.attributes.position.count; i++) r.push(role, swing);
   }
   return new THREE.BufferGeometry()
@@ -421,24 +421,6 @@ export function tree() {
     [0.0, 0.74, -0.24, 0.2],
   ])
     out.push([new THREE.IcosahedronGeometry(1, 2).scale(r, r * 0.74, r).translate(x, y, z), BLOOM]);
-  return build(...out);
-}
-export function train() {
-  const out: Piece[] = []; // five cars; it runs along +z
-  for (let i = 0; i < 5; i++) {
-    const z = (i - 2) * 11.4;
-    out.push(
-      [box(2.5, 2.5, 10.9, 0, 1.5, z), BODY],
-      [box(2.56, 0.85, 10.1, 0, 1.95, z), LIGHT],
-      [box(2.58, 0.16, 10.9, 0, 1.02, z), TRIM],
-    );
-    for (let k = -4; k <= 4; k++) out.push([box(2.62, 0.9, 0.22, 0, 1.95, z + k * 1.13), BODY]);
-  }
-  out.push(
-    [ball(1.24, 1.05, 3.2, 0, 1.25, 28.4, 12), BODY],
-    [ball(1.24, 1.05, 3.2, 0, 1.25, -28.4, 12), BODY],
-    [box(1.5, 0.2, 0.3, 0, 0.8, 31.2), LIGHT],
-  );
   return build(...out);
 }
 export function lotus() {

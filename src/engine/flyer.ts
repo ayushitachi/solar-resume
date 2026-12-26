@@ -76,77 +76,6 @@ export function condor() {
   return build(...out);
 }
 
-/** A crane folded from one sheet of paper. */
-export function crane() {
-  const out: Piece[] = [
-    // body: a folded keel
-    [sheet([0, 0.1, 0.42], [0.2, 0.02, 0], [0, -0.16, 0.05]), BODY],
-    [sheet([0, 0.1, 0.42], [-0.2, 0.02, 0], [0, -0.16, 0.05]), BODY],
-    [sheet([0, 0.1, -0.42], [0.2, 0.02, 0], [0, -0.16, -0.05]), BODY],
-    [sheet([0, 0.1, -0.42], [-0.2, 0.02, 0], [0, -0.16, -0.05]), BODY],
-    [sheet([0, 0.1, 0.42], [0.2, 0.02, 0], [0, 0.1, -0.42], [-0.2, 0.02, 0]), TRIM],
-    // neck and head
-    [sheet([0.045, 0.02, 0.26], [0, 0.72, 0.86], [0, -0.02, 0.4]), BODY],
-    [sheet([-0.045, 0.02, 0.26], [0, 0.72, 0.86], [0, -0.02, 0.4]), BODY],
-    [sheet([0, 0.74, 0.86], [0.03, 0.64, 0.82], [0, 0.6, 1.12]), TRIM],
-    [sheet([0, 0.74, 0.86], [-0.03, 0.64, 0.82], [0, 0.6, 1.12]), TRIM],
-    // tail
-    [sheet([0.045, 0.02, -0.26], [0, 0.62, -1.02], [0, -0.02, -0.4]), BODY],
-    [sheet([-0.045, 0.02, -0.26], [0, 0.62, -1.02], [0, -0.02, -0.4]), BODY],
-  ];
-  for (const s of [1, -1])
-    out.push(
-      [
-        sheet([s * 0.06, 0.09, 0.32], [s * 0.75, 0.16, 0.22], [s * 0.72, 0.13, -0.18], [s * 0.06, 0.07, -0.32]),
-        LIMB,
-        1,
-      ],
-      [sheet([s * 0.75, 0.16, 0.22], [s * 1.55, 0.12, -0.12], [s * 0.72, 0.13, -0.18]), LIMB, 1],
-      [
-        sheet(
-          [s * 0.12, 0.1, 0.05],
-          [s * 0.72, 0.165, 0.03],
-          [s * 1.4, 0.135, -0.1],
-          [s * 0.7, 0.145, -0.04],
-          [s * 0.12, 0.09, -0.02],
-        ),
-        8,
-        1,
-      ],
-    );
-  return build(...out);
-}
-
-/** A manta ray: wide wings that taper to a point, two horns, and a long tail. */
-export function manta() {
-  const out: Piece[] = [
-    [ball(0.3, 0.095, 0.5, 0, 0, 0, 16), BODY],
-    [ball(0.27, 0.08, 0.44, 0, -0.03, 0.03, 14), TRIM],
-    [rod(V(0, 0.01, -0.4), V(0, 0.03, -1.5), 0.03, 0.006, 6), BODY],
-    [sheet([0, 0.05, -0.36], [0, 0.17, -0.55], [0, 0.03, -0.58]), BODY],
-    [ball(0.14, 0.03, 0.12, 0, 0.09, 0.05, 10), SKIN],
-  ];
-  for (const s of [1, -1]) {
-    out.push(
-      [rod(V(s * 0.17, -0.01, 0.42), V(s * 0.12, -0.05, 0.68), 0.05, 0.02, 6), BODY],
-      [ball(0.018, 0.022, 0.022, s * 0.285, 0.03, 0.26, 6), DARK],
-    );
-    // Each wing is a row of strips, so that it curls as it beats.
-    const edge = (t: number, back: boolean) => [
-      s * (0.16 + t * 1.2),
-      0.05 * (1 - t) - 0.01,
-      back ? -0.36 + t * 0.12 - Math.sin(t * 3.1) * 0.02 : 0.4 - t * t * 0.62 + t * 0.06,
-    ];
-    for (let i = 0; i < 7; i++) {
-      const a = i / 7,
-        b = (i + 1) / 7;
-      out.push([sheet(edge(a, false), edge(b, false), edge(b, true), edge(a, true)), LIMB, 1]);
-    }
-    out.push([sheet([s * 0.3, 0.07, 0.3], [s * 0.62, 0.052, 0.24], [s * 0.36, 0.066, 0.17]), 8, 1]);
-  }
-  return build(...out);
-}
-
 export interface Wings {
   model: THREE.BufferGeometry;
   tint: string;
@@ -185,7 +114,7 @@ export class Flyer extends Ride {
   private y = NaN;
   private climb = 0;
   private roll = 0;
-  private phase = 0;
+  protected phase = 0;
   private flap = { value: 0 };
 
   constructor(

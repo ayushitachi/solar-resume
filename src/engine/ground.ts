@@ -6,14 +6,14 @@ import { NOISE } from './shaders';
 import { KINDS } from './worlds';
 import { Life } from './life';
 import { Walker } from './walker';
-import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
+import { FOREST, Forest, LEVEL, layout } from './forest';
 import { DESERT, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, rings } from './peaks';
 import { cinema, Reel, REEL } from './reel';
-import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
+import { Reef, REEF, seabed } from './reef';
 import { plates, Song, SONG } from './song';
 import { OCEAN } from './ocean';
 import { Sea, water } from './sea';
@@ -31,13 +31,11 @@ const SUN: Record<number, Triple> = {
   0: [0.55, 0.1, -0.83],
   1: [0.46, 0.44, -0.77],
   5: [0.28, 0.9, 0.3],
-  7: [0.3, 0.92, -0.25],
 };
 const FOG: Record<number, number> = {
   0: 0.0052,
   1: 0.0062,
   5: 0.0042,
-  7: 0.0098,
 };
 
 /** What every shader on a world starts with. */
@@ -124,8 +122,6 @@ ${look?.haze ?? ''}
   c = mix(yearly(vec3(.36, .50, .17), vec3(.78, .42, .22), vec3(.50, .46, .66), vec3(.60, .74, .50)), yearly(vec3(.11, .33, .24), vec3(.44, .25, .27), vec3(.17, .25, .50), vec3(.24, .52, .62)), smoothstep(0., .30, up));
   c = mix(c, yearly(vec3(.03, .17, .23), vec3(.13, .11, .24), vec3(.03, .06, .20), vec3(.07, .26, .50)), smoothstep(.18, .85, up));
   c += sunlight() * (pow(s, 5.) * .075 + pow(s, 40.) * .20) * yearly(vec3(1.3), vec3(1.2), vec3(.7), vec3(.7));
-#elif BIOME == 7
-  c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
 #else
   c = mix(vec3(.022, .085, .115), vec3(.010, .034, .062), smoothstep(0., .5, up)); // the air inside the cave
 #endif
@@ -148,16 +144,13 @@ ${look?.heaven ?? ''}
   vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
   c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
   float b = fbm(vec3(d.x * 2.6 + uTime * .01, d.y * 15., 6.)); c = mix(c, vec3(.95, .50, .38), smoothstep(.48, .80, b) * exp(-up * 6.) * .5);
-#elif BIOME == 7
-  if (d.y > .02){ // the surface, seen from underneath
-    vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
-  c += vec3(.75, 1., .92) * pow(s, 90.) * 1.1;
 #endif
   return c;
 }
 vec3 heaven(vec3 d){ return heavenIn(d, 14.); }
 ${look ? lookLight(look) : ''}
 vec3 veil(vec3 c, vec3 rd, float dist, float y){
+${look?.veil ?? ''}
   float f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.));
 #if BIOME == 2
   f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(1. - .20 * smoothstep(20., 260., dist), 1., clamp(y * .055, 0., 1.)); // the air close by is clear
@@ -184,9 +177,7 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
   return sqrt(vec2(d1, d2));
 }
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
-${FOREST_FLOOR}
 ${CAVE_FLOOR}
-${REEF_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -201,7 +192,7 @@ void main(){
   n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
 #endif
   n = normalize(n); float light = max(dot(n, uSunDir), 0.);
-#if BIOME != 0 && BIOME != 2 && BIOME != 5 && BIOME != 7
+#if BIOME != 0 && BIOME != 2 && BIOME != 5
   light *= here.w;
 #endif
 #if BIOME == 0
@@ -220,12 +211,8 @@ void main(){
     vec3 w = normalize(vec3((vnoise(vec3(p * .8, uTime * .6)) - .5) * .10, 1., (vnoise(vec3(p * .5, uTime * .5 + 5.)) - .5) * .30)); c = haze(reflect(rd, w)) * .8;
     float col = pow(vnoise(vec3(p.x * .55, p.y * .02, uSeed)), 5.); c += col * uTintA * vec3(1., .66, .36) * 2.2 * (.4 + .6 * vnoise(vec3(p.x * 2., p.y * .7 + uTime * 1.5, 2.)));
   }
-#elif BIOME == 1
-  c = forestFloor(p, n, rd, h0, light, close, dist);
 #elif BIOME == 5
   c = grotto(p, n, rd, h0, close, dist);
-#elif BIOME == 7
-  c = seaground(p, n, rd, h0, light, close, dist);
 #else
   c = vec3(0.); // the rest have floors of their own
 #endif
@@ -446,6 +433,7 @@ export class Ground {
     };
     if (look) {
       this.uniforms.uDetail = { value: detail() };
+      for (const [name, value] of Object.entries(look.pictures?.() ?? {})) this.uniforms[name] = { value };
       Object.assign(this.defines, { RUG: n1.toFixed(1), SHADOWS: 0 });
       if (level) {
         this.shadows = new Shadows(this.uniforms, high);
@@ -455,7 +443,7 @@ export class Ground {
     }
     if (biome !== 0 && biome !== 2) this.setUpBake(high ? 2048 : 1024); // city streets are flat, and the sea never keeps still
     const floor = new THREE.Mesh(
-      biome === 4 ? rings(high) : look?.floor ? rug(n1, 8) : grid(high ? 400 : 240),
+      biome === 4 ? rings(high) : look?.floor ? rug(n1, look.floor.rings ?? 8) : grid(high ? 400 : 240),
       this.material(this.landed(look?.floor ?? FLOOR), { side: THREE.DoubleSide }),
     );
     const sky = new THREE.Mesh(

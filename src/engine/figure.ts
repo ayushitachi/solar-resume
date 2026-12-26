@@ -175,7 +175,7 @@ void main(){
   float gust = .55 + .45 * sin(uTime * 1.3 + at.x * .05 + at.z * .04); w.xz += WIND * aJ.w * size * (.020 * gust + .012 * gust * sin(uTime * 7. + rest.y * 14. + rest.x * 9. + aM.w * 20.)); w.y += aJ.w * size * .006 * sin(uTime * 8. + rest.x * 16. + aM.w * 9.);
   vN = R * n1; vW = at + w; vP = rest; vTint = aC; vTrim = aT; vLa = aLa; vLb = aLb; vOpen = aN.w; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
 }`;
-const FRAGMENT = /* glsl */ `
+export const FIGURE = /* glsl */ `
 #ifndef METAL
 #define METAL vec3(.30, .29, .28) // a look may name another
 #endif
@@ -259,7 +259,7 @@ export class Figures {
         ground.material(
           {
             vertexShader: LAND + BONES + [PERSON, BEAST, STILL][rig] + VERTEX,
-            fragmentShader: LAND + FRAGMENT,
+            fragmentShader: LAND + FIGURE,
           },
           { side: rig === Rig.Still ? THREE.DoubleSide : THREE.FrontSide },
           { RIG: rig, SPAN: span.toFixed(6), WEAVE: '5.', ROUGH: '1.', DUSTY: '1.', ...defines },

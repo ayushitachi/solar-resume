@@ -171,7 +171,7 @@ export const KINDS_OF_STAR = {
   },
   /** Young, hot and spinning so fast that it is wider than it is tall, like Vega. */
   hot: {
-    base: [1.9, 2.6, 4.6],
+    base: [1.5, 2.25, 4.8],
     inner: [0.4, 0.55, 1],
     outer: [0.5, 0.62, 1],
     boil: 0.24,

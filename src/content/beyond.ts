@@ -1,7 +1,6 @@
 // The second system, on the far side of the black hole: life away from work.
 //
-// EVERYTHING PERSONAL HERE IS STILL TO BE WRITTEN BY AYUSH. Each fact is a label and an answer. An empty
-// answer shows on the page as "To be added", in a dashed box. Fill in the second text of each pair.
+// Each fact is a label and an answer, in Ayush's own words or close to them. One with an empty answer is left out.
 
 import type { Triple, World } from '../types';
 
@@ -22,11 +21,8 @@ export const BEYOND: FarWorld[] = [
     topic: 'Home',
     word: 'Hindi, घर: home',
     color: '#b9c4ff',
-    lead: 'The star of the second system. This side is for life away from work.',
-    facts: [
-      ['Where home is', ''],
-      ['A perfect day off', ''],
-    ],
+    lead: 'The star of the second system. This side is for life away from work: music, travel and films.',
+    facts: [['Where home is', '']],
     marks: [],
   },
   {
@@ -37,9 +33,10 @@ export const BEYOND: FarWorld[] = [
     color: '#ff9ec4',
     lead: 'The ground here settles into the shape of whatever is playing. Click the globe to play it.',
     facts: [
-      ['On repeat right now', ''],
-      ['Favourite song of all time', ''],
-      ['Artist to see live', ''],
+      ['Favourite song right now', 'Hotel California, by the Eagles'],
+      ['I listen to', 'A lot of jazz'],
+      ['I play', 'Piano and guitar, for the past 6 or 7 years'],
+      ['Favourite artist', ''],
     ],
     marks: [
       { lat: 18, lon: -22, size: 0.4, tint: '#ff9ec4' },
@@ -54,9 +51,8 @@ export const BEYOND: FarWorld[] = [
     color: '#8fe3b0',
     lead: 'Every light is a stop, and the lines are the ways between them.',
     facts: [
-      ['Favourite place so far', ''],
-      ['Best trip', ''],
-      ['Next on the list', ''],
+      ['I have been to', 'Indonesia'],
+      ['I have tried', 'Scuba diving'],
     ],
     marks: [
       { lat: 26, lon: -34, size: 0.3, tint: '#ffe0a0' },
@@ -74,9 +70,11 @@ export const BEYOND: FarWorld[] = [
     color: '#ffd59a',
     lead: 'A silver world with a reel of film for a ring. It never stops running.',
     facts: [
-      ['Favourite film', ''],
-      ['The one I have watched the most', ''],
-      ['Favourite director', ''],
+      ['Favourite kind', 'Science fiction'],
+      ['Favourite director', 'Christopher Nolan'],
+      ['Lately', 'The Dune trilogy'],
+      ['Long stories', 'Game of Thrones and The Lord of the Rings'],
+      ['I also like', 'Critically acclaimed films'],
     ],
     marks: [
       { lat: 16, lon: -18, size: 0.36, tint: '#ffe9c8' },

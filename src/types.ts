@@ -55,9 +55,7 @@ export interface World {
   stats?: Stat[];
   links?: Link[];
   points?: string[];
-  /** Facts still to be written. */
-  blanks?: string[];
-  /** A label and its answer. An empty answer shows as still to be added. */
+  /** A label and its answer. One with an empty answer is left out. */
   facts?: [label: string, answer: string][];
 }
 /** A world that can be landed on. */

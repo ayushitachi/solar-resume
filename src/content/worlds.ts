@@ -12,8 +12,13 @@ export const WORLDS: World[] = [
     topic: 'About me',
     word: 'Sanskrit, आयुस्: life',
     color: '#ffb35c',
-    lead: 'Everything here orbits a person. These lines are waiting for Ayush’s own words.',
-    blanks: ['Hobbies', 'Favourite place', 'Learning right now', 'One fun fact'],
+    lead: 'Everything here orbits a person. I build for the web, and I have played piano and guitar for the past 6 or 7 years.',
+    facts: [
+      ['I play', 'Piano and guitar'],
+      ['I listen to', 'A lot of jazz'],
+      ['I watch', 'Science fiction'],
+      ['I have tried', 'Scuba diving'],
+    ],
   },
   {
     key: 'shigoto',

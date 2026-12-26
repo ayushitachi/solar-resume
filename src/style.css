@@ -648,21 +648,26 @@ body:has(#panel:not([hidden]))::before {
   margin: 0;
   color: #e2dacd;
 }
-.blanks {
+.facts {
   margin: 22px 0 0;
   padding: 0;
   list-style: none;
+  max-width: 440px;
 }
-.blanks li {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  margin-top: 8px;
-  border: 1px dashed rgb(244 201 143 / 0.5);
+.facts li {
+  padding: 11px 0;
+  border-top: 1px solid var(--hair);
+  line-height: 1.35;
 }
-.blanks em {
+.facts span {
+  display: block;
   color: var(--soft);
+  font-size: 15px;
+}
+.facts b {
+  font:
+    400 21px/1.3 Marcellus,
+    serif;
 }
 .links {
   display: flex;
@@ -1368,16 +1373,6 @@ a.enter:hover {
 .far #openLog {
   visibility: hidden;
 }
-.blanks .told {
-  border-style: solid;
-  border-color: var(--hair);
-}
-.blanks .told em {
-  color: var(--ink);
-  font-style: normal;
-  text-align: right;
-}
-
 /* rare events */
 #omen,
 #signal {

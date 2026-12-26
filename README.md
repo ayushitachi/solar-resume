@@ -44,7 +44,8 @@ npm run format
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
 
 Dates for the timeline are in `src/content/timeline.ts`, the second system's words are in `src/content/beyond.ts` and the
-hidden messages are in `src/content/events.ts`. An empty answer in `beyond.ts` shows on the page as "To be added".
+hidden messages are in `src/content/events.ts`. A fact with an empty answer is
+left out of the page.
 
 ## Visitor stars
 

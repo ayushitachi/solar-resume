@@ -867,7 +867,17 @@ const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
 const inner = { on: false, world: null as Inside | null, last: null as number | null }; // inside the black hole
 /** What is in the hole. Only for use once it has been entered. */
 const insides = () => inner.world!;
-const plunge = { k: 0 };
+const plunge = { k: 0, run: null as ReturnType<typeof animate> | null };
+/** Fall toward the black hole. */
+function startPlunge(ms: number) {
+  plunge.run = animate(plunge, { k: [0, 1], duration: ms, ease: 'inCubic' });
+}
+/** Stop the fall as well as clearing it. A fall that is still running would pull the camera back in after we leave. */
+function endPlunge() {
+  plunge.run?.cancel();
+  plunge.run = null;
+  plunge.k = 0;
+}
 const ship = new Ship({ scene, gravity, hole: HOLE, sunRadius: SUN_RADIUS, glow, spark, pathLine, power: U.uPower });
 const grounds = new Map<string, Ground>();
 const narrow = () => innerWidth <= 760;
@@ -1457,17 +1467,6 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         }),
       ),
     );
-  if (s.blanks)
-    box.append(
-      list(
-        'blanks',
-        s.blanks.map((b) => {
-          const li = el('li');
-          li.append(el('span', '', b), el('em', '', 'To be added'));
-          return li;
-        }),
-      ),
-    );
   if (!place && w.places)
     box.append(
       list(
@@ -1494,13 +1493,14 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         }),
       ),
     );
-  if (s.facts)
+  const facts = s.facts?.filter(([, answer]) => answer);
+  if (facts?.length)
     box.append(
       list(
-        'blanks',
-        s.facts.map(([label, answer]) => {
-          const li = el('li', answer ? 'told' : '');
-          li.append(el('span', '', label), el('em', '', answer || 'To be added'));
+        'facts',
+        facts.map(([label, answer]) => {
+          const li = el('li');
+          li.append(el('span', '', label), el('b', '', answer));
           return li;
         }),
       ),
@@ -2626,7 +2626,7 @@ async function enterHole(fell?: boolean) {
     document.body.classList.add('flying');
     if (!fell) {
       sendSignal();
-      animate(plunge, { k: [0, 1], duration: 2900, ease: 'inCubic' });
+      startPlunge(2900);
       await wait(1900);
     }
     await dim(1, fell ? 500 : 1000, '#ffe2b8');
@@ -2636,7 +2636,7 @@ async function enterHole(fell?: boolean) {
   inside.resize(innerWidth, innerHeight);
   inner.on = true;
   inner.last = null;
-  plunge.k = 0;
+  endPlunge();
   scenePass.scene = inside.scene;
   scenePass.camera = inside.camera;
   state.mode = 'inside';
@@ -2883,7 +2883,7 @@ async function crossOver(key: string, fell = false): Promise<void> {
     if (!inside && !fell) {
       document.body.classList.add('flying');
       sendSignal();
-      animate(plunge, { k: [0, 1], duration: 2900, ease: 'inCubic' });
+      startPlunge(2900);
       await wait(1900);
     }
     await dim(1, inside || fell ? 600 : 1000, '#dfe4ff');
@@ -2893,7 +2893,7 @@ async function crossOver(key: string, fell = false): Promise<void> {
   jobs.rate = 1;
   if (inside) shutInside();
   enterRealm(true);
-  plunge.k = 0;
+  endPlunge();
   surface.busy = false;
   markNav('');
   setMode('beyond');
@@ -2924,13 +2924,13 @@ async function crossBack(): Promise<boolean> {
     await fly('hole', { seconds: 3 });
     document.body.classList.add('flying');
     score.muffle(1.8);
-    animate(plunge, { k: [0, 1], duration: 1500, ease: 'inCubic' });
+    startPlunge(1500);
     await wait(600);
     await dim(1, 850, '#ffe2b8');
     document.body.classList.remove('flying');
   }
   enterRealm(false);
-  plunge.k = 0;
+  endPlunge();
   setMode('hole');
   cutTo('hole');
   markNav('hole');

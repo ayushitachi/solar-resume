@@ -389,8 +389,8 @@ export class Reef extends Realm {
     for (const [name] of CORALS)
       bed(name, 1600, {
         as: 'coral',
-        near: name === 'table' ? 13 : 10,
-        reach: name === 'anemone' ? 34 : 40,
+        near: name === 'table' ? 11 : 8,
+        reach: name === 'anemone' ? 30 : 34,
         cast: true,
         sway: name === 'anemone' ? 0.05 : 0,
         defines: { POLYP: { staghorn: '3.1', table: '2.4', brain: '1.6', anemone: '1.2' }[name] ?? '2.0' },

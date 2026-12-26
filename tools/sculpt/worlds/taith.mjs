@@ -314,7 +314,7 @@ const face = (y, z) => [
   { d: ball([0, y, z], [0.05, 0.066, 0.052]), look: 'skin', bone: HEAD, k: 0.002 },
   { d: ball([0, y - 0.004, z + 0.052], [0.008, 0.015, 0.01]), look: 'skin', bone: HEAD, k: 0.008 },
   ...both((s) => [
-    { d: ball([s * 0.02, y + 0.01, z + 0.047], [0.0085, 0.0055, 0.007]), look: 'dark', bone: HEAD, k: 0.002 },
+    { d: ball([s * 0.02, y + 0.01, z + 0.047], [0.0105, 0.0085, 0.009]), look: 'dark', bone: HEAD, k: 0.002 },
   ]),
   { d: ball([0, y + 0.036, z - 0.008], [0.055, 0.042, 0.055]), look: 'dark', bone: HEAD, k: 0.004 },
 ];
@@ -471,7 +471,7 @@ function drifter() {
     })),
     { d: ring([0, 0.826, 0.0], 0.07, 0.0145), look: 'metal', bone: CHEST, k: 0.004 },
     {
-      d: cut(cut(ball(c, [0.09, 0.096, 0.095]), ball(c, [0.081, 0.087, 0.086]), 0.002), window2, 0.004),
+      d: cut(cut(ball(c, [0.094, 0.1, 0.098]), ball(c, [0.069, 0.075, 0.074]), 0.002), window2, 0.004),
       look: 'metal',
       bone: HEAD,
       k: 0.003,
@@ -480,7 +480,7 @@ function drifter() {
       d: (x, y, z) => {
         const q = hypot(x / 0.064, (y - 0.908) / 0.057),
           g = hypot(x / 0.064 ** 2, (y - 0.908) / 0.057 ** 2) || 1;
-        return hypot((q * (q - 1)) / g, z - 0.068 + 4.6 * x * x) - 0.0075;
+        return hypot((q * (q - 1)) / g, z - 0.068 + 4.6 * x * x) - 0.0105;
       },
       look: 'trim',
       bone: HEAD,
@@ -706,7 +706,7 @@ const reef = { lo: [-1.3, -0.16, -1.3], hi: [1.3, 1.35, 1.3] };
 export const models = {
   'taith-visitor': [diver(), body, 0.0076, 0.0125],
   'taith-deepdiver': [deepdiver(), body, 0.0125, 0.021],
-  'taith-drifter': [drifter(), body, 0.0125, 0.021],
+  'taith-drifter': [drifter(), body, 0.0112, 0.021],
   'taith-harness': [harness(), { lo: [-1.7, -0.75, -0.8], hi: [1.7, 0.8, 0.8] }, 0.03, 0.05],
   'taith-turtle': [turtle(), { lo: [-1, -0.25, -0.75], hi: [1, 0.32, 0.95] }, 0.034, 0.045],
   'taith-staghorn': [staghorn(), reef, 0.032, 0.062],

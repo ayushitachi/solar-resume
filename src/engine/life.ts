@@ -3,427 +3,30 @@
 import * as THREE from 'three';
 import type { Folk, Triple, View } from '../types';
 import type { Ground } from './ground';
-
-const C = (hex: string) => new THREE.Color(hex).convertSRGBToLinear();
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-/** What a piece of a model is made of. The shader reads these. */
-const BODY = 0,
-  SKIN = 1,
-  TRIM = 2,
-  LIGHT = 3,
-  LIMB = 4,
-  DARK = 5,
-  BLOOM = 6;
-
-type Piece = [shape: THREE.BufferGeometry, material: number, swing?: number];
-/** Join simple shapes into one model. Each piece: [geometry, material, swing]. */
-function build(...pieces: Piece[]) {
-  const p: number[] = [],
-    n: number[] = [],
-    r: number[] = [];
-  for (const [g0, role, swing = 0] of pieces) {
-    const g = g0.index ? g0.toNonIndexed() : g0;
-    p.push(...g.attributes.position.array);
-    n.push(...g.attributes.normal.array);
-    for (let i = 0; i < g.attributes.position.count; i++) r.push(role, swing);
-  }
-  return new THREE.BufferGeometry()
-    .setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
-    .setAttribute('normal', new THREE.Float32BufferAttribute(n, 3))
-    .setAttribute('aR', new THREE.Float32BufferAttribute(r, 2));
-}
-const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) =>
-  new THREE.BoxGeometry(w, h, d).translate(x, y, z) as THREE.BufferGeometry;
-const ball = (rx: number, ry: number, rz: number, x = 0, y = 0, z = 0, k = 10): THREE.BufferGeometry =>
-  new THREE.SphereGeometry(1, k, Math.max(6, k - 2)).scale(rx, ry, rz).translate(x, y, z);
-const lathe = (points: number[][], k = 12): THREE.BufferGeometry =>
-  new THREE.LatheGeometry(
-    points.map(([x, y]) => new THREE.Vector2(x, y)),
-    k,
-  );
-const rod = (a: THREE.Vector3, b: THREE.Vector3, r0: number, r1 = r0, k = 6): THREE.BufferGeometry => {
-  const d = b.clone().sub(a),
-    g = new THREE.CylinderGeometry(r1, r0, d.length(), k).translate(0, d.length() / 2, 0);
-  g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()));
-  return g.translate(a.x, a.y, a.z);
-};
-
-/** A person, one unit tall, in the dress of their world. They face +z. */
-function person(world: string) {
-  const robe = lathe([
-    [0, 0.02],
-    [0.17, 0.02],
-    [0.155, 0.2],
-    [0.125, 0.46],
-    [0.135, 0.66],
-    [0.115, 0.76],
-    [0.05, 0.81],
-    [0, 0.81],
-  ]);
-  const head = ball(0.072, 0.085, 0.078, 0, 0.885, 0.01),
-    arm = rod(V(0.12, 0.7, 0.02), V(0.17, 0.52, 0.17), 0.035, 0.028),
-    arm2 = rod(V(-0.12, 0.7, 0), V(-0.15, 0.46, 0.05), 0.035, 0.028);
-  const base: Piece[] = [
-    [robe, BODY],
-    [head, SKIN],
-    [ball(0.0105, 0.014, 0.008, 0.029, 0.893, 0.0835, 6), DARK],
-    [ball(0.0105, 0.014, 0.008, -0.029, 0.893, 0.0835, 6), DARK],
-    [arm, BODY],
-    [arm2, BODY],
-  ];
-  const hats: Record<string, Piece[]> = {
-    shigoto: [
-      [
-        lathe(
-          [
-            [0.19, 0.9],
-            [0, 1.02],
-            [0.0, 1.021],
-          ],
-          14,
-        ),
-        TRIM,
-      ],
-      [box(0.27, 0.07, 0.25, 0, 0.52, 0), TRIM],
-      [box(0.15, 0.16, 0.06, 0, 0.55, -0.14), TRIM],
-    ], // a woven hat and a wide sash
-    taito: [
-      [ball(0.085, 0.075, 0.09, 0, 0.93, 0), TRIM],
-      [ball(0.03, 0.03, 0.03, 0, 1.02, 0, 6), SKIN],
-      [
-        lathe([
-          [0.1, 0.76],
-          [0.12, 0.8],
-          [0.09, 0.83],
-        ]),
-        TRIM,
-      ],
-    ], // knitted hat and scarf
-    srishti: [
-      [
-        lathe([
-          [0.13, 0.62],
-          [0.17, 0.72],
-          [0.1, 0.8],
-        ]),
-        TRIM,
-      ],
-      [ball(0.08, 0.05, 0.085, 0, 0.955, -0.01), DARK],
-    ], // a shawl
-    afrek: [
-      [ball(0.098, 0.115, 0.092, 0, 0.895, -0.034, 12), BODY],
-      [
-        lathe([
-          [0.155, 0.66],
-          [0.13, 0.76],
-          [0.085, 0.83],
-        ]),
-        BODY,
-      ],
-      [new THREE.TorusGeometry(0.082, 0.016, 6, 16).scale(1, 1.2, 1).rotateX(-0.12).translate(0, 0.893, 0.03), TRIM],
-      [
-        lathe([
-          [0.19, 0.3],
-          [0.19, 0.36],
-          [0.17, 0.36],
-        ]),
-        TRIM,
-      ],
-    ], // a hooded cloak
-    yachay: [
-      [
-        lathe(
-          [
-            [0.23, 0.38],
-            [0.21, 0.52],
-            [0.1, 0.8],
-          ],
-          4,
-        ).rotateY(Math.PI / 4),
-        TRIM,
-      ],
-      [
-        lathe([
-          [0.09, 0.9],
-          [0.085, 0.97],
-          [0, 1.06],
-        ]),
-        TRIM,
-      ],
-      [box(0.022, 0.1, 0.03, 0.078, 0.86, 0), TRIM],
-      [box(0.022, 0.1, 0.03, -0.078, 0.86, 0), TRIM],
-    ], // a poncho and an ear-flap hat
-    korero: [
-      [
-        lathe([
-          [0.21, 0.24],
-          [0.17, 0.6],
-          [0.11, 0.8],
-        ]),
-        TRIM,
-      ],
-      [ball(0.08, 0.055, 0.085, 0, 0.95, -0.012), DARK],
-    ], // a long cloak
-  };
-  return build(...base, ...hats[world]);
-}
-/** A four-legged animal about one unit tall at the back, facing +z. */
-interface Animal {
-  leg?: number;
-  long?: number;
-  neck?: number;
-  /** How far the neck leans forward. */
-  lean?: number;
-  antlers?: boolean;
-  ears?: number;
-  pack?: boolean;
-  wool?: number;
-  mane?: boolean;
-}
-function beast({ leg = 0.5, long = 0.42, neck = 0.4, lean = 0.6, antlers, ears = 0.07, pack, wool = 0, mane }: Animal) {
-  const y = leg + 0.17,
-    tip = V(0, y + 0.1 + Math.cos(lean) * neck, long * 0.8 + Math.sin(lean) * neck),
-    out: Piece[] = [];
-  out.push(
-    [ball(0.17 + wool, 0.19 + wool, long, 0, y, 0, 12), BODY],
-    [rod(V(0, y + 0.03, long * 0.72), tip, 0.105 + wool * 0.6, 0.065 + wool * 0.4, 8), BODY],
-    [ball(0.062, 0.075, 0.13, 0, tip.y + 0.02, tip.z + 0.07), BODY],
-    [ball(0.05, 0.05, 0.06, 0, tip.y, tip.z + 0.17), DARK],
-  );
-  for (const s of [1, -1]) {
-    out.push([
-      rod(V(s * 0.05, tip.y + 0.06, tip.z), V(s * 0.075, tip.y + 0.07 + ears, tip.z - 0.02), 0.022, 0.006, 5),
-      BODY,
-    ]);
-    for (const f of [1, -1])
-      out.push([
-        rod(V(s * 0.09, y - 0.05, f * long * 0.68), V(s * 0.09, 0, f * long * 0.7), 0.05, 0.028, 6),
-        LIMB,
-        s * f,
-      ]);
-    if (antlers)
-      for (const [a, b] of [
-        [V(0.04, 0.08, -0.01), V(0.16, 0.3, -0.1)],
-        [V(0.16, 0.3, -0.1), V(0.2, 0.5, 0.02)],
-        [V(0.12, 0.22, -0.06), V(0.15, 0.32, 0.1)],
-        [V(0.18, 0.4, -0.04), V(0.27, 0.46, 0.05)],
-      ])
-        out.push([
-          rod(V(s * a.x, tip.y + a.y, tip.z + a.z), V(s * b.x, tip.y + b.y, tip.z + b.z), 0.016, 0.009, 5),
-          SKIN,
-        ]);
-  }
-  out.push([
-    rod(V(0, y + 0.08, -long * 0.95), V(0, y - (mane ? 0.32 : 0.02), -long * 1.15), mane ? 0.05 : 0.03, 0.012, 6),
-    mane ? DARK : BODY,
-  ]);
-  if (mane) out.push([rod(V(0, y + 0.12, long * 0.62), V(0, tip.y + 0.09, tip.z - 0.05), 0.06, 0.05, 5), DARK]);
-  if (pack) out.push([box(0.46, 0.2, 0.34, 0, y + 0.1, -0.03), TRIM], [box(0.26, 0.16, 0.3, 0, y + 0.26, -0.03), SKIN]);
-  return build(...out);
-}
-const ant = () =>
-  build(
-    [ball(0.16, 0.15, 0.24, 0, 0.32, -0.3), BODY],
-    [ball(0.11, 0.1, 0.15, 0, 0.3, 0.02), BODY],
-    [ball(0.12, 0.11, 0.12, 0, 0.36, 0.26), BODY],
-    ...[1, -1].flatMap((s): Piece[] => [
-      [rod(V(s * 0.05, 0.44, 0.32), V(s * 0.12, 0.62, 0.5), 0.012), DARK],
-      ...[-0.1, 0.02, 0.13].map((z, i): Piece => [
-        rod(V(s * 0.08, 0.3, z), V(s * 0.3, 0, z * 2.4), 0.02, 0.012, 5),
-        LIMB,
-        i % 2 ? s : -s,
-      ]),
-    ]),
-    [new THREE.IcosahedronGeometry(0.19, 0).translate(0, 0.64, 0.02), LIGHT],
-  );
-const bird = () => {
-  // wings are flat triangles that beat
-  const w = (s: number): THREE.BufferGeometry =>
-    new THREE.BufferGeometry()
-      .setAttribute(
-        'position',
-        new THREE.Float32BufferAttribute(
-          [0, 0, 0.16, s * 0.55, 0, 0.1, 0, 0, -0.12, s * 0.55, 0, 0.1, s * 1.1, 0, -0.12, 0, 0, -0.12],
-          3,
-        ),
-      )
-      .setAttribute('normal', new THREE.Float32BufferAttribute(Array(6).fill([0, 1, 0]).flat(), 3));
-  return build([ball(0.07, 0.06, 0.3, 0, 0, 0, 8), BODY], [w(1), LIMB, 1], [w(-1), LIMB, 1]);
-};
-function boat(sail: boolean) {
-  const hull = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2)
-      .scale(0.3, 0.34, 1)
-      .translate(0, 0.22, 0),
-    p = hull.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = Math.abs(p.getZ(i));
-    p.setY(i, p.getY(i) + z ** 3 * 0.3);
-  } // the ends turn up
-  hull.computeVertexNormals();
-  const parts: Piece[] = [
-    [hull, BODY],
-    [
-      new THREE.CircleGeometry(1, 14)
-        .rotateX(-Math.PI / 2)
-        .scale(0.28, 1, 0.86)
-        .translate(0, 0.2, 0),
-      DARK,
-    ],
-    [ball(0.07, 0.17, 0.07, 0, 0.44, -0.5), TRIM],
-    [ball(0.05, 0.05, 0.05, 0, 0.66, -0.5, 7), SKIN],
-    [ball(0.05, 0.07, 0.05, 0, 0.6, 0.74, 7), LIGHT],
-    [rod(V(0, 0.2, 0.74), V(0, 0.56, 0.74), 0.012), DARK],
-  ];
-  if (sail) {
-    const s = new THREE.PlaneGeometry(1, 1, 6, 6),
-      q = s.attributes.position; // a sail with wind in it
-    for (let i = 0; i < q.count; i++) {
-      const u = q.getX(i) + 0.5,
-        v = q.getY(i) + 0.5;
-      q.setXYZ(
-        i,
-        0.02 + Math.sin(u * 3.1) * Math.sin(v * 2.6 + 0.3) * 0.2,
-        0.42 + v * 1.45,
-        0.3 - u * (1.05 - v * 0.8),
-      );
-    }
-    s.computeVertexNormals();
-    parts.push([s, SKIN], [rod(V(0, 0.2, 0.31), V(0, 1.95, 0.31), 0.022, 0.012), DARK]);
-  }
-  return build(...parts);
-}
-function whale() {
-  const g = new THREE.SphereGeometry(1, 28, 16),
-    p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const z = p.getZ(i),
-      k = z < 0 ? (1 + z) ** 0.75 * 0.94 + 0.06 : 1 - z * z * 0.12;
-    p.setXYZ(i, p.getX(i) * 0.26 * k, p.getY(i) * 0.24 * k + (z < 0 ? z * z * 0.07 : 0), z);
-  }
-  g.computeVertexNormals();
-  const fluke = (s: number) =>
-      ball(0.27, 0.018, 0.1, s * 0.2, 0.07, -1.04, 10).applyMatrix4(new THREE.Matrix4().makeRotationY(0)),
-    fin = (s: number) =>
-      ball(0.26, 0.02, 0.085, 0, 0, 0, 10)
-        .rotateZ(s * -0.5)
-        .translate(s * 0.38, -0.16, 0.36);
-  return build(
-    [g, BODY],
-    [fluke(1), BODY],
-    [fluke(-1), BODY],
-    [fin(1), BODY],
-    [fin(-1), BODY],
-    [ball(0.03, 0.06, 0.09, 0, 0.21, -0.42, 7), BODY],
-  );
-}
-/** A house with lit windows. */
-function house(tall = 1) {
-  const roof = new THREE.CylinderGeometry(1, 1, 1.42, 3, 1).toNonIndexed().rotateX(-Math.PI / 2);
-  roof.computeBoundingBox();
-  const top = roof.boundingBox!.max.y > 0.9 ? 1 : -1;
-  roof.scale(0.76, 0.46 * top, 1).translate(0, tall + 0.21, 0);
-  if (top < 0) roof.computeVertexNormals(); // a pitched roof
-  return build(
-    [box(1, tall, 1.15, 0, tall / 2, 0), BODY],
-    [roof, TRIM],
-    [box(0.16, 0.5, 0.16, 0.26, tall + 0.42, -0.2), DARK],
-    [box(0.2, 0.26, 0.02, -0.24, tall * 0.52, 0.58), LIGHT],
-    [box(0.2, 0.26, 0.02, 0.24, tall * 0.52, 0.58), LIGHT],
-    [box(0.02, 0.26, 0.22, 0.505, tall * 0.52, 0.1), LIGHT],
-    [box(0.02, 0.26, 0.22, -0.505, tall * 0.52, 0.1), LIGHT],
-  );
-}
-const tent = () =>
-  build(
-    [
-      lathe(
-        [
-          [0.95, 0],
-          [0.6, 0.42],
-          [0.1, 1.05],
-          [0, 1.05],
-        ],
-        8,
-      ),
-      BODY,
-    ],
-    [
-      new THREE.CircleGeometry(0.26, 3, Math.PI / 2 - (Math.PI / 3) * 0)
-        .scale(1, 1.5, 1)
-        .rotateX(-0.62)
-        .translate(0, 0.3, 0.8),
-      LIGHT,
-    ],
-    ...[0.12, -0.1].map((x): Piece => [rod(V(x * 0.4, 0.98, 0), V(x * 1.6, 1.28, x * 0.6), 0.016), DARK]),
-  );
-function cairn() {
-  // stones, each a little smaller than the one below
-  const out: Piece[] = [];
-  let y = 0;
-  for (let i = 0; i < 7; i++) {
-    const w = 0.42 * (1 - i * 0.115),
-      h = 0.115 * (1 - i * 0.05),
-      g = new THREE.IcosahedronGeometry(1, 1)
-        .scale(w, h, w * 0.86)
-        .rotateY(i * 2.3)
-        .rotateZ(Math.sin(i * 3.1) * 0.09);
-    out.push([g.translate(Math.sin(i * 2.1) * 0.05, y + h, Math.cos(i * 1.7) * 0.04), i % 3 === 1 ? TRIM : BODY]);
-    y += h * 1.86;
-  }
-  return build(...out);
-}
-function tree() {
-  // a cherry tree in flower
-  const out: Piece[] = [
-    [rod(V(), V(0.05, 0.42, 0), 0.055, 0.04), DARK],
-    [rod(V(0.05, 0.4, 0), V(0.26, 0.7, 0.08), 0.035, 0.018), DARK],
-    [rod(V(0.05, 0.4, 0), V(-0.22, 0.68, -0.05), 0.035, 0.018), DARK],
-  ];
-  for (const [x, y, z, r] of [
-    [0.02, 0.88, 0, 0.27],
-    [0.3, 0.76, 0.08, 0.21],
-    [-0.27, 0.74, -0.06, 0.22],
-    [0.06, 0.72, 0.24, 0.19],
-    [0.0, 0.74, -0.24, 0.2],
-  ])
-    out.push([new THREE.IcosahedronGeometry(1, 2).scale(r, r * 0.74, r).translate(x, y, z), BLOOM]);
-  return build(...out);
-}
-function train() {
-  const out: Piece[] = []; // five cars; it runs along +z
-  for (let i = 0; i < 5; i++) {
-    const z = (i - 2) * 11.4;
-    out.push(
-      [box(2.5, 2.5, 10.9, 0, 1.5, z), BODY],
-      [box(2.56, 0.85, 10.1, 0, 1.95, z), LIGHT],
-      [box(2.58, 0.16, 10.9, 0, 1.02, z), TRIM],
-    );
-    for (let k = -4; k <= 4; k++) out.push([box(2.62, 0.9, 0.22, 0, 1.95, z + k * 1.13), BODY]);
-  }
-  out.push(
-    [ball(1.24, 1.05, 3.2, 0, 1.25, 28.4, 12), BODY],
-    [ball(1.24, 1.05, 3.2, 0, 1.25, -28.4, 12), BODY],
-    [box(1.5, 0.2, 0.3, 0, 0.8, 31.2), LIGHT],
-  );
-  return build(...out);
-}
-function lotus() {
-  const out: Piece[] = [[ball(0.1, 0.09, 0.1, 0, 0.12, 0, 8), LIGHT]];
-  for (const [n, r, tilt, s] of [
-    [8, 0.24, 1.05, 1],
-    [6, 0.13, 0.55, 0.85],
-  ])
-    for (let i = 0; i < n; i++)
-      out.push([
-        ball(0.085 * s, 0.24 * s, 0.03, 0, 0.2 * s, 0, 8)
-          .rotateX(tilt)
-          .rotateY((i / n) * 6.283 + tilt)
-          .translate(Math.sin((i / n) * 6.283 + tilt) * r * 0.3, 0.02, Math.cos((i / n) * 6.283 + tilt) * r * 0.3),
-        BLOOM,
-      ]);
-  out.push([new THREE.CircleGeometry(0.62, 18).rotateX(-Math.PI / 2).translate(0.1, 0.015, 0.05), TRIM]);
-  return build(...out);
-}
+import {
+  ant,
+  ball,
+  BODY,
+  beast,
+  bird,
+  boat,
+  box,
+  build,
+  C,
+  cairn,
+  house,
+  lathe,
+  LIGHT,
+  lotus,
+  type Piece,
+  person,
+  rod,
+  tent,
+  train,
+  tree,
+  V,
+  whale,
+} from './models';
 
 // Where something is right now. aA: from and to on the ground. aB: speed, phase, size, height at the start.
 // aD: how it moves, which way it faces, height at the end, and whether heights are measured from zero or the ground.
@@ -452,7 +55,7 @@ vec3 place(out float turn, out float grow, out float pitch){
   return vec3(p.x, y, p.y);
 }
 `;
-const BEING = (LAND: string) => ({
+export const BEING = (LAND: string) => ({
   vertexShader:
     LAND +
     MOTION +
@@ -541,7 +144,7 @@ void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 // How light falls on living things in each landscape, as shader constants: sunlight, fill, skin, lamp.
 const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: number][] = [
   ['vec3(.30, .17, .09)', 'vec3(.80, .54, .34)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 0],
-  ['vec3(2.2, 1.9, 1.6)', 'vec3(.16, .15, .16)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 2],
+  ['(sunlight() * .9 * lit(vW.xz))', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
   ['vec3(2.4, 1.6, 1.0)', 'vec3(.12, .15, .16)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
   ['vec3(.65, .78, 1.0)', 'vec3(.30, .30, .36)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
@@ -560,7 +163,7 @@ interface Dress {
   trim?: THREE.Color;
 }
 /** One person, animal, boat or home, and how it moves. */
-interface Being extends Dress {
+export interface Being extends Dress {
   at: XZ;
   /** Where it walks to, or the size of its circle for things that fly. */
   to?: XZ;
@@ -595,7 +198,7 @@ export class Life {
   private lights: Light[] = [];
   private fires: number[][] = [];
   private cords: THREE.Vector3[] = [];
-  private defs: Record<string, string | number>;
+  readonly defs: Record<string, string | number>;
   private lamp: THREE.Color;
   private many: number;
 
@@ -606,7 +209,7 @@ export class Life {
     private LAND: string,
   ) {
     this.R = ground.random;
-    ground.uniforms.uPx = { value: 400 };
+    ground.uniforms.uPx ??= { value: 400 };
     const [sun, fill, pale, lamp, weave] = LOOK[ground.biome];
     this.defs = { SUNLIGHT: sun, FILL: fill, PALE: pale, GLOWC: lamp, WEAVE: weave };
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
@@ -621,7 +224,7 @@ export class Life {
     }
     this.finish();
   }
-  private n(k: number) {
+  n(k: number) {
     return Math.max(1, Math.round(k * this.many));
   }
   private pick<T>(list: T[]): T {
@@ -643,7 +246,7 @@ export class Life {
       return false;
     });
   }
-  private add(model: THREE.BufferGeometry, things: Being[], being = 0) {
+  add(model: THREE.BufferGeometry, things: Being[], being = 0) {
     if (this.ground.biome !== 0) things = things.filter((q) => q.keep || !this.inTheWay(q));
     else
       things = things.filter(
@@ -696,10 +299,10 @@ export class Life {
     m.frustumCulled = false;
     this.ground.scene.add(m);
   }
-  private light(x: number, y: number, z: number, size: number, c = this.lamp, fixed = 1) {
+  light(x: number, y: number, z: number, size: number, c = this.lamp, fixed = 1) {
     this.lights.push({ a: [x, z, x, z], b: [0, this.R(), 1, y], d: [0, 0, y, fixed], c, o: [0, 0, 0], size });
   }
-  private fire(x: number, z: number, y: number, size = 5) {
+  fire(x: number, z: number, y: number, size = 5) {
     this.light(x, y + size * 0.13, z, -size, C('#ff8a3a'));
     for (let i = 0; i < this.n(26); i++)
       this.fires.push([x + (this.R() - 0.5) * 0.5, y + 0.3, z + (this.R() - 0.5) * 0.5, this.R(), this.R()]);
@@ -1055,74 +658,9 @@ export class Life {
     this.motes(0, town ? 200 : 420);
   }
 
-  // Taito. Neighbours gather to work on each crystal, then go home through the snow-light with their reindeer.
-  private north(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      S = g.spots,
-      looks = () =>
-        this.dress(['#3d4f78', '#7a2f36', '#2f5a56', '#77603f', '#4b4060'], ['#e9e2d2', '#c9463f', '#e0b04a']),
-      out = this.walkers(70, [-22, 78, -118, -22], 2.5, looks, 0.7, 1.3),
-      homes: Being[] = [],
-      deer: Being[] = [];
-    folk.forEach((f, i) => {
-      const k = f.at ?? Math.min(i, S.length - 1),
-        s = S[k],
-        side = g.views[k + 1].eye.x > s.x ? -1 : 1;
-      this.speaker(i, s.x + side * 5.2, 5, s.z + 6.8, 2.7, k + 1, out, looks());
-    });
-    S.forEach((s, i) => {
-      for (let k = 0; k < 6; k++) {
-        const a = 0.5 + k * 0.92 + R() * 0.3,
-          r = 6.4 + R();
-        out.push({
-          at: [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r],
-          size: 2.3 + R() * 0.4,
-          turn: Math.atan2(-Math.cos(a), -Math.sin(a)),
-          ...looks(),
-          lamp: k % 2 ? { o: [0.4, 1.05, 0.5], size: 2.2 } : null,
-        });
-      } // a work party around the crystal
-      for (let k = 0; k < 2; k++) {
-        const a = i * 1.3 + k * 1.1 + 3.4,
-          r = 17 + R() * 7,
-          x = s.x + Math.cos(a) * r,
-          z = s.z - 4 + Math.sin(a) * r * 0.8;
-        if (!g.blocks(x, z, 7))
-          homes.push({
-            at: [x, z],
-            y: -0.5,
-            size: 3.7 + R() * 1.2,
-            turn: 0.35 - (x - 5) * 0.012 + (R() - 0.5) * 0.7,
-            tint: C(this.pick(['#7d2e26', '#8a5a34', '#3f4b57'])),
-            trim: C('#cfd8e2'),
-          });
-      }
-    });
-    this.fire(S[0].x + 9, S[0].z + 9, 5.0, 4.6);
-    if (S.length > 2) this.fire(S[2].x - 8, S[2].z + 8, 5.0, 4.6);
-    for (let h = 0; h < 4; h++) {
-      const x = R() * 80 - 20,
-        z = -34 - R() * 60,
-        t = R() * 6.283,
-        sp = 1.5 + R();
-      for (let k = 0; k < this.n(6); k++) {
-        const o = [(R() - 0.5) * 9, (R() - 0.5) * 7];
-        deer.push({
-          at: [x + o[0], z + o[1]],
-          to: [x + o[0] + Math.sin(t) * 46, z + o[1] + Math.cos(t) * 26],
-          phase: h * 0.27 + R() * 0.02,
-          speed: sp,
-          size: 2.5 + R() * 0.5,
-          tint: C(this.pick(['#8d7a68', '#b5a690', '#6b5848'])),
-        });
-      }
-    }
-    this.add(house(0.95), homes);
-    this.add(beast({ leg: 0.52, neck: 0.32, lean: 0.95, antlers: true }), deer);
-    this.add(person('taito'), out);
-    this.birds(9, 20, -90, 46, 34, 1.5, C('#dfe6ee'));
-    this.motes(1, 260);
+  // Taito. The forest looks after its own homes and people.
+  private north() {
+    this.ground.forest!.furnish(this);
   }
 
   // Srishti. Everything floats: boats, lamps set down on the water, lotuses. And something very large lives below.

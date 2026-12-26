@@ -51,6 +51,8 @@ export interface World {
   places?: Place[];
   /** All the places stand on one coast. */
   shared?: boolean;
+  /** One open landscape that visitors walk around, with every place in it. */
+  open?: boolean;
   hero?: boolean;
   stats?: Stat[];
   links?: Link[];

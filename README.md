@@ -29,6 +29,11 @@ npm run format
 | `src/engine/physics.ts`  | Gravity. Planets, comets and the ship all move by it                             |
 | `src/engine/worlds.ts`   | Paints the globes on the graphics card                                           |
 | `src/engine/ground.ts`   | The landscapes, with their people and animals in `life.ts`                       |
+| `src/engine/forest.ts`   | Taito's forest: four seasons, trees, houses and trails                           |
+| `src/engine/crowd.ts`    | The villagers and how their day goes                                             |
+| `src/engine/walker.ts`   | The visitor on foot, and the camera behind them                                  |
+| `src/engine/trailmap.ts` | The small round map in the corner                                                |
+| `src/engine/models.ts`   | Shapes that people, animals and houses are built from                            |
 | `src/engine/ship.ts`     | The ship and its autopilot                                                       |
 | `src/engine/inside.ts`   | What is inside the black hole                                                    |
 | `src/engine/log.ts`      | The discovery log and its stamps                                                 |
@@ -46,6 +51,12 @@ To change what the site says, edit `src/content/worlds.ts`, and the resume in `i
 Dates for the timeline are in `src/content/timeline.ts`, the second system's words are in `src/content/beyond.ts` and the
 hidden messages are in `src/content/events.ts`. A fact with an empty answer is
 left out of the page.
+
+## Walking on a world
+
+A world with `open: true` in `src/content/worlds.ts` can be explored on foot. Taito is the first. Walk with WASD or the arrow
+keys, hold Shift to run, and drag to look around. A click on the ground walks there. On a phone, drag on the left to walk and
+on the right to look. The buttons for each place still go straight to it.
 
 ## Visitor stars
 

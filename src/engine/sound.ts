@@ -27,7 +27,7 @@ const PLACE: Record<string, Surroundings> = {
   taito: {
     air: [[420, 0.7, 0.1, 0.07, 0.6]],
     bell: { notes: [1175, 1397, 1568, 1760, 2093], every: 2.4, level: 0.016, ring: 1.8 },
-  }, // crystals being worked
+  }, // a high breeze, and small bells hung in the trees
   srishti: {
     air: [
       [380, 0.5, 0.26, 0.11, 0.8],

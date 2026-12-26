@@ -135,26 +135,27 @@ export const WORLDS: World[] = [
     topic: 'Skills',
     word: 'Finnish: skill',
     color: '#8fe0c0',
-    lead: 'Skills grow like crystals here. Each country is one kind of craft.',
+    open: true,
+    lead: 'One forest goes right round this world. Every giant tree in it is a skill, and each kind of craft has a season of its own. In Finland anyone may walk in any forest, so go where you like.',
     custom: {
       word: 'Talkoot',
       means: 'Finnish: neighbours working together, for no pay',
-      text: 'No one raises a crystal alone. A crowd gathers, works, eats together and goes home.',
+      text: 'No one tends a giant alone. A crowd gathers, works, eats together by the fire and goes home.',
     },
     places: [
       {
         key: 'interface',
         name: 'Interface',
-        kind: 'Country',
+        kind: 'Where it is summer',
         lat: 22,
         lon: -30,
         size: 0.46,
-        tint: '#6fd3ff',
+        tint: '#9be07a',
         folk: [
           {
             name: 'Aino',
             at: 2,
-            role: 'crystal keeper',
+            role: 'tree keeper',
             says: 'That one is TypeScript. It is stubborn while it grows, and then it holds everything up.',
           },
           {
@@ -164,7 +165,7 @@ export const WORLDS: World[] = [
             says: 'Ayush knows Angular from both sides: living in it, and moving a city out of it.',
           },
         ],
-        lead: 'Everything a person sees and touches.',
+        lead: 'Everything a person sees and touches. Follow the light along the roots: that is a page, passing every tree it needs on its way to someone’s screen.',
         spots: [
           {
             name: 'Next.js',
@@ -181,17 +182,17 @@ export const WORLDS: World[] = [
       {
         key: 'services',
         name: 'Services',
-        kind: 'Country',
+        kind: 'Where it is autumn',
         lat: 24,
         lon: 30,
         size: 0.42,
-        tint: '#ffc56b',
+        tint: '#ff9d4a',
         folk: [
           {
             name: 'Helmi',
             at: 0,
             role: 'night listener',
-            says: 'Put your ear to Node.js. Those are the live terminals in Droplet, still talking.',
+            says: 'Put your ear to the bark of Node.js. Those are the live terminals in Droplet, still talking.',
           },
           {
             name: 'Onni',
@@ -200,7 +201,7 @@ export const WORLDS: World[] = [
             says: 'Blog stories arrive from Strapi in every shape. GraphQL sends them on in one.',
           },
         ],
-        lead: 'What answers when the interface asks.',
+        lead: 'What answers when the interface asks. The light in these roots is a question, on its way to whoever knows the answer.',
         spots: [
           { name: 'Node.js', text: 'Runs the live terminals in Droplet.' },
           { name: 'Express' },
@@ -212,11 +213,11 @@ export const WORLDS: World[] = [
       {
         key: 'platform',
         name: 'Platform',
-        kind: 'Country',
+        kind: 'Where it is winter',
         lat: -24,
-        lon: -22,
+        lon: 32,
         size: 0.44,
-        tint: '#ff8f7a',
+        tint: '#a9c8ff',
         folk: [
           {
             name: 'Veikko',
@@ -228,10 +229,10 @@ export const WORLDS: World[] = [
             name: 'Lumi',
             at: 2,
             role: 'joiner',
-            says: 'Module Federation. Separate crystals, and you cannot see the seam.',
+            says: 'Module Federation. Separate trees above the snow, and one root below it.',
           },
         ],
-        lead: 'How the work gets built, split and shipped.',
+        lead: 'How the work gets built, split and shipped. Nothing here stops for the snow: the light in the roots is a release, going out.',
         spots: [
           { name: 'Docker', text: 'Isolates every Droplet workspace, and halved deployment failures at FeedAnts.' },
           { name: 'Kubernetes', text: 'Runs the Droplet workspaces.' },
@@ -243,16 +244,16 @@ export const WORLDS: World[] = [
       {
         key: 'measurement',
         name: 'Measurement',
-        kind: 'Country',
+        kind: 'Where it is spring',
         lat: -20,
-        lon: 36,
+        lon: -28,
         size: 0.34,
-        tint: '#b9e86f',
+        tint: '#e4f08a',
         folk: [
           {
             name: 'Taimi',
             role: 'counter',
-            says: 'Before the towers, clicks fell like snow and nobody counted them. Now each one leaves a mark.',
+            says: 'Clicks used to fall like petals, and nobody counted them. Now each one leaves a mark.',
           },
           {
             name: 'Ilmari',
@@ -260,7 +261,7 @@ export const WORLDS: World[] = [
             says: 'Ayush once found a crack inside the instrument itself. Ask on Afrek about the Fault Line.',
           },
         ],
-        lead: 'Knowing what happened, and why.',
+        lead: 'Knowing what happened, and why. The light in the roots is one click, and here it is counted before it is gone.',
         spots: [
           { name: 'Tag Manager', text: 'One half of the tracking architecture I designed from scratch.' },
           { name: 'Mixpanel', text: 'The other half. I know its SDK well enough to have found a bug in it.' },

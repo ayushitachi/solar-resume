@@ -4,12 +4,13 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import type { Body, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniforms, World } from '../types';
+import type { Body, Folk, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniforms, World } from '../types';
 import * as GL from './shaders';
 import { Gravity, SUN_RADIUS } from './physics';
 import { WORLDS } from '../content/worlds';
 import { Painter, globeShader, direction, type Paintable, type Site as Country } from './worlds';
 import { Ground } from './ground';
+import { Trailmap } from './trailmap';
 import { Score } from './sound';
 import { Ship, RATE } from './ship';
 import { Inside } from './inside';
@@ -177,10 +178,10 @@ const PLANETS: (Orbit & Look)[] = [
     dist: 3.25,
     atmo: [0.45, 0.85, 0.8],
     air: 0.6,
-    cloud: 0.12,
-    cloudCol: [0.55, 0.62, 0.66],
-    glow: [0.85, 0.95, 0.9],
-    glowAmt: 1.5,
+    cloud: 0.34,
+    cloudCol: [0.66, 0.7, 0.7],
+    glow: [1.0, 0.86, 0.5],
+    glowAmt: 2.4,
     dayGlow: 0.5,
   },
   {
@@ -890,10 +891,18 @@ const here = () => {
 type Site = { name: string; text?: string };
 /** Landmarks on the ground at a place. On a shared coast, the places themselves are the landmarks. */
 const landmarks = (w: Land, place: Place): Site[] => (w.shared ? w.places.map(({ name }) => ({ name })) : place.spots!);
+/** On an open world, one landscape holds every place. This is where a place's own landmarks start in the list of them all. */
+const offset = (w: Land, place: Place) =>
+  w.open ? w.places.slice(0, w.places.indexOf(place)).reduce((n, p) => n + p.spots!.length, 0) : 0;
+/** Everyone who stands on the same ground, each at a landmark counted over the whole of it. */
+const residents = (w: Land, place: Place): Folk[] =>
+  w.open
+    ? w.places.flatMap((p) => p.folk.map((f, i) => ({ ...f, at: offset(w, p) + (f.at ?? i % p.spots!.length) })))
+    : locals(w, place);
 /** Everyone at a place who has something to say. On a shared coast, that is everyone at all of them. */
-const locals = (w: Land, place: Place) => (w.shared ? w.places.flatMap((p) => p.folk) : place.folk);
+const locals = (w: Land, place: Place) => (w.shared || w.open ? w.places.flatMap((p) => p.folk) : place.folk);
 function groundFor(w: Land, place: Place) {
-  const id = w.shared ? w.key : place.key;
+  const id = w.shared || w.open ? w.key : place.key;
   if (grounds.has(id)) {
     const g = grounds.get(id)!;
     grounds.delete(id);
@@ -905,7 +914,9 @@ function groundFor(w: Land, place: Place) {
       old[1].dispose();
       grounds.delete(old[0]);
     }
-    const spots = landmarks(w, place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
+    const spots = w.open
+        ? w.places.flatMap((p) => p.spots!)
+        : landmarks(w, place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
       i = w.places.indexOf(place);
     grounds.set(
       id,
@@ -914,10 +925,11 @@ function groundFor(w: Land, place: Place) {
         {
           spots,
           tints: w.shared ? w.places.map((p) => p.tint) : [place.tint],
-          seed: w.shared ? 0 : i,
-          style: i,
+          countries: w.open ? w.places.map((p) => p.spots!.length) : undefined,
+          seed: w.shared ? 0 : w.open ? 3 : i,
+          style: w.open ? 0 : i,
           small: place.key === 'feedants',
-          folk: locals(w, place),
+          folk: residents(w, place),
         },
         tex.moon,
         quality.high,
@@ -1278,6 +1290,7 @@ function standOn(w: Land, place: Place, spot = 0) {
 }
 function standOff() {
   setPace('space');
+  leaveFoot();
   surface.on = false;
   surface.busy = surface.ending = false;
   surface.drop = 0;
@@ -1311,6 +1324,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
     state.place = placeKey;
     return visitSpot(at);
   } // already standing on that coast
+  if (state.place && w.open && state.mode === worldKey) return travel(place, spot || 0);
   if (state.place) {
     surface.busy = true;
     closePanel();
@@ -1340,6 +1354,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
   if (log.earn(worldKey, place.name)) setTimeout(() => showStamp(w), instant || reduced ? 0 : 2600);
   setMode('ground');
   document.body.classList.remove('flying');
+  if (underfoot().walker) arriveOnFoot(w, place, at);
   const g = underfoot(),
     first = g.views[0];
   g.focus = null;
@@ -1399,6 +1414,7 @@ async function leaveGround(instant?: boolean, toShip?: boolean) {
 function visitSpot(i: number) {
   const { w, place } = here(),
     all = landmarks(w, place);
+  if (w.open) return travel(place, (i + all.length + 1) % (all.length + 1));
   state.spot = (i + all.length + 1) % (all.length + 1);
   underfoot().focus = null;
   hush();
@@ -1410,6 +1426,163 @@ function visitSpot(i: number) {
   Object.assign(rig, { gy: 0, gp: 0 });
   showSpot();
 }
+
+// ---------------------------------------------------------------- on foot
+/** The visitor walking about, while there is one. */
+const walker = () => (surface.on && !film.on ? underfoot().walker : undefined);
+const foot = {
+  /** Shows the words again, in place of the open view. */
+  reading: true,
+  /** How far the picture is moved over to make room for the words. */
+  side: -0.17,
+  /** The landmark beside the visitor, counted over the whole world, or -1. */
+  beside: -1,
+  heard: -1,
+  map: null as Trailmap | null,
+};
+function arriveOnFoot(w: Land, place: Place, spot: number) {
+  const g = underfoot();
+  $('foot').hidden = false;
+  foot.map ??= new Trailmap($('map'), () => (foot.reading ? tuck() : unfold()));
+  foot.map.show(w, g.forest!);
+  g.walker!.onRound = () => say(`You have walked right round ${w.name}.`, 5000);
+  standBeside(w, place, spot);
+  if (!still && !reduced) setTimeout(() => surface.on && say(small ? FEEL.touch : FEEL.keys, 9000), 4200);
+}
+const FEEL = {
+  touch: 'Drag on the left to walk, and on the right to look around. Push further to run.',
+  keys: 'Walk with W, A, S and D or the arrows, and hold Shift to run. Drag to look around, or click where you want to go.',
+};
+/** Put the visitor in front of a landmark, or at the entrance of a country when the spot is 0. */
+function standBeside(w: Land, place: Place, spot: number) {
+  const g = underfoot(),
+    { spots, trails, gates } = g.forest!.plot,
+    c = w.places.indexOf(place);
+  if (spot) {
+    const s = spots[offset(w, place) + spot - 1],
+      inward = Math.atan2(-s.x, -s.z) + 0.12;
+    g.walker!.put(s.x + Math.sin(inward) * 22, s.z + Math.cos(inward) * 22, s);
+  } else {
+    const p = gates[c],
+      t = trails[c];
+    g.walker!.put(p.x, p.y, { x: t[Math.min(t.length - 1, 42)].x, z: t[Math.min(t.length - 1, 42)].y });
+  }
+  state.place = place.key;
+  state.spot = spot;
+  foot.beside = spot ? offset(w, place) + spot - 1 : -1;
+  foot.reading = true;
+  document.body.classList.remove('roaming');
+  $('words').textContent = 'Explore on foot';
+}
+/** Go straight to a place without walking there. */
+async function travel(place: Place, spot: number) {
+  if (surface.busy) return;
+  const { w } = here(),
+    moved = place.key !== state.place || foot.reading === false;
+  hush();
+  $('find').hidden = true;
+  const quick = still || reduced;
+  if (!quick) {
+    surface.busy = true;
+    await dim(1, 260, place.tint);
+    surface.busy = false;
+    if (!surface.on) return;
+  }
+  standBeside(w, place, spot);
+  if (moved || $('panel').hidden) openPanel(w.key, place.key, true);
+  showSpot();
+  if (quick) lens.fade = 0;
+  else dim(0, 520);
+}
+/** Put the words away, so that the whole screen is the world. */
+function tuck() {
+  if (!foot.reading) return;
+  foot.reading = false;
+  document.body.classList.add('roaming');
+  $('words').textContent = 'About this place';
+  $('panel').hidden = true;
+}
+function unfold() {
+  const { w, place } = here();
+  const me = walker();
+  if (me) {
+    me.halt();
+    me.roaming = false; // until the next step
+  }
+  foot.reading = true;
+  document.body.classList.remove('roaming');
+  $('words').textContent = 'Explore on foot';
+  openPanel(w.key, place.key, true);
+}
+function leaveFoot() {
+  document.body.classList.remove('roaming');
+  $('foot').hidden = true;
+  $('find').hidden = true;
+  if (surface.ground?.walker) surface.ground.walker.halt();
+  foot.beside = foot.heard = -1;
+}
+/** What the visitor has come across. */
+function lookAround(w: Land, at: THREE.Vector3) {
+  const { plot, crowd } = underfoot().forest!;
+  let best = -1,
+    d = foot.beside >= 0 ? 24 : 18;
+  plot.spots.forEach((s, i) => {
+    const e = Math.hypot(s.x - at.x, s.z - at.z);
+    if (e < d) {
+      d = e;
+      best = i;
+    }
+  });
+  // Which country this is, from the nearest heart.
+  const away = plot.hearts.map((h) => Math.hypot(h.x - at.x, h.y - at.z)),
+    c =
+      best >= 0
+        ? w.places.findIndex((p, i) => best < offset(w, p) + p.spots!.length && i >= 0)
+        : away.indexOf(Math.min(...away)),
+    place = w.places[c];
+  if (place.key !== state.place && (best >= 0 || Math.hypot(at.x, at.z) > 50)) {
+    state.place = place.key;
+    state.spot = 0;
+    say(`${place.name}, ${place.kind.toLowerCase()}.`, 4500);
+  }
+  if (best !== foot.beside) {
+    foot.beside = best;
+    const card = $('find');
+    card.hidden = best < 0;
+    if (best >= 0) {
+      const spot = place.spots![best - offset(w, place)],
+        fresh = foot.map!.find(best);
+      state.spot = best - offset(w, place) + 1;
+      card.style.setProperty('--tone', place.tint);
+      card.replaceChildren(
+        el('b', '', spot.name),
+        el('p', '', spot.text ?? `One of the tools I use for ${place.name.toLowerCase()}.`),
+        el('span', '', `${place.name}. ${foot.map!.found} of ${plot.spots.length} trees found.`),
+      );
+      if (fresh && !reduced) score.pluck(62 + ((best * 7) % 17), 0, 0.5);
+    }
+  }
+  if (talk.who < 0) {
+    const i = crowd.people.findIndex((p, k) => k !== foot.heard && Math.hypot(p.head.x - at.x, p.head.z - at.z) < 8);
+    if (i >= 0) {
+      foot.heard = i;
+      speak(i, true);
+    }
+  }
+}
+function onFoot(dt: number) {
+  const me = walker()!;
+  if (me.roaming && foot.reading) tuck();
+  const want = foot.reading && !$('panel').hidden ? -0.17 : 0;
+  foot.side = still || reduced ? want : foot.side + (want - foot.side) * Math.min(1, dt * 3.5);
+  me.update(still ? 0 : dt, { drop: surface.drop, tall: narrow(), side: foot.side, calm: reduced });
+  underfoot().live(state.elapsed + 20, dt);
+  foot.map?.move(me.at, me.turn);
+  if (me.roaming) lookAround(here().w, me.at);
+}
+$('foot').addEventListener('click', (e) => {
+  if ((e.target as Element).id === 'words') (foot.reading ? tuck : unfold)();
+});
 
 // ---------------------------------------------------------------- words on screen
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
@@ -1518,7 +1691,7 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         'spots',
         landmarks(w as Land, place).map((p, i) => {
           const li = el('li'),
-            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.shared ? 0 : i + 1));
+            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.shared && !w.open ? 0 : i + 1));
           li.append(b);
           if (p.text) li.append(el('p', '', p.text));
           return li;
@@ -1597,7 +1770,11 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   panel.hidden = false;
   panel.scrollTop = 0;
   panel.style.opacity = '1';
-  if (place && !(quiet && chips.length)) showChips(landmarks(w as Land, place), underfoot());
+  if (place && !(quiet && chips.length))
+    showChips(
+      (w as Land).open ? (w as Land).places.flatMap((p) => p.spots!) : landmarks(w as Land, place),
+      underfoot(),
+    );
   if (place) showSpot();
   else if (w.places) showPins(w as Land);
   if (key === 'hole') sendSignal();
@@ -1625,8 +1802,10 @@ function showSpot() {
     li.firstElementChild!.setAttribute('aria-expanded', String(on));
     if (on && !still) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
+  const w = state.place ? here().w : null,
+    first = w?.open ? offset(w, here().place) : 0;
   chips.forEach((c, i) => {
-    if (c.top && c.local === undefined) c.node.classList.toggle('on', state.spot === i + 1);
+    if (c.top && c.local === undefined) c.node.classList.toggle('on', state.spot > 0 && state.spot + first === i + 1);
   });
 }
 function countUp(n: HTMLElement) {
@@ -1817,7 +1996,14 @@ function showPins(w: Land) {
 }
 function showChips(all: Site[], ground: Ground) {
   clearChips();
-  all.forEach((s, i) => pin('station', s.name, '', () => visitSpot(i + 1), { top: ground.tops[i] }));
+  const { w } = here(),
+    /** A landmark, counted over the whole ground. */
+    visit = (i: number) => {
+      const p = w.open && w.places.findLast((q) => offset(w, q) <= i);
+      if (p) travel(p, i - offset(w, p) + 1);
+      else visitSpot(i + 1);
+    };
+  all.forEach((s, i) => pin('station', s.name, '', () => visit(i), { top: ground.tops[i] }));
   ground.life.people.forEach((p, i) => {
     const { w, place } = here(),
       who = locals(w, place)[i],
@@ -1845,7 +2031,15 @@ function hush() {
 }
 /** Go and stand in front of someone, then listen. */
 function meet(i: number) {
-  const p = underfoot().life.people[i];
+  const p = underfoot().life.people[i],
+    me = walker();
+  if (me) {
+    const a = Math.atan2(-p.head.x, -p.head.z);
+    me.put(p.head.x + Math.sin(a) * 5.5, p.head.z + Math.cos(a) * 5.5, p.head);
+    me.yaw += 0.55; // so that the camera sees past the visitor
+    foot.heard = i;
+    return speak(i, true);
+  }
   if (state.spot !== p.spot) visitSpot(p.spot);
   underfoot().focus = p.view;
   rig.gy = rig.gp = 0;
@@ -1878,7 +2072,7 @@ function placeBubble() {
     talk.w = b.offsetWidth;
     talk.h = b.offsetHeight;
   }
-  const min = narrow() ? 12 : innerWidth * 0.36,
+  const min = narrow() || document.body.classList.contains('roaming') ? 12 : innerWidth * 0.36,
     x = clamp(s.x - talk.w * 0.3, min, innerWidth - talk.w - 12),
     y = clamp(s.y - talk.h - 16, 64, innerHeight - talk.h - 100);
   b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
@@ -1892,7 +2086,7 @@ function clearChips() {
 const spotAt = (p: Planet, i: number, out = V()) =>
   out.set(p.spots[i].x, p.spots[i].y, p.spots[i].z).applyQuaternion(p.mesh.quaternion);
 function placeChips() {
-  const left = narrow() ? 0 : innerWidth * 0.4;
+  const left = narrow() || document.body.classList.contains('roaming') ? 0 : innerWidth * 0.4;
   const taken: { x: number; y: number; w: number; h: number }[] = [];
   for (const c of chips) {
     let seen = still || reduced ? 1 : clamp((state.elapsed - c.born) * 2, 0, 1),
@@ -1900,7 +2094,9 @@ function placeChips() {
     if (c.top) {
       s = project(c.top, underfoot().camera);
       if (s.z > 1 || c.local === talk.who) seen = 0;
-      if (c.local !== undefined && underfoot().camera.position.distanceTo(c.top) > 150) seen = 0;
+      const away = underfoot().camera.position.distanceTo(c.top);
+      if (c.local !== undefined && away > (walker() ? 45 : 150)) seen = 0;
+      if (walker()) seen *= 1 - smooth(away, 95, 125);
     } else {
       const p = c.on!,
         n = spotAt(p, c.i!),
@@ -2065,6 +2261,7 @@ canvas.addEventListener('pointerdown', (e) => {
     inner.last = e.clientX;
     return pluckNear(e);
   }
+  if (walker()) return walker()!.press(e);
   if (state.mode === 'ship') {
     stick.id = e.pointerId;
     stick.touch = e.pointerType !== 'mouse';
@@ -2095,6 +2292,7 @@ canvas.addEventListener('pointermove', (e) => {
     inner.last = e.clientX;
     return;
   }
+  if (walker()) return walker()!.drag(e);
   if (state.mode === 'ship') {
     if (e.pointerType === 'mouse') {
       const f = (v: number) => Math.sign(v) * smooth(Math.abs(v), 0.1, 0.85);
@@ -2146,6 +2344,15 @@ canvas.addEventListener('pointermove', (e) => {
   }
 });
 function release(e: PointerEvent) {
+  const me = walker();
+  if (me) {
+    if (me.release(e)) {
+      ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      ray.setFromCamera(ndc, underfoot().camera);
+      me.walkTo(ray.ray);
+    }
+    return;
+  }
   if (stick.id === e.pointerId) {
     stick.id = null;
     stick.push = false;
@@ -2237,6 +2444,10 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (walker() && !surface.busy) {
+    if (walker()!.key(e.key, true)) return e.preventDefault();
+    if (e.key === 'Escape' && !foot.reading) return unfold();
+  }
   const order = (realm.far ? BEYOND : WORLDS).map((s) => s.key),
     i = order.indexOf(state.mode),
     step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
@@ -2253,8 +2464,12 @@ addEventListener('keydown', (e) => {
   }
 });
 
+addEventListener('keyup', (e) => walker()?.key(e.key, false));
 addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
-addEventListener('blur', () => held.clear());
+addEventListener('blur', () => {
+  held.clear();
+  walker()?.halt();
+});
 
 // ---------------------------------------------------------------- the ship
 const KEYS: Record<string, string> = {
@@ -3155,9 +3370,10 @@ function frame(dt: number) {
     rig.pitch += (rig.gp - rig.pitch) * ease;
     g.camera.fov = narrow() ? 54 : 42;
     g.pixels = (innerHeight * pace.ratio) / 2;
-    g.update(state.elapsed + 20, dt, state.spot, rig, surface.drop, narrow(), still);
+    if (walker()) onFoot(dt);
+    else g.update(state.elapsed + 20, dt, state.spot, rig, surface.drop, narrow(), still);
     if (film.on) g.camera.clearViewOffset();
-    else
+    else if (!walker())
       g.camera.setViewOffset(
         innerWidth,
         innerHeight,
@@ -3280,6 +3496,7 @@ if (still)
     visitors,
     byKey,
     draw: () => composer.render(),
+    renderer,
     ratio: (r: number) => {
       pace.reset(r);
       resize();

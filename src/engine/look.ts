@@ -27,6 +27,8 @@ export interface Look {
   floor?: { vertexShader: string; fragmentShader: string; rings?: number };
   /** Pictures of its own that its shaders read, by their names there. */
   pictures?: () => Record<string, THREE.Texture>;
+  /** A fragment shader for everything built in models.ts: boats, trains, animals, flyers. It gets what BEING in life.ts gets. */
+  being?: string;
   /** A GLSL sum, from 0 to 1, for the shade that never moves at a point w on the ground. Worked out once. */
   shade?: string;
   /** Models to fetch from public/models, apart from the visitor's. */

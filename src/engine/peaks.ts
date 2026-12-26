@@ -327,6 +327,7 @@ export class Peaks extends Realm {
         { rig: Rig.Still, near, defines },
       );
       this.standing.push([f, list.map((l) => l[0])]);
+      return f;
     };
     fixed(
       'yachay-house',
@@ -353,12 +354,20 @@ export class Peaks extends Realm {
       { x: PEAK.x - 16, z: PEAK.z + 10 },
       { x: FIELD.x + 26, z: FIELD.z - 38 },
     ];
-    fixed(
-      'cairn',
-      34,
-      piles.map(({ x, z }) => {
+    const heaps = piles.map(({ x, z }): [number[], Cloth] => {
         this.solids.put(x, z, 0.9);
         return [[x, z, 1.5 + R() * 1.3, R() * 6, 0.04], { tint: C('#8f867a'), trim: C('#a89c8a') }];
+      }),
+      cairns = fixed('cairn', 34, heaps);
+    // A visitor's powers can take them apart.
+    heaps.forEach(([[x, z, h, turn, sunk], { tint }], i) =>
+      this.props.push({
+        x,
+        z,
+        r: h * 0.3,
+        h,
+        tint,
+        hide: (gone) => cairns.set(i, x, this.height(x, z) - sunk, z, turn, 0, gone ? 0 : h, 0),
       }),
     );
     for (const f of this.fires) life.light(f.x, 1, f.z, -4.6, C('#ff8a3a'), 0);

@@ -184,7 +184,8 @@ export class Reel extends Realm {
       ground.scene.add(m);
       return m;
     };
-    ground.shadows?.cast(add(new THREE.PlaneGeometry(1, 1, 32, 1), SCREEN, { side: THREE.DoubleSide }));
+    const screens = add(new THREE.PlaneGeometry(1, 1, 32, 1), SCREEN, { side: THREE.DoubleSide });
+    ground.shadows?.cast(screens);
     // Only the far sides of the beam are drawn. Each looks back through it to where the ray came in.
     add(
       new THREE.BoxGeometry(2, 2, 1).translate(0, 0, 0.5),

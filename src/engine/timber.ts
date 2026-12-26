@@ -39,7 +39,7 @@ void main(){
     vec2 g = fwidth(vU) * 1024.; float far = max(log2(max(max(g.x, g.y), 1.)), 0.); vec4 t = texture2D(uTwigs, vU); if (t.a * (1. + far * .13) < .45) discard; // small copies lose their edges, so they are given some back
     if (dist < 5.5 && grain.x > smoothstep(1.8, 5.5, dist)) discard; // never in the visitor's face
     vec2 cell = floor(vU * 4.); float which = cell.x + cell.y * 4., wood = smoothstep(.8, .95, t.b), petal = smoothstep(.3, .45, t.b) * smoothstep(.65, .55, t.b) * step(abs(which - 8.), .5), berry = smoothstep(.65, .7, t.b) * smoothstep(.85, .8, t.b) * step(abs(which - 5.), .5); vec3 leaf = vC * mix(vec3(.72, .86, .62), vec3(1.30, 1.10, .95), t.r * .6 + fract(vR.w * 13.) * .4) * (.42 + .78 * t.g);
-    leaf = mix(leaf, vec3(.80, .74, .72) * (.6 + .5 * t.g), petal); leaf = mix(leaf, vec3(.42, .03, .03), berry); leaf = mix(leaf, vec3(.10, .07, .05), wood); float white = snow * smoothstep(.10, .55, n.y + (t.g - .5) * .9 + (fract(vR.w * 5.) - .5) * .5); leaf = mix(leaf, vec3(.72, .78, .90), white);
+    leaf = mix(leaf, vec3(.80, .74, .72) * (.6 + .5 * t.g), petal); leaf = mix(leaf, vec3(.42, .03, .03), berry); leaf = mix(leaf, vec3(.10, .07, .05), wood); float white = snow * smoothstep(.10, .55, n.y + (t.g - .5) * .9 + (fract(vR.w * 5.) - .5) * .5); leaf = mix(leaf, vec3(.52, .58, .68), white);
     float s = sunOn(vW, n, dist, vUp), face = dot(n, uSunDir), through = max(dot(rd, uSunDir), 0.); 
     c = leaf * (SUNC * s * (.62 * clamp(face * .75 + .35, 0., 1.)) + ambient(n) * (.30 + .95 * open * open)); // the middle of a crown is dark
     c += leaf * vec3(1.05, 1.1, .55) * SUNC * s * (.16 + .85 * pow(through, 3.)) * (1. - white) * (1. - wood) * open; // light comes through leaves
@@ -67,7 +67,7 @@ void main(){
     n = normalize(n + side * bump.x + over * bump.y);
     float hold = role == 0. ? (vK.y > 3.5 ? .25 : 1.) : role == 6. ? 1.25 : role == 7. ? .85 : role == 2. ? .28 : .12, foot = role == 0. && vK.y < 3.5 ? smoothstep(vK.y > 2.5 ? 11. : 2.6, 0., vUp + (mid - .5) * 6.) * (.35 + .65 * smoothstep(.5, -.7, dot(n, normalize(vec3(uSunDir.x, 0., uSunDir.z))))) : 0.; // moss likes the foot of a tree, on the side away from the Sun
     float moss = clamp(settled(n, mid, .35, .85) + foot * smoothstep(.25, .6, mid), 0., 1.) * hold; if (moss > .01){ vec4 f = texture2D(uDetail, (abs(n.y) > .5 ? vW.xz : vec2(vW.x - vW.z, vW.y)) * 1.7); a = mix(a, blend(seasonsAt(vW.xz), vec3(.085, .125, .026), vec3(.120, .115, .030), vec3(.060, .078, .040), vec3(.115, .165, .035)) * (.55 + .9 * f.g), clamp(moss, 0., .94)); n = normalize(n + vec3(f.b - .5, 0., f.a - .5) * moss * .9 * near); }
-    float white = snow * smoothstep(.22, .50, n.y + (mid - .5) * .55 + .34 * dot(n.xz, WIND) * step(role, .5)); a = mix(a, vec3(.70, .77, .90), white);
+    float white = snow * smoothstep(.22, .50, n.y + (mid - .5) * .55 + .34 * dot(n.xz, WIND) * step(role, .5)); a = mix(a, vec3(.46, .52, .62), white);
     float s = sunOn(vW, n, dist, vUp), lit = max(dot(n, uSunDir), 0.) * s, foots = role == 0. ? mix(.45, 1., smoothstep(-.3, 2.2, vUp)) : 1.;
     c = a * (SUNC * lit + ambient(n) * (.3 + .7 * open) * foots) + (vUp < 14. ? a * lamps(vW, vUp) : vec3(0.)); vec3 r = reflect(rd, n); float graze = pow(max(1. + dot(n, rd), 0.), 4.); float glint = graze * .22 + shine * .25; if (glint > .004) c += haze(normalize(vec3(r.x, abs(r.y) + .05, r.z))) * glint * open * foots;
 #ifdef GIANTS

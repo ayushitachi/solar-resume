@@ -107,9 +107,11 @@ export function skiff(): THREE.BufferGeometry {
 }
 
 export interface Rig {
-  model: THREE.BufferGeometry;
-  tint: string;
-  trim: string;
+  /** What it looks like: a model with two colours, or something that draws itself. */
+  model?: THREE.BufferGeometry;
+  tint?: string;
+  trim?: string;
+  craft?: Pick<Craft, 'go' | 'set' | 'at'>;
   size: number;
   /** Where the visitor stands, measured on the model. */
   seat: THREE.Vector3;
@@ -119,6 +121,8 @@ export interface Rig {
   back: number;
   /** Moves the picture sideways, so that a sail doesn't hide what is ahead. */
   aside?: number;
+  /** How far it turns away from someone it stops beside. */
+  berth?: number;
   /** How far it sits above the water, for its size. */
   low?: number;
   /** How far behind its middle the wake begins, for its size. */
@@ -136,8 +140,9 @@ export class Boat extends Ride {
   readonly stop: number;
   readonly room: number;
   override readonly aside: number;
+  override readonly berth: number;
   override readonly leave = true;
-  readonly craft: Craft;
+  readonly craft: Pick<Craft, 'go' | 'set' | 'at'>;
   private heel = 0;
   private wake: THREE.Vector2[] = [];
   private level = NaN;
@@ -155,19 +160,22 @@ export class Boat extends Ride {
     this.agile = rig.agile;
     this.back = rig.back;
     this.aside = rig.aside ?? 0;
+    this.berth = rig.berth ?? 0;
     this.reach = rig.reach;
     this.stop = rig.stop;
     this.room = rig.size * 0.55;
-    this.craft = new Craft(
-      ground,
-      LAND,
-      rig.model,
-      C(rig.tint),
-      C(rig.trim),
-      rig.size,
-      // cloth that shakes a little in the wind, and oars that pull
-      `if (abs(q.x) > .29 && q.z < .3){ q.z += sin(uTime * 3.2) * .16 * uGo; q.y += max(cos(uTime * 3.2), 0.) * .10 * uGo; } if (abs(aR.x - 1.) < .1) q.x += sin(q.y * 9. + q.z * 5. - uTime * 5.) * .012 * (1. + uGo);`,
-    );
+    this.craft =
+      rig.craft ??
+      new Craft(
+        ground,
+        LAND,
+        rig.model!,
+        C(rig.tint!),
+        C(rig.trim!),
+        rig.size,
+        // cloth that shakes a little in the wind, and oars that pull
+        `if (abs(q.x) > .29 && q.z < .3){ q.z += sin(uTime * 3.2) * .16 * uGo; q.y += max(cos(uTime * 3.2), 0.) * .10 * uGo; } if (abs(aR.x - 1.) < .1) q.x += sin(q.y * 9. + q.z * 5. - uTime * 5.) * .012 * (1. + uGo);`,
+      );
   }
   put(x: number, z: number, turn: number) {
     this.wake = Array.from(

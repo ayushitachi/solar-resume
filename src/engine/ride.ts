@@ -28,6 +28,8 @@ export abstract class Ride {
   abstract readonly reach: number;
   /** How far to the left of the picture it stays, in metres. */
   readonly aside: number = 0;
+  /** How far it turns away from someone it stops beside. */
+  readonly berth: number = 0;
   /** The visitor can also get off and walk. */
   readonly leave: boolean = false;
   /** It passes over people, so they need not step aside. */

@@ -3,35 +3,25 @@
 // over the water and dent it with their weight, because that project is this page and its gravity.
 import * as THREE from 'three';
 import type { Folk } from '../types';
+import { DISK, DROP, FALLS, HEAVY_WORLD, MIST, RISING, SPRAY, WELL } from './abyss';
 import { Crowd, type Resident } from './crowd';
+import { Act, type Cloth, Figures, Rig } from './figure';
 import type { Ground } from './ground';
-import type { Being, Life } from './life';
-import { ball, bird, boat, BODY, box, build, C, DARK, house, lathe, LIGHT, lotus, person, type Piece } from './models';
-import { rod, SKIN, TRIM, tree, V, whale } from './models';
+import { BILGE, dhow, diya, EMBLEM, HELM, hut, inside, raft, sails, vallam } from './harbour';
+import { Fleet } from './joinery';
+import type { Life } from './life';
+import { C, V } from './models';
+import { ABYSS, CRAGS, DECK, HEAVY, RAFTS, tide, WIDE } from './ocean';
 import { curve, type Layout, Realm, smooth, type XZ } from './realm';
-import { Boat, ship, WAKE_GLSL } from './sail';
+import { Boat } from './sail';
 
 const RIM = 390;
-/** The abyss, and where the three heavy worlds float. */
-const ABYSS = { x: 0, z: -150, r: 74 };
-const HEAVY = [
-  { x: 150, z: 118 },
-  { x: 236, z: 40 },
-  { x: 246, z: 158 },
-];
-const DENT = 14,
-  WIDE = 21;
-/** Villages on rafts: where they float and how big they are. */
-const RAFTS = [
-  { x: -78, z: 36, r: 19 },
-  { x: 88, z: -22, r: 14 },
-  { x: -150, z: -120, r: 15 },
-  { x: 128, z: 196, r: 14 },
-  { x: -170, z: 160, r: 16 },
-];
-const DECK = 1.9;
 const HANG = 27; // height of the middle of a great drop
 const BIG = 12.5;
+const SHIP = 1.15, // how much larger the ship is than it was drawn
+  HUT = 1.22,
+  CANOE = 1.25,
+  DRY = 0.1 + BILGE * CANOE; // where someone in a canoe stands, above the water
 
 export function water(): Layout {
   const v2 = (x: number, z: number) => new THREE.Vector2(x, z),
@@ -70,179 +60,29 @@ export function water(): Layout {
   };
 }
 
-const f1 = (n: number) => n.toFixed(1),
-  at2 = (p: XZ) => `vec2(${f1(p.x)}, ${f1(p.z)})`;
-/** The height of the water. tide() below has the same sum. */
-export const SEA_GLSL = /* glsl */ `
-#if BIOME == 2
-float dent(vec2 p){ float s = 0.; ${HEAVY.map((h) => `{ vec2 q = p - ${at2(h)}; s += exp(-dot(q, q) / ${f1(2 * WIDE * WIDE)}); }`).join(' ')} return s; }
-float tide(vec2 p){
-  float t = uTime, r = distance(p, ${at2(ABYSS)}), k = 1. - smoothstep(${f1(ABYSS.r)}, ${f1(ABYSS.r + 34)}, r), d = dent(p);
-  float w = sin(p.x * .035 - t * .45 + p.y * .028) * .95 + sin(p.x * .11 + t * .8 + p.y * .05) * .5 + sin(p.y * .16 - t * 1.05 + p.x * .07) * .36 + sin(p.x * .31 + p.y * .23 + t * 1.6) * .13;
-  return w * (1. - k) * (1. - .8 * min(d, 1.)) - d * ${f1(DENT)} - 11. * k * k;
-}
-#endif
-`;
-export const SEA_FLOOR = /* glsl */ `
-#if BIOME == 2
-${WAKE_GLSL}
-vec3 swell(vec2 p, vec3 n, vec3 rd, float h0, float close, float dist){
-  vec2 q = p - ${at2(ABYSS)}; float r = length(q); if (r < ${f1(ABYSS.r)}) discard; // the falls begin here
-  float brink = 1. - smoothstep(${f1(ABYSS.r)}, ${f1(ABYSS.r + 34)}, r), a = atan(q.y, q.x);
-  n = normalize(n + vec3(vnoise(vec3(p * 1.3, uTime * .9)) - .5, 0., vnoise(vec3(p * 1.3, uTime * .9 + 9.)) - .5) * (.05 + .20 * close));
-  float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 5.), lift = smoothstep(-1.6, 2.2, h0 + brink * 8.);
-  vec3 sun = vec3(1., .66, .40), deep = mix(vec3(.002, .040, .080), vec3(.004, .185, .215), lift), back = vec3(pow(max(dot(rd, uSunDir), 0.), 3.));
-  vec3 refl = reflect(rd, n); refl.y = abs(refl.y) + .01; vec3 c = mix(deep + vec3(.02, .30, .27) * lift * lift * (.25 + back), haze(normalize(refl)) * vec3(.75, .92, 1.), clamp(fr, 0., 1.) * .82);
-  c += sun * pow(max(dot(refl, uSunDir), 0.), 190.) * 7. + sun * pow(max(dot(refl, uSunDir), 0.), 24.) * .28;
-  // Foam: on the crests, in the wake, and drawn out into threads toward the falls.
-  float cap = smoothstep(1.15, 1.9, h0) * smoothstep(.52, .78, vnoise(vec3(p * .8, uTime * .5))) * (1. - brink), thread = smoothstep(.42, .80, vnoise(vec3(a * 46., (r + uTime * (6. + 22. * brink)) * .10, 1.)) * .65 + vnoise(vec3(a * 130., (r + uTime * 24.) * .16, 4.)) * .35);
-  float foam = max(cap * .7, thread * brink * 1.1), trail = wake(p); foam = max(foam, trail * smoothstep(.25, .7, vnoise(vec3(p * 1.6, uTime * .4)) + trail * .35));
-  c = mix(c, vec3(.72, .80, .80) * (.55 + .5 * max(n.y, 0.)) + sun * .22, clamp(foam, 0., 1.) * .72);
-  c += vec3(1., .62, .26) * brink * brink * .16; // lit from below
-  // Around the heavy worlds the pull is drawn on the water, as in a physics book.
-  float d = dent(p); if (d > .012){ vec2 g = abs(fract(p / 7. + .5) - .5) * 7.; float w = .05 + dist * .0016, line = max(smoothstep(w, 0., g.x), smoothstep(w, 0., g.y)); vec3 beam = mix(vec3(.30, .85, 1.), vec3(1., .74, .34), smoothstep(.2, .95, d)); c = mix(c, c * .45, smoothstep(.02, .5, d)); c += beam * line * (smoothstep(.012, .22, d) * .85 + .8 * smoothstep(.06, 0., abs(fract(d * 1.6 + uTime * .22) - .5) - .02) * smoothstep(.02, .2, d)); }
-  return c;
-}
-#endif
-`;
+// Oilskin, tar, undyed wool and the reds and blues of old sailcloth.
+const ROBES = ['#a8a288', '#c2a468', '#7d909c', '#66737c', '#b57a58', '#c4baa4', '#86999a'],
+  TRIMS = ['#b9b2a2', '#a3532f', '#3f5463', '#d2c8b4', '#7a6a52'];
+const WOOD = ['#8a6a4a', '#7a604a', '#97795a', '#6c5847'];
 
-const FALLS = {
-  // position.x goes round, position.y goes down.
-  vertex: /* glsl */ `varying vec3 vW; varying vec2 vQ; void main(){ float a = position.x, t = position.y, r = ${f1(ABYSS.r + 0.6)} - 20. * (1. - exp(-t * 7.)) - 16. * t; vQ = vec2(a, t); vW = vec3(${f1(ABYSS.x)} + cos(a) * r, -11. - 210. * pow(max(t, 0.), 1.4), ${f1(ABYSS.z)} + sin(a) * r); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: /* glsl */ `varying vec3 vW; varying vec2 vQ; void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; float run = sqrt(max(vQ.y, 0.)) * 9. - uTime * .75;
-  float s = vnoise(vec3(vQ.x * 34., run * 1.1, 2.)) * .5 + vnoise(vec3(vQ.x * 96., run * 2.3, 5.)) * .3 + vnoise(vec3(vQ.x * 11., run * .5, 8.)) * .2, foam = smoothstep(.38, .72, s + vQ.y * .16), in1 = max(-dot(normalize(vec3(vW.x - ${f1(ABYSS.x)}, 0., vW.z - ${f1(ABYSS.z)})), uSunDir), 0.);
-  vec3 c = mix(vec3(.010, .125, .155), vec3(.62, .74, .76), foam) * (.34 + .9 * in1); vec3 glow = vec3(1., .56, .20) * 2.; c += glow * pow(min(max(vQ.y, 0.), 1.), 1.2) * (.55 + .6 * foam); c = mix(c, glow * .9, smoothstep(.45, 1., vQ.y)); gl_FragColor = vec4(mix(c, veil(c, rd, dist, vW.y), .6), 1.); }`,
-};
-/** Light that stands over the abyss. */
-const SHAFT = {
-  vertex: /* glsl */ `varying vec3 vN, vW; varying float vY; void main(){ vY = position.y; float r = mix(52., 74., vY); vN = vec3(position.x, 0., position.z); vW = vec3(${f1(ABYSS.x)} + position.x * r, -120. + vY * 460., ${f1(ABYSS.z)} + position.z * r); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: /* glsl */ `varying vec3 vN, vW; varying float vY; void main(){ vec3 rd = normalize(vW - cameraPosition); float f = abs(dot(normalize(vN), normalize(vec3(rd.x, 0., rd.z) + 1e-4))), a = pow(f, 2.2) * smoothstep(1., .22, vY) * smoothstep(0., .16, vY), ray = .6 + .4 * vnoise(vec3(atan(vN.z, vN.x) * 5., uTime * .12, 1.)); gl_FragColor = vec4(mix(vec3(1., .70, .36), vec3(.40, .85, .95), smoothstep(.2, .7, vY)) * a * ray * .11, 1.); }`,
-};
-/** The skin of a great drop: mostly clear, with the sky sliding over it. */
-const SKIN_OF_WATER = {
-  vertex: /* glsl */ `uniform float uTone; varying vec3 vN, vW; void main(){ vec3 k = position, m = normal; float w = uTime * 1.3 + uTone * 9.; vec3 q = k * (1. + sin(k.y * 4. + w) * .030 + sin(k.x * 5. - w * 1.2) * .022); m = normalize(m + vec3(cos(k.x * 5. - w * 1.2) * .11, -cos(k.y * 4. + w) * .12, 0.)); vN = m; vec4 a = modelMatrix * vec4(q, 1.); vW = a.xyz; gl_Position = projectionMatrix * viewMatrix * a; }`,
-  fragment: /* glsl */ `uniform float uTone; varying vec3 vN, vW; void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN); float d = min(max(dot(n, -rd), 0.), 1.), fr = pow(1. - d, 3.); vec3 r = reflect(rd, n); r.y = abs(r.y); vec3 film = .5 + .5 * cos(6.28 * (vec3(0., .33, .67) + d * 1.4 + n.y * .3 + uTone));
-  vec3 c = haze(normalize(r)) * (.10 + 1.3 * fr) + mix(vec3(.05, .32, .36), film * vec3(.5, .8, .9), .35) * (.10 + fr * .75) + vec3(1., .85, .65) * pow(max(dot(reflect(rd, n), uSunDir), 0.), 160.) * 9. + vec3(1., .8, .55) * pow(max(dot(refract(rd, n, .75), uSunDir), 0.), 30.) * .7; float a = clamp(.10 + fr * .85, 0., 1.), far = clamp(1. - exp(-pow(max(dist * uFog, 0.), 1.25)), 0., 1.); gl_FragColor = vec4(mix(c, haze(rd) * a, far), a); }`,
-};
-/** The heavy worlds: one that everything circles, one that swallows light, and one with land on it. */
-const HEAVY_WORLD = {
-  vertex: /* glsl */ `uniform float uTone; varying vec3 vN, vW, vP; void main(){ vP = position; float a = uTime * .12, c = cos(a), s = sin(a); vN = normal; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vP.xz = mat2(c, s, -s, c) * vP.xz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragment: /* glsl */ `uniform float uTone; varying vec3 vN, vW, vP; void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), p = normalize(vP), c; float sun = max(dot(n, uSunDir), 0.), rim = pow(1. - min(max(dot(n, -rd), 0.), 1.), 3.);
-  if (uTone < .5){ float b = fbm(vec3(p.x * 1.4, p.y * 7. + vnoise(p * 3.) * 1.2, p.z * 1.4)); c = mix(vec3(.62, .26, .10), vec3(.98, .74, .42), smoothstep(.3, .65, b)); c = c * (sun * vec3(1., .8, .6) * 2.6 + .28) + vec3(1., .6, .3) * rim * .8; }
-  else if (uTone < 1.5){ c = vec3(0.) + vec3(1., .62, .26) * (pow(rim, 1.6) * 5. + smoothstep(.10, .0, abs(n.y * .98 + dot(n, rd) * .18)) * 1.6 * (.6 + .8 * vnoise(vec3(p.xz * 6., uTime * .6)))); }
-  else { float l = fbm(p * 2.2 + 5.), land = smoothstep(.50, .53, l); c = mix(vec3(.015, .13, .22), mix(vec3(.10, .26, .08), vec3(.42, .36, .20), smoothstep(.55, .72, l)), land); c = mix(c, vec3(.9), smoothstep(.56, .70, fbm(p * 3.4 + vec3(uTime * .02, 9., 0.))) * .85); c = c * (sun * vec3(1., .85, .7) * 2.8 + .22) + vec3(.35, .7, 1.) * rim * .9; }
-  gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.); }`,
-};
-
-const ROBES = ['#b5472f', '#d08a2c', '#7c2f55', '#e6d8bd', '#2f6f78'],
-  TRIMS = ['#f0c25a', '#e9e2d0', '#c23f4a'];
-
-/** Planks on floats, with a low rail, lamps and a brazier in the middle. */
-function raft(r: number) {
-  const out: Piece[] = [
-    [new THREE.CylinderGeometry(r, r * 0.97, 0.5, 40, 1).translate(0, DECK - 0.25, 0), BODY],
-    [new THREE.RingGeometry(r * 0.3, r * 0.34, 40).rotateX(-Math.PI / 2).translate(0, DECK + 0.02, 0), TRIM],
-    [new THREE.RingGeometry(r * 0.92, r * 0.95, 40).rotateX(-Math.PI / 2).translate(0, DECK + 0.02, 0), TRIM],
-    [
-      lathe([
-        [0, DECK + 0.1],
-        [0.9, DECK + 0.2],
-        [1.2, DECK + 0.75],
-        [1.0, DECK + 0.7],
-        [0, DECK + 0.5],
-      ]),
-      DARK,
-    ],
-  ];
-  const n = Math.round(r * 1.1);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283,
-      p = V(Math.sin(a) * r * 0.97, DECK, Math.cos(a) * r * 0.97);
-    if (i % 5) out.push([rod(p.clone().setY(-3), p.clone().setY(DECK + (i % 2 ? 1 : 2.6)), 0.12, 0.09), DARK]);
-    if (i % 2 === 0 && i % 5) out.push([ball(0.24, 0.32, 0.24, p.x, DECK + 2.8, p.z, 7), LIGHT]);
-    out.push([ball(1.3, 0.9, 1.3, p.x * 0.96, 0.6, p.z * 0.96, 7), DARK]);
-  }
-  return build(...out);
-}
-/** An island small enough to fit in a drop. */
-const islet = (): Piece[] => [
-  [ball(6.4, 1.1, 6.4, 0, -2.1, 0, 14), TRIM],
-  [
-    lathe(
-      [
-        [6.2, -2.3],
-        [4.2, -4.4],
-        [1.6, -6.4],
-        [0, -8],
-      ],
-      9,
-    ),
-    BODY,
-  ],
+/** Where each whale comes up, where it heads, how long it is, and when. */
+const WHALES = [
+  [-120, -20, -60, -60, 24, 0.8],
+  [40, 60, 20, 110, 19, 0.28],
+  [-60, 170, 30, 190, 28, 0.52],
+  [170, -120, 220, -60, 25, 0.1],
 ];
-/** What each drop holds: a house of your own, an editor, something that never stops, and a light with an address. */
-function worldsInside(): THREE.BufferGeometry[] {
-  const lines = [0.8, 0.55, 0.9, 0.4, 0.7, 0.3, 0.62],
-    blade = (i: number): Piece => [
-      box(0.5, 4.2, 0.12, 0, 2.3, 0)
-        .rotateZ((i / 4) * 6.283 + 0.4)
-        .translate(0, 4.4, 1.3),
-      SKIN,
-    ];
-  return [
-    build(
-      ...islet(),
-      [box(4, 3, 3.6, 0, 0.3, 0), SKIN],
-      [new THREE.ConeGeometry(3.7, 2.4, 4).rotateY(Math.PI / 4).translate(0, 3, 0), DARK],
-      [box(0.9, 1.5, 0.1, 0, -0.4, 1.84), DARK],
-      [box(0.8, 0.8, 0.1, 1.3, 0.7, 1.84), LIGHT],
-      [box(0.8, 0.8, 0.1, -1.3, 0.7, 1.84), LIGHT],
-      [box(0.1, 0.8, 0.8, 2.03, 0.7, 0), LIGHT],
-      [rod(V(-4, -1.2, 1), V(-4, 1.4, 1), 0.14), DARK],
-      [ball(1.3, 1.5, 1.3, -4, 2, 1, 8), TRIM],
-    ),
-    build(
-      ...islet(),
-      [box(7.6, 5.4, 0.5, 0, 2.2, 0), DARK],
-      [box(8, 0.5, 0.6, 0, 5, 0), SKIN],
-      ...lines.flatMap((w, i): Piece[] => [
-        [box(w * 5.4, 0.24, 0.1, -3.3 + w * 2.7 + (i % 3) * 0.5, 4.2 - i * 0.62, 0.3), LIGHT],
-        [box(w * 5.4, 0.24, 0.1, -3.3 + w * 2.7 + (i % 3) * 0.5, 4.2 - i * 0.62, -0.3), LIGHT],
-      ]),
-      [box(3.4, 0.3, 1.2, 0, -1, 2.6), SKIN],
-    ),
-    build(
-      ...islet(),
-      [
-        lathe([
-          [1.7, -1.4],
-          [1.1, 4.6],
-          [0, 5.8],
-        ]),
-        SKIN,
-      ],
-      ...[0, 1, 2, 3].map(blade),
-      [ball(0.4, 0.4, 0.4, 0, 4.4, 1.4, 8), LIGHT],
-      [box(0.6, 0.8, 0.1, 0, 1.2, 1.45), LIGHT],
-    ),
-    build(
-      ...islet(),
-      [
-        lathe([
-          [1.5, -1.4],
-          [0.9, 4.4],
-          [1.3, 4.5],
-          [1.3, 4.8],
-        ]),
-        SKIN,
-      ],
-      [ball(0.85, 1, 0.85, 0, 5.4, 0, 10), LIGHT],
-      [new THREE.ConeGeometry(1.4, 1, 10).translate(0, 6.8, 0), TRIM],
-      [rod(V(3.4, -1.4, 1), V(3.4, 1.4, 1), 0.12), DARK],
-      [box(2.4, 1, 0.16, 3.4, 1.5, 1), SKIN],
-      [box(1.8, 0.16, 0.2, 3.4, 1.5, 1), LIGHT],
-    ),
-  ];
+/** A fishing canoe on its round. */
+interface Canoe {
+  x: number;
+  z: number;
+  a: number;
+  b: number;
+  turn: number;
+  phase: number;
+  speed: number;
+  fleet: Fleet;
+  i: number;
 }
 
 export class Sea extends Realm {
@@ -255,102 +95,138 @@ export class Sea extends Realm {
     no: 'Sail closer to a village first.',
   };
   private homes: (XZ & { raft: number })[] = [];
+  private canoes: Canoe[] = [];
+  private crew?: Figures;
+  private pods?: Figures;
+  private still: Figures[] = [];
+  private wheel?: Fleet;
+  private waiting?: Fleet;
+  private clock = 0;
+  private ship!: { fleet: Fleet; at: THREE.Matrix4; go: { value: number }; where: THREE.Vector4 };
 
   constructor(ground: Ground, LAND: string) {
     super(ground, LAND, RIM, 0);
     const R = this.R;
-    ground.uniforms.uBody = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 9999, 0, 0)) };
+    Object.assign(ground.uniforms, {
+      uBody: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 9999, 0, 0)) },
+      uWhale: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 9999, 0, 1)) },
+      uShip: { value: new THREE.Vector4() },
+      uGo: { value: 0 },
+      uPx: { value: 400 },
+    });
     const add = (
       g: THREE.BufferGeometry,
       s: { vertex: string; fragment: string },
       extra: THREE.ShaderMaterialParameters = {},
       own: Record<string, THREE.IUniform> = {},
+      points = false,
     ) => {
       const m = ground.material({ vertexShader: LAND + s.vertex, fragmentShader: LAND + s.fragment }, extra);
       m.uniforms = { ...ground.uniforms, ...own };
-      const mesh = new THREE.Mesh(g, m);
+      const mesh = points ? new THREE.Points(g, m) : new THREE.Mesh(g, m);
       mesh.frustumCulled = false;
       ground.scene.add(mesh);
       return mesh;
     };
-    const falls = new THREE.PlaneGeometry(1, 1, ground.high ? 160 : 90, 40).translate(0.5, 0.5, 0).scale(6.28319, 1, 1);
-    add(falls, FALLS, { side: THREE.DoubleSide });
-    add(new THREE.CylinderGeometry(1, 1, 1, 48, 12, true).translate(0, 0.5, 0), SHAFT, {
-      side: THREE.DoubleSide,
+    // Things you can see through, with their brightness already counted in.
+    const clear: THREE.ShaderMaterialParameters = {
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }).renderOrder = 4;
-    const globe = new THREE.SphereGeometry(1, 40, 28);
-    this.plot.spots.forEach((s, i) => {
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    };
+    const copies = (shape: THREE.BufferGeometry, own: Record<string, number[]>, n: number) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.index = shape.index;
+      for (const k of ['position', 'normal']) g.setAttribute(k, shape.attributes[k]);
+      for (const k in own) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(own[k]), 4));
+      g.instanceCount = n;
+      return g;
+    };
+    const falls = new THREE.PlaneGeometry(1, 1, ground.high ? 220 : 110, ground.high ? 48 : 26);
+    add(falls.translate(0.5, 0.5, 0).scale(6.28319, 1, 1), FALLS, { side: THREE.DoubleSide });
+    add(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2), WELL, { side: THREE.DoubleSide });
+    const globe = new THREE.SphereGeometry(1, 64, 44),
+      { spots } = this.plot;
+    spots.forEach((s, i) => {
       if (i < 4) {
-        const m = add(
-          globe,
-          SKIN_OF_WATER,
-          {
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.CustomBlending,
-            blendSrc: THREE.OneFactor,
-            blendDst: THREE.OneMinusSrcAlphaFactor,
-          },
-          { uTone: { value: i * 0.31 } },
-        );
+        const m = add(globe, DROP, clear, { uTone: { value: i * 0.31 } });
         m.position.set(s.x, HANG, s.z);
-        m.scale.set(BIG, BIG * 1.06, BIG);
+        m.scale.set(BIG, BIG * 1.04, BIG);
         m.renderOrder = 6;
       } else {
         const m = add(globe, HEAVY_WORLD, {}, { uTone: { value: i - 4 } });
         m.position.set(s.x, 3.5, s.z);
-        m.scale.setScalar([8.5, 6.5, 7.5][i - 4]);
+        m.scale.setScalar([8.5, 5.4, 7.5][i - 4]);
+        ground.shadows?.cast(m as THREE.Mesh);
         this.solids.put(s.x, s.z, 9, 8);
+        if (i === 5) {
+          const d = add(new THREE.RingGeometry(1.25, 2.7, 96, 6), DISK, { ...clear, side: THREE.DoubleSide });
+          d.position.copy(m.position);
+          d.scale.setScalar(5.4);
+          d.rotation.set(-Math.PI / 2 + 0.26, 0.16, 0);
+          d.renderOrder = 5;
+        }
       }
     });
-    // Small drops go up from the abyss without end.
-    ground.add(
-      new THREE.SphereGeometry(1, 16, 12),
-      Array.from({ length: ground.high ? 260 : 110 }, () => {
-        const a = R() * 6.283,
-          far = Math.sqrt(R()) * (ABYSS.r - 26),
-          r = 0.3 + R() ** 3 * 1.6;
-        return {
-          at: [ABYSS.x + Math.cos(a) * far, 0, ABYSS.z + Math.sin(a) * far],
-          size: [r, r * 1.1, r],
-          tone: R(),
-          tint: new THREE.Color(0.5, 0.9, 1),
-        };
-      }),
-      2,
-    );
+    // Small drops go up from the abyss without end, and some of them gather into the great ones.
+    const many = ground.high ? 150 : 70,
+      own: number[] = [],
+      where: number[] = [];
+    for (let i = 0; i < many; i++) {
+      const a = R() * 6.283,
+        far = Math.sqrt(R()) * (ABYSS.r - 22),
+        s = spots[i % 4],
+        fed = i < many * 0.45;
+      own.push(fed ? 0.12 + R() * 0.3 : 0.22 + R() ** 3 * 1.15, R(), R(), R());
+      if (fed) where.push(s.x, HANG, s.z, 1);
+      else where.push(ABYSS.x + Math.cos(a) * far, 0, ABYSS.z + Math.sin(a) * far, 0);
+    }
+    add(copies(new THREE.SphereGeometry(1, 14, 10), { aS: own, aO: where }, many), RISING);
+    const cards: number[] = [];
+    for (let i = 0; i < (ground.high ? 46 : 20); i++) cards.push(0, R(), R(), R());
+    for (let i = 0; i < (ground.high ? 34 : 14); i++) cards.push(1, R(), R(), R());
+    for (let i = 0; i < 20; i++) cards.push(2, ((i % 4) + 0.5) / 4, R(), R());
+    add(copies(new THREE.PlaneGeometry(2, 2), { aS: cards }, cards.length / 4), MIST, clear).renderOrder = 7;
+    const drops = Array.from({ length: (ground.high ? 520 : 200) * 4 }, () => R());
+    add(
+      new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array((drops.length / 4) * 3), 3))
+        .setAttribute('aS', new THREE.Float32BufferAttribute(drops, 4)),
+      SPRAY,
+      clear,
+      {},
+      true,
+    ).renderOrder = 8;
     RAFTS.forEach((f, raft) => {
-      this.solids.put(f.x, f.z, 0.9);
+      this.solids.put(f.x, f.z, 1.3);
       this.bounds.put(f.x, f.z, f.r, 9);
-      const n = Math.round(f.r / 3.6);
+      const n = Math.round(f.r / 3.9);
       for (let i = 0; i < n; i++) {
-        const a = ((i + 0.5) / n) * 6.283 + raft;
-        this.homes.push({ x: f.x + Math.sin(a) * f.r * 0.68, z: f.z + Math.cos(a) * f.r * 0.68, raft });
+        // Huts stand in a ring, with a gap where boats come in.
+        const a = 0.75 + ((i + 0.5) / n) * 4.8;
+        this.homes.push({ x: f.x + Math.sin(a) * f.r * 0.66, z: f.z + Math.cos(a) * f.r * 0.66, raft });
       }
     });
-    for (const h of this.homes) this.solids.put(h.x, h.z, 2.1);
+    for (const h of this.homes) {
+      const f = RAFTS[h.raft],
+        a = Math.atan2(h.x - f.x, h.z - f.z);
+      for (const k of [-2.1, 0, 2.1]) this.solids.put(h.x + Math.sin(a) * k, h.z + Math.cos(a) * k, 2.5);
+    }
   }
 
-  /** The same sum as tide() in the shaders. */
   override height(x: number, z: number): number {
-    const t = this.ground.uniforms.uTime.value,
-      k = 1 - smooth(Math.hypot(x - ABYSS.x, z - ABYSS.z), ABYSS.r, ABYSS.r + 34),
-      d = HEAVY.reduce((s, h) => s + Math.exp(-((x - h.x) ** 2 + (z - h.z) ** 2) / (2 * WIDE * WIDE)), 0),
-      w =
-        Math.sin(x * 0.035 - t * 0.45 + z * 0.028) * 0.95 +
-        Math.sin(x * 0.11 + t * 0.8 + z * 0.05) * 0.5 +
-        Math.sin(z * 0.16 - t * 1.05 + x * 0.07) * 0.36 +
-        Math.sin(x * 0.31 + z * 0.23 + t * 1.6) * 0.13;
-    return w * (1 - k) * (1 - 0.8 * Math.min(d, 1)) - d * DENT - 11 * k * k;
+    return tide(x, z, this.ground.uniforms.uTime.value);
   }
   private raftAt(x: number, z: number) {
     return RAFTS.some((f) => Math.hypot(f.x - x, f.z - z) < f.r - 0.4);
   }
   override stand(x: number, z: number) {
-    return this.raftAt(x, z) ? DECK : this.height(x, z) + 0.85;
+    return this.raftAt(x, z) ? DECK : this.height(x, z) + DRY;
+  }
+  override floor(x: number, z: number) {
+    return this.stand(x, z);
   }
   override wet = (x: number, z: number) => !this.raftAt(x, z);
   /** The sea never keeps still, so there is nothing to copy. */
@@ -359,176 +235,155 @@ export class Sea extends Realm {
   }
 
   furnish(life: Life) {
-    const R = this.R,
-      { spots } = this.plot;
+    const { R, ground, LAND } = this,
+      { spots } = this.plot,
+      fine = ground.high ? 1 : 0.6,
+      look = (tint: string, trim: string): Cloth => ({ tint: C(tint), trim: C(trim) }),
+      wood = (trim = '#8f4a2c') => look(life.pick(WOOD), trim);
     for (const f of RAFTS) {
-      life.add(raft(f.r), [{ at: [f.x, f.z], y: 0, fixed: 1, size: 1, tint: C('#6d4526'), trim: C('#b9803f') }]);
-      life.fire(f.x, f.z, DECK + 0.6, 4);
+      new Fleet(ground, LAND, raft(f.r, DECK, fine), [look('#8d8271', '#94492a')]).set(0, f.x, 0, f.z, 0);
+      life.fire(f.x, f.z, DECK + 0.62, 4);
     }
-    life.add(
-      house(0.8),
-      this.homes.map((h) => {
-        const f = RAFTS[h.raft];
-        return {
-          at: [h.x, h.z],
-          y: DECK,
-          fixed: 1,
-          size: 3.3 + R() * 0.7,
-          turn: Math.atan2(f.x - h.x, f.z - h.z),
-          tint: C(life.pick(['#d9b48a', '#c97f5a', '#7fa6a0', '#e2cda0'])),
-          trim: C(life.pick(['#8a3f2a', '#a8642f', '#5a3a2a'])),
-        };
-      }),
+    const huts = new Fleet(
+      ground,
+      LAND,
+      hut(fine),
+      this.homes.map(() =>
+        look(life.pick(['#c4b28c', '#ab9c84', '#d0bf98']), life.pick(['#8f4a2c', '#4d6670', '#a08a5c'])),
+      ),
     );
-    // A tree in flower on every raft.
-    life.add(
-      tree(),
-      RAFTS.map((f) => ({
-        at: [f.x + f.r * 0.42, f.z - f.r * 0.12],
-        y: DECK,
-        fixed: 1,
-        size: 5,
-        tint: C('#ffb0c8'),
-      })),
-    );
-    worldsInside().forEach((g, i) =>
-      life.add(g, [
-        {
-          at: [spots[i].x, spots[i].z],
-          y: HANG,
-          fixed: 1,
-          size: 1.12,
-          turn: Math.atan2(spots[i].x - ABYSS.x, spots[i].z - ABYSS.z) + 0.35,
-          tint: C('#a87a5a'),
-          trim: C('#6d9449'),
-        },
-      ]),
-    );
-    // Birds circle the third drop, and moons the first heavy world, whether or not anyone is watching.
-    life.add(
-      bird(),
-      Array.from({ length: 9 }, (_, i) => ({
-        at: [spots[2].x, spots[2].z],
-        to: [6 + (i % 3) * 1.4, HANG + 1 + (i % 4)],
-        way: 2,
-        speed: 5 + i * 0.3,
-        size: 1,
-        tint: C('#f5efe6'),
-      })),
-      1,
-    );
-    life.add(
-      build([ball(1, 1, 1, 0, 0, 0, 14), BODY]),
-      [
-        [14, 5, 1.5, 9],
-        [19, 8, 1, 7],
-        [25, 3, 2, 6],
-      ].map(([r, y, size, speed]) => ({
-        at: [spots[4].x, spots[4].z],
-        to: [r, y],
-        way: 2,
-        speed,
-        size,
-        tint: C('#d9cbb8'),
-      })),
-    );
-    const boats: Being[] = [],
-      lamps: Being[] = [],
-      flowers: Being[] = [],
-      clear = (x: number, z: number, room: number) =>
-        Math.hypot(x - ABYSS.x, z - ABYSS.z) > ABYSS.r + 20 + room &&
-        !RAFTS.some((f) => Math.hypot(x - f.x, z - f.z) < f.r + room);
-    // Fishing boats, going from village to village.
-    for (let i = 0; i < life.n(44); i++) {
-      const a = R() * 6.283,
-        r = 60 + Math.sqrt(R()) * 310,
-        x = Math.cos(a) * r,
-        z = Math.sin(a) * r,
-        t = R() * 6.283,
-        far = 70 + R() * 60,
-        to: [number, number] = [x + Math.sin(t) * far, z + Math.cos(t) * far];
-      if ([0, 0.2, 0.4, 0.6, 0.8, 1].some((k) => !clear(x + (to[0] - x) * k, z + (to[1] - z) * k, 7))) continue;
-      boats.push({
-        at: [x, z],
-        to,
-        speed: 2 + R() * 2,
-        size: 4.6 + R() * 1.8,
-        y: -0.2,
-        tint: C(life.pick(['#5a2f1a', '#3d2a22', '#7a4524'])),
-        trim: C(life.pick(ROBES)),
-        lamp: { o: [0, 2.9, 3.6], size: 3.4 },
+    this.homes.forEach((h, i) => {
+      const f = RAFTS[h.raft];
+      huts.set(i, h.x, DECK, h.z, Math.atan2(f.x - h.x, f.z - h.z), 0, 0, HUT);
+    });
+    // What each drop holds, on an island of its own.
+    const grass = spots.slice(0, 4).map(() => look('#6f6a62', '#5d6a3a')),
+      isles = new Figures(ground, LAND, 'srishti-islet', grass, {
+        rig: Rig.Still,
+        near: 90,
+        defines: { DUSTY: '0.', WEAVE: '2.4', ROUGH: '1.6' },
       });
+    [0, 1, 2, 3].forEach((i) => {
+      const s = spots[i],
+        turn = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) + 0.35,
+        y = HANG - 2.9;
+      isles.set(i, s.x, y, s.z, turn + i, 0, 7.4, 0);
+      new Fleet(ground, LAND, inside(i, fine), [
+        look(i === 1 ? '#7a5c42' : '#a08a70', i === 3 ? '#c9bfae' : '#9a4a2a'),
+      ]).set(0, s.x, y + 0.25, s.z, turn);
+    });
+    this.wheel = new Fleet(ground, LAND, sails(fine), [look('#cfc4ae', '#9a4a2a')]);
+    const rocks = new Figures(
+      ground,
+      LAND,
+      'srishti-crag',
+      CRAGS.map(() => look('#474a4b', '#5a5c5a')),
+      { rig: Rig.Still, near: 120, defines: { DUSTY: '0.', WEAVE: '2.', ROUGH: '2.2' } },
+    );
+    CRAGS.forEach((c, i) => rocks.set(i, c.x, -9.5, c.z, i * 2.4, 0, c.tall, 0));
+    this.still = [isles, rocks];
+
+    // Fishing canoes, each on its own round, with someone at the back.
+    const rounds: Omit<Canoe, 'fleet' | 'i'>[] = [];
+    for (let i = 0, n = life.n(34); i < n * 3 && rounds.length < n; i++) {
+      const c = {
+        x: (R() - 0.5) * 620,
+        z: (R() - 0.5) * 620,
+        a: 24 + R() * 34,
+        b: 14 + R() * 20,
+        turn: R() * 6.283,
+        phase: R() * 6.283,
+        speed: (R() < 0.5 ? -1 : 1) * (1.7 + R() * 1.3),
+      };
+      const free = Array.from({ length: 16 }, (_, k) => this.round(c, (k / 16) * 6.283)).every(
+        (p) =>
+          Math.hypot(p.x, p.z) < RIM - 8 &&
+          Math.hypot(p.x - ABYSS.x, p.z - ABYSS.z) > ABYSS.r + 44 &&
+          !RAFTS.some((f) => Math.hypot(p.x - f.x, p.z - f.z) < f.r + 9) &&
+          !HEAVY.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 46),
+      );
+      if (free) rounds.push(c);
     }
-    life.add(boat(true), boats, 2);
+    const paints = ['#4d6670', '#94492a', '#b0a58e', '#39464e'],
+      boats = new Fleet(
+        ground,
+        LAND,
+        vallam(true, fine * 0.9),
+        rounds.map(() => ({
+          tint: C(life.pick(['#a99f8c', '#8f7f6c', '#9b6a4c', '#7f8a8c'])),
+          trim: C(life.pick(paints)),
+        })),
+      );
+    this.canoes = rounds.map((c, i) => ({ ...c, fleet: boats, i }));
+    this.crew = new Figures(
+      ground,
+      LAND,
+      'srishti-fisher',
+      rounds.map(() => life.dress(ROBES, TRIMS) as Cloth),
+      { defines: { DUSTY: '.12' } },
+    );
+    // Those who have something to say wait in a canoe of their own.
+    this.waiting = new Fleet(
+      ground,
+      LAND,
+      vallam(false, fine),
+      this.speakers.map((_, i) => wood(paints[i % 4])),
+    );
+
     // A lamp is set on the water for everything new.
-    const around = [...RAFTS, ...spots.slice(0, 4).map((s) => ({ ...s, r: 6 }))];
-    for (let i = 0; i < life.n(420); i++) {
+    const around = [...RAFTS, ...spots.slice(0, 4).map((s) => ({ ...s, r: 5 }))],
+      lamps: XZ[] = [];
+    for (let i = 0; i < life.n(300); i++) {
       const s = life.pick(around),
         a = R() * 6.283,
-        r = s.r + 3 + R() ** 1.6 * 34,
-        x = s.x + Math.cos(a) * r,
-        z = s.z + Math.sin(a) * r;
-      if (clear(x, z, 2))
-        lamps.push({ at: [x, z], y: 0.02, size: 0.85, tint: C('#8a4a26'), lamp: { o: [0, 0.42, 0], size: 2.1 } });
+        r = s.r + 3 + R() ** 1.7 * 30,
+        p = { x: s.x + Math.cos(a) * r, z: s.z + Math.sin(a) * r };
+      if (
+        Math.hypot(p.x - ABYSS.x, p.z - ABYSS.z) > ABYSS.r + 20 &&
+        !RAFTS.some((f) => Math.hypot(p.x - f.x, p.z - f.z) < f.r + 1.6)
+      )
+        lamps.push(p);
     }
-    for (let i = 0; i < life.n(130); i++) {
-      const s = life.pick(RAFTS),
-        a = R() * 6.283,
-        r = s.r + 2 + R() * 9;
-      flowers.push({
-        at: [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r],
-        y: 0.04,
-        size: 1.9 + R() * 1.6,
-        turn: R() * 6,
-        tint: C(life.pick(['#ff9fc0', '#ffd3df', '#f7f1ff'])),
-        trim: C('#1f5a3c'),
-      });
-    }
-    life.add(
-      build(
-        [
-          lathe(
-            [
-              [0, 0],
-              [0.3, 0.04],
-              [0.42, 0.2],
-              [0.34, 0.16],
-              [0, 0.1],
-            ],
-            10,
-          ),
-          BODY,
-        ],
-        [ball(0.07, 0.16, 0.07, 0, 0.32, 0, 7), LIGHT],
-      ),
-      lamps,
+    const lit = new Fleet(
+      ground,
+      LAND,
+      diya(),
+      lamps.map(() => look('#8a4a26', '#8a4a26')),
+      { defines: { AFLOAT: 1 }, shadow: false },
     );
-    life.add(lotus(), flowers);
-    life.add(
-      whale(),
-      [
-        { at: [-120, -20], to: [-60, -60], way: 3, phase: 0.8, size: 15, y: 13, tint: C('#27424f') },
-        { at: [60, 40], to: [20, 90], way: 3, phase: 0.28, size: 11, y: 9, tint: C('#2d4a58') },
-        { at: [-60, 170], to: [30, 190], way: 3, phase: 0.52, size: 19, y: 16, tint: C('#223a46') },
-        { at: [170, -120], to: [220, -60], way: 3, phase: 0.1, size: 16, y: 13, tint: C('#27424f') },
-      ],
-      3,
+    lamps.forEach((p, i) => {
+      lit.set(i, p.x, 0.02, p.z, R() * 6, 0, 0, 0.8);
+      life.light(p.x, 0.45, p.z, 1.5, C('#ffbe86'), 0);
+    });
+    this.pods = new Figures(
+      ground,
+      LAND,
+      'srishti-whale',
+      WHALES.map(() => look('#2c3337', '#a9b0ae')),
+      { rig: Rig.Still, near: 120, defines: { TIPPED: 1, DUSTY: '0.', WEAVE: '3.', ROUGH: '.8' } },
     );
-    life.birds(26, -60, 20, 40, 18, 1.6, C('#f0ece4'));
-    life.birds(20, 110, 0, 40, 18, 1.6, C('#f0ece4'));
-    // The boats of those who have something to say.
-    life.add(
-      boat(false),
-      this.speakers.map((s) => ({
-        at: [s.x, s.z],
-        y: 0.1,
-        size: 4.6,
-        turn: s.face + 1.3,
-        tint: C('#5a2f1a'),
-        trim: C('#8a5230'),
-        lamp: { o: [0, 2.7, 3.4], size: 3.2 },
-      })),
-    );
+    life.birds(12, -60, 20, 40, 18, 1.5, C('#c9ccca'));
+    life.birds(10, 110, 0, 40, 18, 1.5, C('#c9ccca'));
+
+    // The visitor's own ship.
+    const at = new THREE.Matrix4(),
+      go = ground.uniforms.uGo as { value: number },
+      where = ground.uniforms.uShip.value as THREE.Vector4;
+    this.ship = {
+      fleet: new Fleet(ground, LAND, dhow(fine), [look('#a88560', '#dcc49c')], { defines: { EMBLEM } }),
+      at,
+      go,
+      where,
+    };
+  }
+  /** Where a canoe is at one point of its round. */
+  private round(c: Pick<Canoe, 'x' | 'z' | 'a' | 'b' | 'turn'>, k: number) {
+    const p = Math.cos(k) * c.a,
+      q = Math.sin(k) * c.b;
+    return {
+      x: c.x + p * Math.cos(c.turn) + q * Math.sin(c.turn),
+      z: c.z - p * Math.sin(c.turn) + q * Math.cos(c.turn),
+    };
   }
 
   /** Where the speakers float, on the side a visitor comes from. */
@@ -546,48 +401,60 @@ export class Sea extends Realm {
   settle(folk: Folk[]) {
     const { ground, R } = this,
       people: Resident[] = [];
-    for (let i = 0; i < (ground.high ? 90 : 40); i++) {
+    for (let i = 0; i < (ground.high ? 66 : 30); i++) {
       const h = this.homes[i % this.homes.length],
         f = RAFTS[h.raft],
-        a = R() * 6.283,
+        door = Math.atan2(f.x - h.x, f.z - h.z),
+        // They fish and mend nets at the edge, between the huts and where boats come in.
+        a = i % 3 ? (R() - 0.5) * 1.1 : 0.75 + (Math.floor(R() * 5) / 5) * 4.8,
         b = R() * 6.283,
-        door = Math.atan2(f.x - h.x, f.z - h.z) + (R() - 0.5),
         edge = f.r * 0.9;
       people.push({
-        home: { x: h.x + Math.sin(door) * 2.9, z: h.z + Math.cos(door) * 2.9 },
-        // They fish and mend nets at the edge, looking out.
+        home: { x: h.x + Math.sin(door) * 5.2, z: h.z + Math.cos(door) * 5.2 },
         work: {
           x: f.x + Math.sin(a) * edge,
           z: f.z + Math.cos(a) * edge,
           see: { x: f.x + Math.sin(a) * 99, z: f.z + Math.cos(a) * 99 },
         },
-        rest: { x: f.x + Math.sin(b) * 3.2, z: f.z + Math.cos(b) * 3.2, see: f },
+        rest: { x: f.x + Math.sin(b) * 2.7, z: f.z + Math.cos(b) * 2.7, see: f },
       });
     }
     const { speakers } = this;
-    speakers.forEach((s) => this.bounds.put(s.x, s.z, 3, 9));
+    speakers.forEach((s) => this.bounds.put(s.x, s.z, 8, 9));
     this.crowd = new Crowd(ground, this, this.LAND, folk, {
-      model: person('srishti'),
+      models: ['srishti-mariner', 'srishti-fisher'],
       robes: ROBES,
       trims: TRIMS,
       speakers,
       people,
     });
+    const { fleet, at, go, where } = this.ship,
+      turned = new THREE.Euler(0, 0, 0, 'YXZ'),
+      spin = new THREE.Quaternion(),
+      size = new THREE.Vector3().setScalar(SHIP);
     const boat = new Boat(this, ground, this.LAND, {
-      model: ship(),
-      tint: '#7a4526',
-      trim: '#d8a24a',
-      size: 9.5,
-      seat: V(0, 0.17, -0.66),
+      craft: {
+        go,
+        set: (x, y, z, turn, pitch, roll) => {
+          fleet.set(0, x, y, z, turn, pitch, roll, SHIP, go.value);
+          where.set(x, y, z, turn);
+          at.compose(V(x, y, z), spin.setFromEuler(turned.set(pitch, turn, roll)), size);
+        },
+        at: (p, out) => out.copy(p).applyMatrix4(at),
+      },
+      size: 11,
+      seat: HELM,
       pace: 15,
       rush: 32,
-      agile: 0.95,
-      back: 23,
-      aside: 4.2,
+      agile: 0.85,
+      back: 24,
+      aside: 5,
+      berth: 0.9,
+      stern: 0.95,
       reach: 44,
       stop: 48,
     });
-    boat.blocked = (x, z) => Math.hypot(x - ABYSS.x, z - ABYSS.z) < ABYSS.r + 17;
+    boat.blocked = (x, z) => Math.hypot(x - ABYSS.x, z - ABYSS.z) < ABYSS.r + 21;
     // The water draws a ship toward the abyss, and the heavy worlds pull at it too.
     boat.pull = (p, dt) => {
       const to = (c: XZ, v: number) => {
@@ -605,8 +472,108 @@ export class Sea extends Realm {
     this.ride = boat;
   }
 
+  override update(dt: number, eye: THREE.Vector3) {
+    this.clock += dt;
+    super.update(dt, eye);
+    this.fish(eye);
+    this.breach();
+    const s = this.plot.spots[2],
+      turn = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) + 0.35;
+    this.wheel?.set(
+      0,
+      s.x + Math.sin(turn) * 2.2,
+      HANG + 2.95,
+      s.z + Math.cos(turn) * 2.2,
+      turn,
+      0,
+      -this.clock * 0.55,
+    );
+    for (const f of this.still) f.send();
+  }
+  /** How the water tilts something at a point that faces a way: nose down, and right side down. */
+  private tilt(x: number, z: number, turn: number, half: number): [number, number, number] {
+    const s = Math.sin(turn),
+      c = Math.cos(turn),
+      front = this.height(x + s * half, z + c * half),
+      rear = this.height(x - s * half, z - c * half),
+      left = this.height(x + c * 1.6, z - s * 1.6),
+      right = this.height(x - c * 1.6, z + s * 1.6);
+    return [(front + rear) / 2, Math.atan2(rear - front, half * 2) * 0.85, Math.atan2(left - right, 3.2) * 0.7];
+  }
+  private fish(eye: THREE.Vector3) {
+    const { guest, room } = this.crowd;
+    for (const c of this.canoes) {
+      const k = c.phase + (this.clock * c.speed) / ((c.a + c.b) / 2),
+        p = this.round(c, k),
+        q = this.round(c, k + Math.sign(c.speed) * 0.02),
+        turn = Math.atan2(q.x - p.x, q.z - p.z),
+        dx = p.x - guest.x,
+        dz = p.z - guest.z,
+        d = Math.hypot(dx, dz) || 1,
+        push = room ? Math.max(0, room + 9 - d) ** 2 / (room + 9) : 0;
+      p.x += (dx / d) * push;
+      p.z += (dz / d) * push;
+      // Nor between the visitor and the one who watches them.
+      const ex = p.x - eye.x,
+        ez = p.z - eye.z,
+        e = Math.hypot(ex, ez) || 1,
+        aside = Math.max(0, 15 - e);
+      p.x += (ex / e) * aside;
+      p.z += (ez / e) * aside;
+      const [y, pitch, roll] = this.tilt(p.x, p.z, turn, 4.5);
+      c.fleet.set(c.i, p.x, y + 0.1, p.z, turn, pitch, roll - 0.05, CANOE, 0.25);
+      const back = -2.75 * CANOE;
+      this.crew!.set(
+        c.i,
+        p.x + Math.sin(turn) * back,
+        y + DRY - Math.sin(pitch) * back,
+        p.z + Math.cos(turn) * back,
+        turn,
+        c.i % 3 ? Act.Sit : Act.Work,
+        2.3,
+        0,
+      );
+    }
+    this.crew?.send();
+    this.speakers.forEach((s, i) => {
+      const [y, pitch, roll] = this.tilt(s.x, s.z, s.face + 1.3, 4);
+      this.waiting?.set(i, s.x, y + 0.1, s.z, s.face + 1.3, pitch * 0.5, roll * 0.5, CANOE);
+    });
+  }
+  /** Whales come up, hang for a moment and fall back. */
+  private breach() {
+    const marks = this.ground.uniforms.uWhale.value as THREE.Vector4[];
+    WHALES.forEach(([x0, z0, x1, z1, size, phase], i) => {
+      const t = (this.clock / 24 + phase) % 1,
+        a = Math.min(1, t / 0.2),
+        turn = Math.atan2(x1 - x0, z1 - z0),
+        far = size * 0.8 * a,
+        x = x0 + Math.sin(turn) * far,
+        z = z0 + Math.cos(turn) * far,
+        up = 4 * a * (1 - a);
+      this.pods!.set(
+        i,
+        x,
+        this.height(x, z) - size * 0.62 + up * size * 0.86,
+        z,
+        turn,
+        1.15 - a * 1.75,
+        a < 1 ? size : 0,
+        0,
+      );
+      const after = (t - 0.16) / 0.3;
+      marks[i].set(
+        x0 + Math.sin(turn) * size * 0.8,
+        z0 + Math.cos(turn) * size * 0.8,
+        after > 0 && after < 1 ? after : 0,
+        size,
+      );
+    });
+    this.pods!.send();
+  }
+
   paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {
-    c.fillStyle = '#0f4a5c';
+    c.fillStyle = '#22363f';
     c.fillRect(0, 0, size, size);
     const disc = (p: XZ, r: number, tone: string) => {
       c.fillStyle = tone;
@@ -614,10 +581,10 @@ export class Sea extends Realm {
       c.arc(at(p.x), at(p.z), at(r) - at(0), 0, 7);
       c.fill();
     };
-    disc(ABYSS, ABYSS.r + 14, '#5fb0b4');
+    disc(ABYSS, ABYSS.r + 14, '#8fa3a6');
     disc(ABYSS, ABYSS.r, '#3a1c10');
     disc(ABYSS, ABYSS.r * 0.6, '#f0a850');
-    HEAVY.forEach((h) => disc(h, 30, '#0a2c3c'));
+    HEAVY.forEach((h) => disc(h, 30, '#15242c'));
     RAFTS.forEach((f) => disc(f, f.r, '#c08a50'));
   }
 }

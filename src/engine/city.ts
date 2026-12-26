@@ -859,7 +859,7 @@ export class City extends Realm {
     for (const w of this.walkers) w.send();
     this.kit.update(this.ground.camera, this.ground.detail);
   }
-  before(renderer: THREE.WebGLRenderer) {
+  prepare(renderer: THREE.WebGLRenderer) {
     if (!this.lit) {
       this.lit = true;
       this.glow.draw(renderer, this.pools, this.inside);

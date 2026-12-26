@@ -64,12 +64,10 @@ export class Walker {
     private realm: Realm,
     LAND: string,
   ) {
-    if (ground.fine)
-      this.figure = new Figures(ground, LAND, 'explorer', [{ tint: C('#b5ad9f'), trim: C('#c4662a') }], {
-        near: 90,
-        defines: { WEAVE: '9.', ROUGH: '.7', DUSTY: '.75' },
-      });
-    else this.body = new Troupe(ground, LAND, explorer(), SIZE, [{ tint: C('#e9e4da'), trim: C('#e8923c') }]);
+    if (ground.look) {
+      const { model, cloth, defines } = ground.look.visitor;
+      this.figure = new Figures(ground, LAND, model, [cloth], { near: 90, defines });
+    } else this.body = new Troupe(ground, LAND, explorer(), SIZE, [{ tint: C('#e9e4da'), trim: C('#e8923c') }]);
     this.shade = new Shades(ground, 1);
     this.pad = document.getElementById('stick')!;
     this.riding = !!realm.ride;
@@ -374,10 +372,14 @@ export class Walker {
 
   /** Show the visitor, and press their boots into the sand each time one comes down. */
   private tread(feet: THREE.Vector3, riding: boolean) {
-    const f = this.figure!;
-    f.set(0, feet.x, feet.y, feet.z, this.turn, riding ? Act.Ride : Act.Idle, SIZE, riding ? 0 : 1);
+    const f = this.figure!,
+      { act = Act.Ride } = this.ground.look!.visitor,
+      { x, y, z } = this.at,
+      floor = this.realm.floor?.(x, z, y),
+      raised = floor !== undefined && Math.abs(floor - this.realm.height(x, z)) > 0.05; // on a bridge or a deck
+    f.set(0, feet.x, feet.y, feet.z, this.turn, riding ? act : Act.Idle, SIZE, riding ? 0 : raised ? 2 : 1);
     f.send();
-    if (riding) return;
+    if (riding || raised) return;
     const [phase, v] = f.step(0),
       stride = 0.48 + 0.42 * v,
       share = Math.min(0.62, 0.66 / stride),
@@ -448,15 +450,19 @@ export class Walker {
     const far = (ride ? ride.back : 7.4) * (tall ? 1.22 : 1) + this.hurry * (ride ? 6 : 1.8),
       cos = Math.cos(this.pitch),
       dir = new THREE.Vector3(-Math.sin(this.yaw) * cos, Math.sin(this.pitch), -Math.cos(this.yaw) * cos),
-      aside = ride ? 0 : tall ? 0 : 0.85,
+      aside = ride ? ride.aside : tall ? 0 : 0.85,
       head = new THREE.Vector3(
         seen.x - Math.cos(this.yaw) * aside,
         seen.y + SIZE * (ride ? 1.05 : 0.9),
         seen.z + Math.sin(this.yaw) * aside,
       );
     let clear = far;
+    const things = ride?.flies ? this.realm.bounds : this.realm.solids;
     for (let d = 1.2; d <= far; d += 0.4)
-      if (this.realm.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.45)) {
+      if (
+        things.inside(head.x + dir.x * d, head.z + dir.z * d, 0.45) ||
+        this.realm.walled?.(head.x + dir.x * d, head.y + dir.y * d, head.z + dir.z * d)
+      ) {
         clear = Math.max(1.8, d - 0.6);
         break;
       }
@@ -464,7 +470,7 @@ export class Walker {
     this.back = spring(this.back, clear, 'back', clear < this.back - 0.5 ? 0.22 : 0.8);
     const eye = this.eye.copy(head).addScaledVector(dir, this.back);
     // Stay above the sand, looking at a stretch of it so that the camera rises before it has to.
-    let low = -1e9;
+    let low = 0; // the surface, where there is water
     for (const [a, b] of [
       [0, 0],
       [1.6, 0],

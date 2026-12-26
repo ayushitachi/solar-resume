@@ -445,7 +445,7 @@ export class Crowd {
           p.turn,
           near && p.voice !== undefined ? Act.Talk : pose,
           p.size,
-          1,
+          Math.abs(p.y - this.realm.height(p.x, p.z)) > 0.05 ? 2 : 1, // on the ground, or on a deck
           look,
         );
         this.shades.set(shade, p.x, p.y, p.z, this.ground.shadows ? 0 : p.size * 0.3);

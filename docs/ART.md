@@ -35,7 +35,7 @@ Three rules decide most questions:
 | World   | Light                                       | Colours, then accent                | The enormous thing                      | What to rebuild first                                     |
 | ------- | ------------------------------------------- | ----------------------------------- | --------------------------------------- | --------------------------------------------------------- |
 | Afrek   | Low side Sun through dust                   | Pale gold, slate blue. Orange       | Wild worms, cliffs, a ringed giant      | Done                                                      |
-| Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Buildings with depth and lit rooms, wet streets, haze     |
+| Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Done                                                      |
 | Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Done                                                      |
 | Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Done                                                      |
 | Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |

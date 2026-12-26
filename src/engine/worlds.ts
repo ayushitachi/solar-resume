@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { Place } from '../types';
 import { NOISE } from './shaders';
 import { FAR_PAINT } from './beyond';
+import { ECLIPSE, MOONS } from './moons';
 
 export const KINDS: Record<string, number> = {
   shigoto: 0,
@@ -250,32 +251,47 @@ varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; varying vec2 vUv;
 void main(){ vUv = uv; vObj = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader:
     NOISE +
+    ECLIPSE +
     /* glsl */ `
 varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; varying vec2 vUv;
 uniform sampler2D uMap, uAux, uRing; uniform float uTime, uRadius, uPower, uHasRing, uAtmoAmt, uHit, uFill, uCloud, uGlowAmt, uDayGlow;
-uniform vec3 uCentre, uAtmo, uRingN, uHitDir, uGlowCol, uCloudCol; uniform mat3 uObjToWorld; uniform vec4 uSpot[${MAX}]; uniform int uCount;
+uniform vec3 uCentre, uAtmo, uRingN, uHitDir, uGlowCol, uCloudCol, uLight; uniform mat3 uObjToWorld; uniform vec4 uSpot[${MAX}], uMoon[${MOONS}]; uniform int uCount;
 void main(){
   vec3 n = normalize(vObj), V = normalize(cameraPosition - vWorld), L = normalize(-uCentre), G = normalize(vN);
-  vec4 map = texture2D(uMap, vUv), aux = texture2D(uAux, vUv); vec3 col = map.rgb * map.rgb;
+  vec4 map = texture2D(uMap, vUv), aux = texture2D(uAux, vUv); vec3 col = map.rgb * map.rgb; float land = 1. - aux.z;
   vec3 T = normalize(vec3(n.z + 1e-5, 0., -n.x)), B = cross(n, T); vec2 s = aux.xy * 2. - 1.;
-  vec3 N = normalize(uObjToWorld * normalize(n + T * s.x + B * s.y));
-  float px = length(fwidth(n)), near = clamp(.0016 / px, 0., 1.);
-  col *= 1. + (vnoise(n * 260.) - .5) * .35 * near + (vnoise(n * 620.) - .5) * .25 * near;
-  float geo = dot(G, L), lit = smoothstep(-.02, 1., dot(N, L)) * smoothstep(-.10, .12, geo);
-  vec3 sunCol = vec3(1., .93, .84) * 2.35 * uPower;
+  // The painted map runs out of detail up close, so rock and ripples too fine for it are worked out here.
+  float px = length(fwidth(n)), near = clamp(.0042 / px - .35, 0., 1.), close = clamp(.0016 / px - .2, 0., 1.); vec3 bump = vec3(0.);
+  if (near > 0.){
+    vec4 a = dnoise(n * 170.), b = dnoise(n * 390.); float rough = (a.x - .5) * .6 + (b.x - .5) * .4; bump = (a.yzw * .30 + b.yzw * .20) * near;
+    if (close > 0.){ vec4 c = dnoise(n * 860.); rough += (c.x - .5) * .4 * close; bump += c.yzw * .18 * close; }
+    col *= 1. + rough * near * mix(.10, .75, land); bump *= mix(.16, 1., land);
+  }
+  vec3 N = normalize(uObjToWorld * normalize(n + T * s.x + B * s.y - bump));
+  float left = 1.; for (int i = 0; i < ${MOONS}; i++) left *= eclipse(vWorld, uMoon[i]);
+  float geo = dot(G, L), lit = smoothstep(-.02, 1., dot(N, L)) * smoothstep(-.10, .12, geo) * left;
+  vec3 sunCol = uLight * 2.6 * uPower;
   vec2 drift = vec2(uTime * .0010, 0.); vec3 lo = transpose(uObjToWorld) * L;
-  float cloud = texture2D(uAux, vUv + drift).a * uCloud, shade = texture2D(uAux, vUv + drift + vec2(dot(lo, T), dot(lo, B)) * .0045).a * uCloud;
-  col *= 1. - .5 * shade;
-  float gleam = pow(max(dot(N, normalize(L + V)), 0.), 150.) * aux.z; col += gleam * vec3(1., .82, .6) * .28;
-  float c = smoothstep(.05, .95, cloud); col = mix(col, uCloudCol, c);
+  float thick = texture2D(uAux, vUv + drift).a, over = texture2D(uAux, vUv + drift + vec2(dot(lo, T), dot(lo, B)) * .0045).a;
+  // Ragged edges, and tops that catch the light on one side.
+  thick = clamp(thick + (vnoise(n * 58. + vec3(uTime * .02)) - .5) * .30 * thick * near, 0., 1.);
+  float cloud = thick * uCloud, shade = over * uCloud;
+  col *= 1. - .6 * shade;
+  // The Sun on water: a hard glint inside a wide, soft one, stronger at a slant.
+  float facing = min(max(dot(G, V), 0.), 1.), slant = pow(1. - facing, 5.); vec3 H = normalize(L + V);
+  float wave = max(dot(normalize(G + (N - G) * .4), H), 0.);
+  col += aux.z * (pow(wave, 260.) * 1.1 + pow(wave, 28.) * .075) * (.35 + 2. * slant) * vec3(1., .88, .70);
+  float c = smoothstep(.05, .95, cloud); col = mix(col, uCloudCol * clamp(1.02 + (thick - over) * 1.5, .5, 1.45), c);
   if (uHasRing > 0.){ vec3 rel = vWorld - uCentre; float t = -dot(rel, uRingN) / dot(L, uRingN);
     if (t > 0.){ float rr = length(rel + L * t) / uRadius, k = (rr - 1.235) / 1.035; if (k > 0. && k < 1.) lit *= 1. - .80 * texture2D(uRing, vec2(k, .5)).a; } }
   float dark = smoothstep(.16, -.14, geo);
   float beat = .85 + .15 * sin(uTime * 1.3 + vnoise(n * 40.) * 20.);
   vec3 glow = uGlowCol * map.a * map.a * uGlowAmt * mix(uDayGlow, 1., dark) * (1. - c * .75) * beat;
-  vec3 dusk = mix(vec3(1.), vec3(1.25, .55, .28), smoothstep(.28, .0, geo) * uAtmoAmt * .8);
-  vec3 o = col * lit * sunCol * dusk + col * (vec3(.014, .018, .030) + uFill * vec3(.16, .20, .30) * (.35 + .65 * max(dot(G, V), 0.))) + glow;
-  float rim = pow(1. - min(max(dot(G, V), 0.), 1.), 3.2); o += uAtmo * rim * smoothstep(-.28, .55, geo) * uAtmoAmt * 1.5 * uPower;
+  vec3 dusk = mix(vec3(1.), vec3(1.30, .52, .24), smoothstep(.30, .0, geo) * uAtmoAmt * .85);
+  vec3 o = col * lit * sunCol * dusk + col * (vec3(.014, .018, .030) + uFill * vec3(.16, .20, .30) * (.35 + .65 * facing)) + glow;
+  // Air between us and the ground: the longer the way through it, the more of its colour it adds and the more it hides.
+  float way = 1. / (facing + .10); vec3 veil = 1. - exp(-uAtmo * uAtmoAmt * way * .075), day = mix(vec3(1.), vec3(1.25, .55, .28), smoothstep(.22, -.18, geo) * .8);
+  o = o * (1. - veil * .40) + veil * veil * (uAtmo * .4 + .6) * day * smoothstep(-.26, .50, geo) * uLight * uPower * (.35 + .65 * left) * 1.15;
   // The place under the pointer lights up, with a ring spreading out from it.
   for (int i = 0; i < uCount; i++){ float h = uSpot[i].w; if (h > .01){ float a = acos(clamp(dot(n, uSpot[i].xyz), -1., 1.)), w = fract(uTime * .45) * .42;
     o += uGlowCol * h * (exp(-a * a * 26.) * .22 + exp(-square((a - w) * 60.)) * (1. - w / .42) * .9 + exp(-square((a - .055) * 160.)) * 1.2); } }

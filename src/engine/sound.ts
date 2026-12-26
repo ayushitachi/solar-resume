@@ -174,6 +174,10 @@ export class Score {
     s.start(at, LEAD + ((((at - this.zero) % LOOP) + LOOP) % LOOP));
     this.voices[name] = { s, fade };
   }
+  /** Where other sounds can join in, while the sound is on. */
+  get bus() {
+    return this.ctx && this.on ? { c: this.ctx, out: this.tone } : null;
+  }
   /** Jump to a moment in the piece, given in seconds. */
   cue(seconds: number) {
     if (!this.ctx) return;

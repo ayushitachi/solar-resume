@@ -924,7 +924,7 @@ function groundFor(w: Land, place: Place) {
         w.key,
         {
           spots,
-          tints: w.shared ? w.places.map((p) => p.tint) : [place.tint],
+          tints: w.shared || w.open ? w.places.map((p) => p.tint) : [place.tint],
           countries: w.open ? w.places.map((p) => p.spots!.length) : undefined,
           seed: w.shared ? 0 : w.open ? 3 : i,
           style: w.open ? 0 : i,
@@ -1444,24 +1444,24 @@ function arriveOnFoot(w: Land, place: Place, spot: number) {
   const g = underfoot();
   $('foot').hidden = false;
   foot.map ??= new Trailmap($('map'), () => (foot.reading ? tuck() : unfold()));
-  foot.map.show(w, g.forest!);
-  g.walker!.onRound = () => say(`You have walked right round ${w.name}.`, 5000);
+  foot.map.show(w, g.realm!);
+  g.walker!.onRound = () => say(`You have been right round ${w.name}.`, 5000);
+  g.walker!.riding = !!g.realm!.ride;
+  showMount();
   standBeside(w, place, spot);
-  if (!still && !reduced) setTimeout(() => surface.on && say(small ? FEEL.touch : FEEL.keys, 9000), 4200);
+  if (!still && !reduced) setTimeout(() => surface.on && say(g.realm!.words[small ? 'touch' : 'keys'], 9000), 4200);
 }
-const FEEL = {
-  touch: 'Drag on the left to walk, and on the right to look around. Push further to run.',
-  keys: 'Walk with W, A, S and D or the arrows, and hold Shift to run. Drag to look around, or click where you want to go.',
-};
 /** Put the visitor in front of a landmark, or at the entrance of a country when the spot is 0. */
 function standBeside(w: Land, place: Place, spot: number) {
   const g = underfoot(),
-    { spots, trails, gates } = g.forest!.plot,
+    { spots, trails, gates } = g.realm!.plot,
     c = w.places.indexOf(place);
   if (spot) {
     const s = spots[offset(w, place) + spot - 1],
+      { ride } = g.realm!,
+      far = ride && g.walker!.riding ? ride.stop : 22,
       inward = Math.atan2(-s.x, -s.z) + 0.12;
-    g.walker!.put(s.x + Math.sin(inward) * 22, s.z + Math.cos(inward) * 22, s);
+    g.walker!.put(s.x + Math.sin(inward) * far, s.z + Math.cos(inward) * far, s);
   } else {
     const p = gates[c],
       t = trails[c];
@@ -1472,7 +1472,7 @@ function standBeside(w: Land, place: Place, spot: number) {
   foot.beside = spot ? offset(w, place) + spot - 1 : -1;
   foot.reading = true;
   document.body.classList.remove('roaming');
-  $('words').textContent = 'Explore on foot';
+  $('words').textContent = 'Explore';
 }
 /** Go straight to a place without walking there. */
 async function travel(place: Place, spot: number) {
@@ -1511,8 +1511,21 @@ function unfold() {
   }
   foot.reading = true;
   document.body.classList.remove('roaming');
-  $('words').textContent = 'Explore on foot';
+  $('words').textContent = 'Explore';
   openPanel(w.key, place.key, true);
+}
+/** Get on or off whatever carries the visitor here. */
+function swap() {
+  const me = walker();
+  if (!me || !me.mount(!me.riding)) return;
+  showMount();
+  if (foot.reading) tuck();
+}
+function showMount() {
+  const { ride, words } = underfoot().realm!,
+    b = $('mount');
+  b.hidden = !ride?.leave;
+  b.textContent = (underfoot().walker!.riding ? words.off : words.on) ?? '';
 }
 function leaveFoot() {
   document.body.classList.remove('roaming');
@@ -1523,9 +1536,10 @@ function leaveFoot() {
 }
 /** What the visitor has come across. */
 function lookAround(w: Land, at: THREE.Vector3) {
-  const { plot, crowd } = underfoot().forest!;
+  const { plot, crowd, words, ride } = underfoot().realm!,
+    reach = ride && walker()!.riding ? ride.reach : 18;
   let best = -1,
-    d = foot.beside >= 0 ? 24 : 18;
+    d = foot.beside >= 0 ? reach * 1.3 : reach;
   plot.spots.forEach((s, i) => {
     const e = Math.hypot(s.x - at.x, s.z - at.z);
     if (e < d) {
@@ -1557,13 +1571,15 @@ function lookAround(w: Land, at: THREE.Vector3) {
       card.replaceChildren(
         el('b', '', spot.name),
         el('p', '', spot.text ?? `One of the tools I use for ${place.name.toLowerCase()}.`),
-        el('span', '', `${place.name}. ${foot.map!.found} of ${plot.spots.length} trees found.`),
+        el('span', '', `${place.name}. ${foot.map!.found} of ${plot.spots.length} ${words.found} found.`),
       );
       if (fresh && !reduced) score.pluck(62 + ((best * 7) % 17), 0, 0.5);
     }
   }
   if (talk.who < 0) {
-    const i = crowd.people.findIndex((p, k) => k !== foot.heard && Math.hypot(p.head.x - at.x, p.head.z - at.z) < 8);
+    const i = crowd.people.findIndex(
+      (p, k) => k !== foot.heard && Math.hypot(p.head.x - at.x, p.head.z - at.z) < (reach > 18 ? 26 : 8),
+    );
     if (i >= 0) {
       foot.heard = i;
       speak(i, true);
@@ -1581,7 +1597,9 @@ function onFoot(dt: number) {
   if (me.roaming) lookAround(here().w, me.at);
 }
 $('foot').addEventListener('click', (e) => {
-  if ((e.target as Element).id === 'words') (foot.reading ? tuck : unfold)();
+  const { id } = e.target as Element;
+  if (id === 'words') (foot.reading ? tuck : unfold)();
+  if (id === 'mount') swap();
 });
 
 // ---------------------------------------------------------------- words on screen
@@ -2446,6 +2464,7 @@ addEventListener('keydown', (e) => {
   }
   if (walker() && !surface.busy) {
     if (walker()!.key(e.key, true)) return e.preventDefault();
+    if (e.key.toLowerCase() === 'e' && !e.repeat) return swap();
     if (e.key === 'Escape' && !foot.reading) return unfold();
   }
   const order = (realm.far ? BEYOND : WORLDS).map((s) => s.key),

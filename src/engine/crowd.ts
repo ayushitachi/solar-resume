@@ -2,8 +2,8 @@
 // on the processor each frame, and the graphics card does the rest.
 import * as THREE from 'three';
 import type { Folk, View } from '../types';
-import { type Forest, LEVEL } from './forest';
 import type { Ground } from './ground';
+import type { Realm, XZ } from './realm';
 import { BEING } from './life';
 import { ball, BODY, box, build, C, DARK, lathe, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
 
@@ -25,7 +25,7 @@ function limbs(hand: number): Piece[] {
   ]);
 }
 /** Someone who lives in the forest: a belted wool coat, a knitted hat with a bobble, and a scarf. */
-function villager() {
+export function villager() {
   return build(
     ...limbs(SKIN),
     [
@@ -210,13 +210,31 @@ export class Shades {
   }
 }
 
-interface Soul {
-  x: number;
+/** Somewhere to be, and what to look at from there. */
+type Post = XZ & { see: XZ };
+/** Someone's home, where they work and where they rest. */
+export interface Resident {
+  home: XZ;
+  work: Post;
+  rest: Post;
+  /** Stays at work, at this height above zero, as on a platform or a boat. */
+  up?: number;
+}
+export interface Cast {
+  model: THREE.BufferGeometry;
+  robes: string[];
+  trims: string[];
+  /** Where the ones who have something to say stand. up: at this height, not on the ground. */
+  speakers: (XZ & { face: number; up?: number })[];
+  people: Resident[];
+  herd?: { model: THREE.BufferGeometry; hides: string[]; size: number; at: XZ[] };
+}
+
+interface Soul extends XZ {
   y: number;
-  z: number;
   turn: number;
   /** Where they are heading, and what they will do there. */
-  to: { x: number; z: number; face: number; pose: Pose };
+  to: XZ & { face: number; pose: Pose };
   speed: number;
   size: number;
   stride: number;
@@ -224,11 +242,9 @@ interface Soul {
   /** How far ahead of everyone else their day runs, from 0 to 1. */
   early: number;
   part: number;
-  home: { x: number; z: number };
-  work: { x: number; z: number };
-  fire: { x: number; z: number };
-  /** Stays up on a platform. */
-  deck?: boolean;
+  home: XZ;
+  life?: Resident;
+  up?: number;
   /** Which speaker this is. */
   voice?: number;
   stuck: number;
@@ -236,32 +252,29 @@ interface Soul {
 
 export class Crowd {
   readonly people: { head: THREE.Vector3; spot: number; view: View }[] = [];
-  /** Where the visitor is, so that people can turn to greet them. */
+  /** Where the visitor is, so that people can turn to greet them, and how much room they take up. */
   readonly guest = new THREE.Vector3(0, -999, 0);
+  room = 0;
   private souls: Soul[] = [];
   private herd: Soul[] = [];
   private troupe: Troupe;
-  private deer: Troupe;
+  private beasts?: Troupe;
   private shades: Shades;
   private clock = 20;
 
   constructor(
     private ground: Ground,
-    private forest: Forest,
+    private realm: Realm,
     LAND: string,
     folk: Folk[],
-    homes: { x: number; z: number; country: number }[],
-    deer: THREE.BufferGeometry,
+    cast: Cast,
   ) {
     const R = ground.random,
-      { spots, gates, hearts } = forest.plot,
       pick = <T>(l: T[]) => l[Math.floor(R() * l.length) % l.length],
       looks: { tint: THREE.Color; trim: THREE.Color }[] = [],
-      coats = ['#3d4f78', '#7a2f36', '#2f5a56', '#8a6a3f', '#5b4a70', '#a5552e'],
-      wools = ['#e9e2d2', '#c9463f', '#e0b04a', '#6fa8b8'],
-      soul = (x: number, z: number, size: number): Soul => ({
+      soul = ({ x, z }: XZ, size: number, up?: number): Soul => ({
         x,
-        y: LEVEL,
+        y: up ?? 0,
         z,
         turn: R() * 6.28,
         to: { x, z, face: 0, pose: Pose.Idle },
@@ -272,70 +285,45 @@ export class Crowd {
         early: R(),
         part: -1,
         home: { x, z },
-        work: { x, z },
-        fire: { x, z },
+        up,
         stuck: 0,
       }),
-      dress = () => looks.push({ tint: C(pick(coats)), trim: C(pick(wools)) });
-    folk.forEach((f, i) => {
-      // They wait near their tree, on the trail side.
-      const s = spots[f.at ?? 0],
-        a = Math.atan2(-s.x, -s.z) + (i % 2 ? 0.62 : -0.62),
-        p = soul(s.x + Math.sin(a) * 12.5, s.z + Math.cos(a) * 12.5, 2.5);
+      dress = () => looks.push({ tint: C(pick(cast.robes)), trim: C(pick(cast.trims)) });
+    cast.speakers.forEach((s, i) => {
+      const p = soul(s, 2.5, s.up);
       p.voice = i;
-      p.to.face = a;
+      p.turn = p.to.face = s.face;
       this.souls.push(p);
       dress();
       this.people[i] = {
-        head: V(p.x, LEVEL + 2.7, p.z),
-        spot: (f.at ?? 0) + 1,
+        head: V(p.x, p.y + 2.7, p.z),
+        spot: (folk[i].at ?? 0) + 1,
         view: { eye: V(), aim: V() },
       };
     });
-    const count = ground.high ? 110 : 44;
-    for (let i = 0; i < count; i++) {
-      const home = pick(homes),
-        country = home.country < 0 ? Math.floor(R() * 4) : home.country,
-        near = [...spots].sort(
-          (a, b) =>
-            Math.hypot(a.x - hearts[country].x, a.z - hearts[country].y) -
-            Math.hypot(b.x - hearts[country].x, b.z - hearts[country].y),
-        ),
-        s = near[Math.floor(R() * 5)],
-        a = R() * 6.283,
-        door = Math.atan2(-home.x, -home.z) + (R() - 0.5) * 1.6,
-        p = soul(home.x + Math.sin(door) * 5.6, home.z + Math.cos(door) * 5.6, 2.2 + R() * 0.45),
-        g = gates[country],
-        centre = home.country < 0 ? { x: 0, z: 0 } : { x: g.x * 1.22 + g.y * 0.12, z: g.y * 1.22 - g.x * 0.12 },
-        r = home.country < 0 ? 5.9 : 3.6 + R();
+    for (const r of cast.people) {
+      const p = soul(r.up === undefined ? r.home : r.work, 2.2 + R() * 0.45, r.up);
       if (R() < 0.13) p.size *= 0.62; // children
-      p.deck = i % 5 === 0;
-      p.work = p.deck
-        ? { x: s.x + Math.sin(a) * 7.2, z: s.z + Math.cos(a) * 7.2 }
-        : { x: s.x + Math.sin(a) * 9.6, z: s.z + Math.cos(a) * 9.6 };
-      p.fire = { x: centre.x + Math.sin(a) * r, z: centre.z + Math.cos(a) * r };
-      if (p.deck) {
-        // Up on the platform, facing the trunk.
-        Object.assign(p, { x: p.work.x, z: p.work.z, turn: a + Math.PI });
+      p.life = r;
+      if (r.up !== undefined) {
+        p.turn = Math.atan2(r.work.see.x - p.x, r.work.see.z - p.z);
         p.to = { x: p.x, z: p.z, face: p.turn, pose: Pose.Work };
       }
       this.souls.push(p);
       dress();
     }
-    this.troupe = new Troupe(ground, LAND, villager(), 2.5, looks);
-    const coat = ['#8d7a68', '#b5a690', '#6b5848', '#cfc4b2'],
-      hides: { tint: THREE.Color; trim: THREE.Color }[] = [];
-    for (let i = 0; i < (ground.high ? 26 : 12); i++) {
-      const h = hearts[[2, 1, 2, 0, 3][i % 5]],
-        x = h.x + (R() - 0.5) * 120,
-        z = h.y + (R() - 0.5) * 120,
-        p = soul(x, z, 2.7 + R() * 0.7);
-      p.speed = 2.2 + R();
-      this.herd.push(p);
-      const c = C(pick(coat));
-      hides.push({ tint: c, trim: c });
+    this.troupe = new Troupe(ground, LAND, cast.model, 2.5, looks);
+    if (cast.herd) {
+      const { at, size, hides, model } = cast.herd,
+        coats = at.map((a) => {
+          const p = soul(a, size + R() * 0.7);
+          p.speed = 2.2 + R();
+          this.herd.push(p);
+          const tint = C(pick(hides));
+          return { tint, trim: tint };
+        });
+      this.beasts = new Troupe(ground, LAND, model, 2.6, coats);
     }
-    this.deer = new Troupe(ground, LAND, deer, 2.6, hides);
     this.shades = new Shades(ground, this.souls.length + this.herd.length);
     ground.life.people = this.people;
     this.update(0);
@@ -347,15 +335,20 @@ export class Crowd {
   }
 
   private plan(p: Soul, part: number) {
+    const { home, work, rest } = p.life!,
+      goal = [work, rest, work, { ...home, see: { x: 0, z: 0 } }][part];
     p.part = part;
-    const goal = [p.work, p.fire, p.work, p.home][part],
-      hub = part === 1 ? { x: goal.x, z: goal.z } : goal;
-    p.to = { x: hub.x, z: hub.z, face: 0, pose: part === 1 ? Pose.Sit : part === 3 ? Pose.Idle : Pose.Work };
+    p.to = {
+      x: goal.x,
+      z: goal.z,
+      face: Math.atan2(goal.see.x - goal.x, goal.see.z - goal.z),
+      pose: part === 1 ? Pose.Sit : part === 3 ? Pose.Idle : Pose.Work,
+    };
     p.stuck = 0;
   }
 
   update(dt: number) {
-    const f = this.forest,
+    const f = this.realm,
       { solids } = f,
       R = this.ground.random,
       at = { x: 0, z: 0 };
@@ -392,26 +385,33 @@ export class Crowd {
         want = p.to.face;
       }
       if (this.near(p, 9) && p.voice !== undefined) want = Math.atan2(this.guest.x - p.x, this.guest.z - p.z);
+      if (this.room && p.up === undefined && this.near(p, this.room)) {
+        // Out of the way of something big.
+        const a = Math.atan2(p.x - this.guest.x, p.z - this.guest.z);
+        p.x += Math.sin(a) * dt * 11;
+        p.z += Math.cos(a) * dt * 11;
+        solids.clear(p, 0.45);
+        want = a;
+        p.gait = 1;
+      }
       p.gait += ((go ? 1 : 0) - p.gait) * Math.min(1, dt * 6);
       p.stride += (dt * p.speed * 2.5) / (p.size * 0.5);
       p.turn += Math.atan2(Math.sin(want - p.turn), Math.cos(want - p.turn)) * Math.min(1, dt * 5);
-      p.y = p.deck ? LEVEL + 9.45 : f.height(p.x, p.z);
+      p.y = p.up ?? f.height(p.x, p.z);
       troupe.set(i, p.x, p.y, p.z, p.turn, p.stride, p.gait, pose, p.size);
       this.shades.set(shade, p.x, p.y, p.z, p.size * 0.3);
     };
     this.souls.forEach((p, i) => {
-      if (p.voice === undefined && !p.deck) {
+      if (p.life && p.up === undefined) {
         const t = (this.clock / DAY + p.early * 0.22) % 1,
           part = t < 0.36 ? 0 : t < 0.56 ? 1 : t < 0.8 ? 2 : 3;
         if (part !== p.part) this.plan(p, part);
-        const c = part === 1 ? this.fireOf(p) : part === 3 ? null : this.treeOf(p);
-        p.to.face = c ? Math.atan2(c.x - p.x, c.z - p.z) : Math.atan2(-p.x, -p.z);
       }
       step(p, i, this.troupe, i);
       if (p.voice !== undefined) this.people[p.voice].head.set(p.x, p.y + p.size * 1.12, p.z);
     });
     this.herd.forEach((p, i) => {
-      // Reindeer graze, wander a little, and graze again.
+      // Animals graze, wander a little, and graze again.
       p.early -= dt * 0.09;
       if (p.early < 0) {
         p.early = 1 + R();
@@ -421,38 +421,19 @@ export class Crowd {
         p.stuck = 0;
       }
       if (Math.hypot(p.to.x - p.x, p.to.z - p.z) <= 0.8) p.to.face = p.turn;
-      if (this.near(p, 6)) {
+      if (this.near(p, 6 + this.room)) {
         // and keep their distance
         const a = Math.atan2(p.x - this.guest.x, p.z - this.guest.z);
         p.to = { x: p.x + Math.sin(a) * 14, z: p.z + Math.cos(a) * 14, face: a, pose: Pose.Idle };
         p.stuck = 0;
       }
-      step(p, i, this.deer, this.souls.length + i);
+      step(p, i, this.beasts!, this.souls.length + i);
     });
     this.troupe.send();
-    this.deer.send();
+    this.beasts?.send();
     this.shades.send();
   }
   private near(p: Soul, room: number) {
     return Math.hypot(this.guest.x - p.x, this.guest.z - p.z) < room;
-  }
-  private fireOf(p: Soul) {
-    let best = { x: 0, z: 0 },
-      d = Math.hypot(p.fire.x, p.fire.z);
-    for (const g of this.forest.plot.gates) {
-      const c = { x: g.x * 1.22 + g.y * 0.12, z: g.y * 1.22 - g.x * 0.12 },
-        e = Math.hypot(c.x - p.fire.x, c.z - p.fire.z);
-      if (e < d) [best, d] = [c, e];
-    }
-    return best;
-  }
-  private treeOf(p: Soul) {
-    let best = this.forest.plot.spots[0],
-      d = 1e9;
-    for (const s of this.forest.plot.spots) {
-      const e = Math.hypot(s.x - p.work.x, s.z - p.work.z);
-      if (e < d) [best, d] = [s, e];
-    }
-    return best;
   }
 }

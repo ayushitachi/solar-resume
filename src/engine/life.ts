@@ -13,7 +13,6 @@ import {
   box,
   build,
   C,
-  cairn,
   house,
   lathe,
   LIGHT,
@@ -21,7 +20,6 @@ import {
   type Piece,
   person,
   rod,
-  tent,
   train,
   tree,
   V,
@@ -31,7 +29,7 @@ import {
 // Where something is right now. aA: from and to on the ground. aB: speed, phase, size, height at the start.
 // aD: how it moves, which way it faces, height at the end, and whether heights are measured from zero or the ground.
 const MOTION = /* glsl */ `
-attribute vec4 aA, aB, aD;
+attribute vec4 aA, aB, aD; uniform vec3 uGuest;
 float surfaceAt(vec2 p){
 #if BIOME == 2
   return land(p);
@@ -47,6 +45,7 @@ vec3 place(out float turn, out float grow, out float pitch){
     float a = uTime * aB.x / aA.z + aB.y * 6.28318; p = aA.xy + vec2(cos(a), sin(a) * .7) * aA.z * (.8 + .2 * sin(a * 1.7 + aB.y * 9.)); d = vec2(-sin(a), cos(a) * .7); y = aA.w + sin(a * 2.3 + aB.y * 30.) * 1.6;
   } else if (way > .5){
     vec2 run = aA.zw - aA.xy; float len = length(run); t = fract(aB.y + uTime * aB.x / len); p += run * t; d = run / len; grow = smoothstep(0., .03, t) * smoothstep(1., .97, t); y = mix(aB.w, aD.z, t);
+    vec2 g = p - uGuest.xy; float room = length(g) + .01; p += g / room * max(uGuest.z - room, 0.) * step(y, 3.); // out of the way of something big
 #if BIOME == 0
     if (aD.w < -.5){ float z = p.y; p.x = river(z) + aA.x; d = normalize(vec2(river(z + sign(run.y)) - river(z), sign(run.y))); }
 #endif
@@ -214,7 +213,8 @@ export class Life {
     this.defs = { SUNLIGHT: sun, FILL: fill, PALE: pale, GLOWC: lamp, WEAVE: weave };
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
     this.many = ground.high ? 1 : 0.45;
-    [this.city, this.north, this.sea, this.desert, this.heights, this.shore][ground.biome].call(this, folk);
+    if (ground.realm) ground.realm.furnish(this);
+    else [this.city, this.sea, this.heights, this.shore][[0, 0, 1, 1, 2, 3][ground.biome]].call(this, folk);
     if (ground.shards) {
       // small crystals give way too
       const { aA, aB } = ground.shards.geometry.attributes;
@@ -227,7 +227,7 @@ export class Life {
   n(k: number) {
     return Math.max(1, Math.round(k * this.many));
   }
-  private pick<T>(list: T[]): T {
+  pick<T>(list: T[]): T {
     return list[Math.floor(this.R() * list.length) % list.length];
   }
 
@@ -307,7 +307,7 @@ export class Life {
     for (let i = 0; i < this.n(26); i++)
       this.fires.push([x + (this.R() - 0.5) * 0.5, y + 0.3, z + (this.R() - 0.5) * 0.5, this.R(), this.R()]);
   }
-  private motes(kind: number, count = 0) {
+  motes(kind: number, count = 0) {
     const p: number[] = [],
       s: number[] = [];
     if (kind === 2)
@@ -336,13 +336,7 @@ export class Life {
     this.ground.scene.add(m);
   }
   /** A cord that sags between two points, with something hanging along it. */
-  private cord(
-    a: THREE.Vector3,
-    b: THREE.Vector3,
-    sag: number,
-    beads: number,
-    each: (at: THREE.Vector3, i: number) => void,
-  ) {
+  cord(a: THREE.Vector3, b: THREE.Vector3, sag: number, beads: number, each: (at: THREE.Vector3, i: number) => void) {
     const at = (t: number) =>
         V()
           .lerpVectors(a, b, t)
@@ -425,7 +419,7 @@ export class Life {
       eye = V(x + Math.sin(a) * far, y + size * 1.25, z + Math.cos(a) * far);
     this.people[i] = { head: V(x, y + size * 1.12, z), spot, view: { eye, aim: V(x, y + size * 0.86, z) } };
   }
-  private dress(robes: string[], trims: string[]): Dress {
+  dress(robes: string[], trims: string[]): Dress {
     return { tint: C(this.pick(robes)), trim: C(this.pick(trims)) };
   }
   /** People on foot between random points of a region, clear of the landmarks. */
@@ -474,7 +468,7 @@ export class Life {
     }
     return out;
   }
-  private birds(count: number, x: number, z: number, r: number, y: number, size: number, tint: THREE.Color) {
+  birds(count: number, x: number, z: number, r: number, y: number, size: number, tint: THREE.Color) {
     this.add(
       bird(),
       Array.from({ length: this.n(count) }, () => ({
@@ -658,11 +652,6 @@ export class Life {
     this.motes(0, town ? 200 : 420);
   }
 
-  // Taito. The forest looks after its own homes and people.
-  private north() {
-    this.ground.forest!.furnish(this);
-  }
-
   // Srishti. Everything floats: boats, lamps set down on the water, lotuses. And something very large lives below.
   private sea(folk: Folk[]) {
     const g = this.ground,
@@ -770,124 +759,6 @@ export class Life {
       3,
     );
     this.birds(26, 22, -84, 34, 17, 1.6, C('#f0ece4'));
-  }
-
-  // Afrek. Riders cross the desert from one pile of stones to the next, and everyone who passes adds a stone.
-  private desert(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      S = g.spots,
-      looks = () =>
-        this.dress(['#3f3a4a', '#6d3426', '#8a6a44', '#2f4a50', '#51303a'], ['#e0b060', '#d8cbb2', '#a63f2c']),
-      out: Being[] = [],
-      herd: Being[] = [],
-      stones: Being[] = [],
-      tents: Being[] = [];
-    const put = (x: number, z: number, h: number) =>
-      stones.push({
-        at: [x, z],
-        y: -0.2,
-        size: h,
-        turn: R() * 6,
-        tint: C(this.pick(['#5a4238', '#6d5142', '#4a3a36'])),
-        trim: C('#8a6a54'),
-      });
-    folk.forEach((f, i) => {
-      const k = f.at ?? i % S.length,
-        s = S[k],
-        v = k + 1,
-        side = g.views[v].eye.x > s.x ? -1 : 1;
-      this.speaker(i, s.x + side * 3.6, 5, s.z + 1.6, 2.5, v, out, looks());
-    });
-    S.forEach((s, i) => {
-      const side = g.views[i + 1].eye.x > s.x ? 1 : -1;
-      put(s.x + side * 3.4, s.z + 2.2, 3.0);
-      put(s.x - side * 7.5, s.z - 3, 2.2);
-      const p = S[i + 1] || S[0];
-      for (let k = 1; k < 6; k++)
-        put(s.x + ((p.x - s.x) * k) / 6 + (R() - 0.5) * 5, s.z + ((p.z - s.z) * k) / 6 + 4, 2.2 + R() * 1.6);
-    });
-    for (let i = 0; i < this.n(26); i++) put(R() * 120 - 30, -30 - R() * 130, 1.8 + R() * 2.6);
-    const routes: [XZ, XZ][] = [
-      [
-        [-34, -40],
-        [78, -74],
-      ],
-      [
-        [84, -62],
-        [-30, -112],
-      ],
-      [
-        [-20, -150],
-        [92, -122],
-      ],
-    ]; // caravans, one animal behind another
-    routes.forEach(([a, b], i) => {
-      const L = Math.hypot(b[0] - a[0], b[1] - a[1]),
-        n = this.n(11);
-      for (let k = 0; k < n; k++) {
-        const ride = k % 3 === 0,
-          phase = i * 0.31 + 0.25 - (k * 5.2) / L;
-        if (k % 4 === 1)
-          out.push({ at: a, to: b, phase, speed: 1.7, size: 2.4, ...looks(), lamp: { o: [0.4, 1, 0.5], size: 2 } });
-        else {
-          herd.push({
-            at: a,
-            to: b,
-            phase,
-            speed: 1.7,
-            size: 2.5,
-            tint: C(this.pick(['#5a3a28', '#8a6040', '#c8a780', '#3a2a24'])),
-            trim: C(this.pick(['#a63f2c', '#c98a3c', '#3f5a62'])),
-            pack: !ride,
-          });
-          if (ride) out.push({ at: a, to: b, phase, speed: 1.7, y: 1.15, y2: 1.15, size: 2.1, ...looks() });
-        }
-      }
-    });
-    const camp = V(S[0].x + 23, 0, S[0].z + 7);
-    for (let k = 0; k < 6; k++) {
-      const a = k * 1.05 + 0.4,
-        x = camp.x + Math.cos(a) * 9,
-        z = camp.z + Math.sin(a) * 7;
-      tents.push({
-        at: [x, z],
-        y: -0.35,
-        size: 3.2 + R(),
-        turn: Math.atan2(camp.x - x, camp.z - z + 6),
-        tint: C(this.pick(['#a5573a', '#b98a58', '#7c3f34'])),
-      });
-    }
-    for (let k = 0; k < 7; k++) {
-      const a = k * 0.9;
-      out.push({
-        at: [camp.x + Math.cos(a) * 2.8, camp.z + Math.sin(a) * 2.8],
-        size: 2.2,
-        turn: Math.atan2(-Math.cos(a), -Math.sin(a)),
-        ...looks(),
-      });
-    }
-    this.lights.push({
-      a: [camp.x, camp.z, camp.x, camp.z],
-      b: [0, 0.3, 1, 0.8],
-      d: [0, 0, 0.8, 0],
-      c: C('#ff8a3a'),
-      o: [0, 0, 0],
-      size: -5.5,
-    });
-    const horse = { leg: 0.5, long: 0.44, neck: 0.42, lean: 0.75, mane: true };
-    this.add(
-      beast({ ...horse, pack: true }),
-      herd.filter((h) => h.pack),
-    );
-    this.add(
-      beast(horse),
-      herd.filter((h) => !h.pack),
-    );
-    this.add(cairn(), stones);
-    this.add(tent(), tents);
-    this.add(person('afrek'), out);
-    this.birds(8, 30, -100, 30, 40, 2.0, C('#2a1c18'));
   }
 
   // Yachay. What is learned is tied into cords that hang between the crystals, and runners carry it on.

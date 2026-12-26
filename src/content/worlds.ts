@@ -356,6 +356,7 @@ export const WORLDS: World[] = [
   },
   {
     key: 'afrek',
+    open: true,
     name: 'Afrek',
     topic: 'Achievements',
     word: 'Icelandic: achievement',

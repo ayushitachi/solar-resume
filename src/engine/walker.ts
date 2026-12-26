@@ -1,8 +1,8 @@
-// The visitor on foot: where they are, the camera behind them, and the keys, mouse and touches that move them.
+// The visitor on foot or on whatever carries them: where they are, the camera behind them, and the keys, mouse and touches that move them.
 import * as THREE from 'three';
 import { explorer, Pose, Shades, Troupe } from './crowd';
-import { type Forest, LEVEL, RIM } from './forest';
 import type { Ground } from './ground';
+import type { Realm } from './realm';
 import { C } from './models';
 
 const SIZE = 2.5,
@@ -22,13 +22,15 @@ const KEYS: Record<string, string> = {
 const near = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export class Walker {
-  readonly at = new THREE.Vector3(0, LEVEL, 0);
+  readonly at = new THREE.Vector3();
   /** Which way the camera looks, and which way the visitor faces. 0 is north. */
   yaw = 0;
   pitch = 0.17;
   turn = 0;
   /** Set once the visitor has moved by themselves since they last arrived somewhere. */
   roaming = false;
+  /** Being carried, not walking. */
+  riding = false;
   /** Told when they come back round from the far side. */
   onRound?: () => void;
   private speed = 0;
@@ -50,28 +52,64 @@ export class Walker {
 
   constructor(
     private ground: Ground,
-    private forest: Forest,
+    private realm: Realm,
     LAND: string,
   ) {
     this.body = new Troupe(ground, LAND, explorer(), SIZE, [{ tint: C('#e9e4da'), trim: C('#e8923c') }]);
     this.shade = new Shades(ground, 1);
     this.pad = document.getElementById('stick')!;
+    this.riding = !!realm.ride;
   }
 
   /** Stand here, looking at something. */
   put(x: number, z: number, look: { x: number; z: number }) {
     const p = { x, z };
-    this.forest.solids.clear(p, 0.7);
-    this.at.set(p.x, this.forest.height(p.x, p.z), p.z);
+    this.clear(p);
+    this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
     this.turn = Math.atan2(look.x - p.x, look.z - p.z);
     this.yaw = this.turn;
     this.pitch = 0.1;
-    this.lift = this.at.y;
+    if (this.carried) this.realm.ride!.put(p.x, p.z, this.turn);
+    this.lift = this.carried ? this.realm.ride!.seat.y : this.at.y;
+    this.back = 0; // found afresh on the next frame
     this.speed = this.gait = 0;
     this.goal = null;
     this.roaming = false;
     this.idle = 9;
     this.halt();
+  }
+  private get carried() {
+    return this.riding && !!this.realm.ride;
+  }
+  private clear(p: { x: number; z: number }): boolean {
+    const { solids, bounds, ride } = this.realm;
+    if (!this.carried) return solids.clear(p, 0.7);
+    const a = solids.clear(p, ride!.room);
+    return bounds.clear(p, ride!.room) || a;
+  }
+  /** Get on or off, where that can be done. Returns whether anything changed. */
+  mount(on: boolean): boolean {
+    const { ride } = this.realm;
+    if (!ride?.leave || on === this.riding) return false;
+    this.riding = on;
+    this.halt();
+    this.goal = null;
+    this.speed = 0;
+    if (on) {
+      const p = { x: this.at.x, z: this.at.z };
+      this.clear(p);
+      this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
+      ride.put(p.x, p.z, this.turn);
+    } else {
+      const side = this.turn + Math.PI / 2,
+        p = {
+          x: ride.seat.x + Math.sin(side) * (ride.room + 2.5),
+          z: ride.seat.z + Math.cos(side) * (ride.room + 2.5),
+        };
+      this.clear(p);
+      this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
+    }
+    return true;
   }
   /** Let go of everything. */
   halt() {
@@ -140,10 +178,10 @@ export class Walker {
   /** Walk to the ground under a point on the screen. */
   walkTo(ray: THREE.Ray) {
     const p = new THREE.Vector3();
-    for (let t = 2; t < 140; t += 0.6) {
+    for (let t = 2; t < (this.carried ? 420 : 140); t += 0.6) {
       ray.at(t, p);
-      if (p.y > this.forest.height(p.x, p.z)) continue;
-      if (!this.forest.wet(p.x, p.z)) this.goal = { x: p.x, z: p.z, near: 0.8 };
+      if (p.y > this.realm.height(p.x, p.z)) continue;
+      if (!this.realm.wet(p.x, p.z)) this.goal = { x: p.x, z: p.z, near: this.carried ? this.realm.ride!.back : 0.8 };
       this.lost = 0;
       return;
     }
@@ -176,69 +214,89 @@ export class Walker {
       }
     }
     if (want) this.roaming = true;
-    this.speed += (want - this.speed) * Math.min(1, dt * (want > this.speed ? 5 : 9));
+    const ride = this.carried ? this.realm.ride! : null;
+    let lean = 0;
+    if (ride) {
+      // Something big gathers speed slowly, and turns in a wide curve.
+      const off = near(this.turn, way);
+      want *= (want > WALK ? ride.rush / RUN : ride.pace / WALK) * (0.4 + 0.6 * Math.max(0, Math.cos(off)));
+      this.speed += (want - this.speed) * Math.min(1, dt * (want > this.speed ? 1.3 : 1.7));
+      lean = Math.max(-1, Math.min(1, off * 1.6)) * Math.min(1, this.speed / ride.pace);
+      this.turn += lean * ride.agile * dt;
+    } else {
+      this.speed += (want - this.speed) * Math.min(1, dt * (want > this.speed ? 5 : 9));
+      this.turn += near(this.turn, way) * Math.min(1, dt * 11);
+    }
     if (this.speed < 0.05) this.speed = 0;
-    this.turn += near(this.turn, way) * Math.min(1, dt * 11);
     if (this.speed) {
       const v = this.speed * dt,
         from = { x: this.at.x, z: this.at.z },
         p = { x: from.x + Math.sin(this.turn) * v, z: from.z + Math.cos(this.turn) * v };
-      this.forest.solids.clear(p, 0.7);
-      if (this.forest.wet(p.x, p.z)) {
-        // Slide along the shore if one direction is still dry.
-        if (!this.forest.wet(p.x, from.z)) p.z = from.z;
-        else if (!this.forest.wet(from.x, p.z)) p.x = from.x;
+      this.clear(p);
+      const no = (x: number, z: number) => (ride ? ride.blocked(x, z) : this.realm.wet(x, z));
+      if (no(p.x, p.z)) {
+        // Slide along the shore if one direction is still open.
+        if (!no(p.x, from.z)) p.z = from.z;
+        else if (!no(from.x, p.z)) p.x = from.x;
         else Object.assign(p, from);
       }
       if (this.goal && Math.hypot(p.x - from.x, p.z - from.z) < v * 0.3) this.lost += dt;
       this.at.x = p.x;
       this.at.z = p.z;
       const r = Math.hypot(p.x, p.z);
-      if (r > RIM) {
+      if (r > this.realm.rim) {
         // The far side of the world: carry on in the same direction from the opposite edge.
-        const k = -(RIM - 1.5) / r;
+        const k = -(this.realm.rim - 1.5) / r;
         const dx = p.x * k - p.x,
           dz = p.z * k - p.z;
         this.at.x += dx;
         this.at.z += dz;
         this.eye.x += dx;
         this.eye.z += dz;
+        this.realm.ride?.shift?.(dx, dz);
         this.goal = null;
         this.onRound?.();
       }
     }
-    const y = this.forest.height(this.at.x, this.at.z);
+    const y = this.realm.height(this.at.x, this.at.z);
     this.at.y += (y - this.at.y) * Math.min(1, dt * 16);
-    const run = Math.max(0, (this.speed - WALK) / (RUN - WALK));
-    this.gait += (Math.min(1, this.speed / WALK) * (0.85 + run * 0.35) - this.gait) * Math.min(1, dt * 9);
+    const run = ride
+      ? Math.max(0, (this.speed - ride.pace) / (ride.rush - ride.pace))
+      : Math.max(0, (this.speed - WALK) / (RUN - WALK));
+    this.realm.ride?.update(dt, { x: this.at.x, z: this.at.z, turn: this.turn, speed: this.speed, lean }, !!ride);
+    const feet = ride ? ride.seat : this.at;
+    this.gait += ((ride ? 0 : Math.min(1, this.speed / WALK) * (0.85 + run * 0.35)) - this.gait) * Math.min(1, dt * 9);
     this.stride += (this.speed * dt * (2.1 - run * 0.65)) / (SIZE * 0.5);
-    this.body.set(0, this.at.x, this.at.y, this.at.z, this.turn, this.stride, this.gait, Pose.Idle, SIZE);
+    this.body.set(0, feet.x, feet.y, feet.z, this.turn, this.stride, this.gait, Pose.Idle, SIZE);
     this.body.send();
-    this.shade.set(0, this.at.x, this.at.y, this.at.z, 0.85);
+    this.shade.set(0, feet.x, feet.y, feet.z, ride ? 0 : 0.85);
     this.shade.send();
-    this.forest.crowd.guest.copy(this.at);
+    this.realm.crowd.guest.copy(feet);
+    this.realm.crowd.room = ride ? ride.room + 5 : 0;
+    (this.ground.uniforms.uGuest.value as THREE.Vector3).set(feet.x, feet.z, this.realm.crowd.room);
 
     // The camera swings round behind by itself, unless someone is looking around.
     this.idle += dt;
     if (this.idle > 1.4 && this.speed > 1) {
       const off = near(this.yaw, this.turn);
-      if (Math.abs(off) < 2.4) this.yaw += off * Math.min(1, dt * 1.3 * Math.min(1, this.speed / WALK));
-      this.pitch += (0.15 - this.pitch) * Math.min(1, dt * 0.7);
+      if (Math.abs(off) < 2.4) this.yaw += off * Math.min(1, dt * 1.3 * Math.min(1, this.speed / (ride?.pace ?? WALK)));
+      this.pitch += ((ride ? 0.24 : 0.15) - this.pitch) * Math.min(1, dt * 0.7);
     }
-    this.lift += (this.at.y - this.lift) * Math.min(1, dt * 7);
-    const far = (tall ? 10.5 : 8.6) + run * 1.6,
+    this.lift += (feet.y - this.lift) * Math.min(1, dt * (ride ? 4 : 7));
+    const far = (ride ? ride.back : 8.6) * (tall ? 1.22 : 1) + run * (ride ? 5 : 1.6),
       cos = Math.cos(this.pitch),
       dir = new THREE.Vector3(-Math.sin(this.yaw) * cos, Math.sin(this.pitch), -Math.cos(this.yaw) * cos),
-      head = new THREE.Vector3(this.at.x, this.lift + SIZE * 1.12, this.at.z);
+      head = new THREE.Vector3(feet.x, this.lift + SIZE * 1.12, feet.z);
     let clear = far;
     for (let d = 1.2; d <= far; d += 0.4)
-      if (this.forest.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {
+      if (this.realm.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {
         clear = Math.max(1.6, d - 0.6);
         break;
       }
+    if (!this.back) this.back = clear;
     this.back += (clear - this.back) * Math.min(1, dt * (clear < this.back ? 14 : 2.5));
     this.eye.copy(head).addScaledVector(dir, this.back);
-    this.eye.y = Math.max(this.eye.y, this.forest.height(this.eye.x, this.eye.z) + 0.7, 0.1);
+    this.eye.y = Math.max(this.eye.y, this.realm.height(this.eye.x, this.eye.z) + (ride ? 2.4 : 0.7), 0.1);
     this.aim.copy(head).addScaledVector(dir, -14);
     this.aim.y += 0.2;
     const c = this.ground.camera;
@@ -259,7 +317,7 @@ export class Walker {
     u.uYaw.value = Math.atan2(c.position.x - this.aim.x, c.position.z - this.aim.z);
     // Mist gathers at the far side of the world, where one edge meets the other.
     const r = Math.hypot(this.at.x, this.at.z),
-      k = Math.min(1, Math.max(0, (r - RIM + 62) / 58));
-    u.uFog.value = 0.0062 + k * k * 0.075;
+      k = Math.min(1, Math.max(0, (r - this.realm.rim + 62) / 58));
+    u.uFog.value = this.ground.mist + k * k * 0.075;
   }
 }

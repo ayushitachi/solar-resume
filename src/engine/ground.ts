@@ -6,7 +6,9 @@ import { NOISE } from './shaders';
 import { KINDS } from './worlds';
 import { Life } from './life';
 import { Walker } from './walker';
-import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout, type Layout } from './forest';
+import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
+import { DESERT, DESERT_FLOOR, Desert, dunes } from './desert';
+import type { Layout, Realm } from './realm';
 
 const MAX = 7;
 const SUN: Triple[] = [
@@ -28,6 +30,7 @@ float ridge(float x){
   return min(a, b) - h * h * k * .25; // the crest is rounded a touch so it stays clean at any distance
 }
 ${FOREST}
+${DESERT}
 float river(float z){ return -34. + sin(z * .021 + uSeed) * 16. + sin(z * .009) * 22.; }
 float raw(vec2 p){
 #if BIOME == 0
@@ -37,14 +40,7 @@ float raw(vec2 p){
 #elif BIOME == 2
   float t = uTime; return sin(p.x * .11 + t * .8 + p.y * .05) * .55 + sin(p.y * .16 - t * 1.05 + p.x * .07) * .42 + sin(p.x * .31 + p.y * .23 + t * 1.6) * .16 + (vnoise(vec3(p * .22, t * .35)) - .5) * .8;
 #elif BIOME == 3
-  float w1 = vnoise(vec3(p * .011, 1. + uSeed)) * 2.1 + vnoise(vec3(p * .031, 2. + uSeed)) * .38;
-  float h = ridge(dot(p, vec2(.0118, .0062)) + w1) * 13. * (.30 + .95 * vnoise(vec3(p * .0085, 4. + uSeed)));
-  float w2 = vnoise(vec3(p * .026, 7. + uSeed)) * 1.7; h += ridge(dot(p, vec2(.030, -.016)) + w2) * 2.5;
-  h += vnoise(vec3(p * .006, 9. + uSeed)) * 7.;
-  #if STYLE > 0
-  h = h * .50 + 1.;
-  #endif
-  return h;
+  return dunes(p);
 #elif BIOME == 4
   float far = smoothstep(85., 330., length((p - vec2(0., -70.)) * vec2(1., .82))), s = 0., a = .5; vec2 q = p * .0082;
   for (int i = 0; i < 6; i++){ float n = 1. - abs(vnoise(vec3(q, uSeed + float(i))) * 2. - 1.); s += a * n * n; q = mat2(1.6, 1.2, -1.2, 1.6) * q; a *= .48; }
@@ -165,7 +161,6 @@ void main(){ // The grid is a fan in front of the camera, so its points are dens
     LAND +
     /* glsl */ `
 varying vec3 vW;
-vec2 track(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return vec2(length(p - a - d * t), t * length(d)); }
 vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the ground
   vec2 b = floor(p), f = fract(p); float d1 = 9., d2 = 9.;
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++){ vec2 g = vec2(x, y); vec2 r = g + hash33(vec3(b + g, uSeed)).xy - f; float d = dot(r, r); if (d < d1){ d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
@@ -173,6 +168,7 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
 }
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
 ${FOREST_FLOOR}
+${DESERT_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -221,16 +217,7 @@ void main(){
   float tone = vnoise(vec3(p * .05, 2.)) * .6 + vnoise(vec3(p * 7., 2.)) * .4; vec3 sand = mix(vec3(.50, .195, .070), vec3(.72, .345, .135), tone) * mix(vec3(1.), uTintA * 1.2, .25);
   c = sand * (light * vec3(1., .72, .44) * 5.6 + vec3(.115, .062, .050) * (.55 + .45 * n.y)); c += sand * vec3(.9, .42, .2) * pow(max(dot(rd, uSunDir), 0.), 4.) * .28 * (1. - n.y * .5);
   vec3 hs = hash33(floor(vec3(p * 26., 1.))); c += step(.9965, hs.x) * pow(max(dot(reflect(rd, normalize(n + (hs - .5) * .9)), uSunDir), 0.), 12.) * close * 9. * vec3(1., .8, .55) * light;
-  float d = 1e3, s = 0., run = 0.; vec2 from = uSpots[0].xy + vec2(-29., 58.);
-  #if STYLE == 0
-  for (int i = 0; i < COUNT; i++){ vec2 q = track(p, from, uSpots[i].xy); if (q.x < d){ d = q.x; s = run + q.y; } run += length(uSpots[i].xy - from); from = uSpots[i].xy; } // one path through every station
-  #elif STYLE == 1
-  { vec2 m = (uSpots[0].xy + uSpots[1].xy) * .5 + vec2(0., 12.); vec2 a = track(p, vec2(-46., 26.), m), b = track(p, vec2(64., 20.), m), o = track(p, m, m + vec2(6., -300.)); d = a.x; s = a.y; if (b.x < d){ d = b.x; s = b.y; } if (o.x < d){ d = o.x; s = 78. + o.y; } } // two paths become one
-  #else
-  { float z = p.y, x = 18. + (vnoise(vec3(z * .05, 1., 1.)) - .5) * 34. + (vnoise(vec3(z * .31, 2., 1.)) - .5) * 6.; d = abs(p.x - x) * .8; s = -z; float gap = smoothstep(1.6 + dist * .003, .4, d); c *= 1. - .93 * gap; } // the ground itself has split
-  #endif
-  float w = .10 + dist * .0022, f = fract((s - uTime * 17.) / 31.), pulse = pow(max(f, 0.), 9.) + pow(max(f, 0.), 2.5) * .10; vec3 beam = STYLE == 2 ? vec3(1., .32, .10) : vec3(.35, .85, 1.);
-  c += beam * (exp(-d * d / (w * w)) * (pulse * 13. + .10) + exp(-d * .55) * pulse * .55);
+  c = tracks(c, p, dist);
 #elif BIOME == 4
   float mount = smoothstep(.0, 2.5, h0), snow = smoothstep(.42, .72, n.y + (vnoise(vec3(p * .12, 3.)) - .5) * .3);
   vec3 rock = mix(vec3(.060, .068, .085), vec3(.70, .79, .92), snow), moon = vec3(.55, .68, .95), au = vec3(.12, .75, .45) * (.12 + .10 * sin(uTime * .3 + p.x * .01));
@@ -375,7 +362,7 @@ export interface Landmark {
   top: number;
 }
 /** Something standing on the ground. */
-interface Thing {
+export interface Thing {
   at: Triple;
   size: Triple;
   turn?: number;
@@ -396,9 +383,11 @@ interface Plan {
 
 export class Ground {
   /** The open landscape, on a world that has one. */
-  forest?: Forest;
+  realm?: Realm;
   plot?: Layout;
-  /** The visitor on foot, where they can walk. */
+  /** How thick the air is here. */
+  mist: number;
+  /** The visitor, where they can move about. */
   walker?: Walker;
   /** Settles when this ground can be shown without a pause. */
   ready?: Promise<void>;
@@ -447,7 +436,8 @@ export class Ground {
     this.town = small;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
-    if (countries) this.plot = layout(countries);
+    this.mist = FOG[biome];
+    if (countries) this.plot = biome === 3 ? dunes() : layout(countries);
     this.spots = spots.map((s, i) => {
       if (this.plot) return this.plot.spots[i];
       if (s.at) return { x: s.at[0], z: s.at[1], top: s.at[2] };
@@ -460,6 +450,7 @@ export class Ground {
       room = Math.max(MAX, n);
     this.uniforms = {
       uTime: { value: 0 },
+      uGuest: { value: new THREE.Vector3() },
       uYaw: { value: 0 },
       uSeed: { value: start },
       uFog: { value: FOG[biome] },
@@ -484,7 +475,7 @@ export class Ground {
     };
     if (biome !== 0 && biome !== 2) this.setUpBake(high ? 2048 : 1024); // city streets are flat, and the sea never keeps still
     const floor = new THREE.Mesh(
-      grid(biome === 1 ? (high ? 380 : 240) : high ? 560 : 300),
+      grid(this.plot ? (high ? 400 : 240) : high ? 560 : 300),
       this.material(FLOOR, { side: THREE.DoubleSide }),
     );
     const sky = new THREE.Mesh(dome, this.material(SKYDOME, { side: THREE.BackSide, depthWrite: false }));
@@ -496,12 +487,12 @@ export class Ground {
     this.colours = tints.map((t) => new THREE.Color(t).convertSRGBToLinear());
     this.views = this.plot?.views ?? [this.wide(), ...this.spots.map((s, i) => this.closeUp(s, i))];
     this.tops = this.spots.map((s) => new THREE.Vector3(s.x, s.top + 1.4, s.z));
-    [this.city, this.wood, this.drops, this.slabs, this.ice, this.coast][biome].call(this);
+    [this.city, this.wood, this.drops, this.sands, this.ice, this.coast][biome].call(this);
     if (biome === 3 || biome === 4) this.wind(high ? 2400 : 800);
     this.life = new Life(this, worldKey, folk, LAND);
-    if (this.forest) {
-      this.forest.settle(folk);
-      this.walker = new Walker(this, this.forest, LAND);
+    if (this.realm) {
+      this.realm.settle(folk);
+      this.walker = new Walker(this, this.realm, LAND);
     }
     this.eye = this.views[0].eye.clone();
     this.aim = this.views[0].aim.clone();
@@ -540,7 +531,7 @@ export class Ground {
       scene = this.bakeScene;
     if (!target || !scene) return [];
     const size = target.width / TILES;
-    const more = this.forest?.bake(renderer) ?? [];
+    const more = this.realm?.bake(renderer) ?? [];
     const tiles = Array.from({ length: TILES * TILES }, (_, i) => () => {
       target.scissorTest = true;
       target.scissor.set((i % TILES) * size, Math.floor(i / TILES) * size, size, size);
@@ -594,7 +585,7 @@ export class Ground {
     return this.views.slice(1).some((v, i) => near(v.eye, this.spots[i])) || near(this.views[0].eye, { x: 12, z: -20 });
   }
 
-  private add(geometry: THREE.BufferGeometry, things: Thing[], kind: number): Shaded {
+  add(geometry: THREE.BufferGeometry, things: Thing[], kind: number): Shaded {
     const g = new THREE.InstancedBufferGeometry();
     g.index = geometry.index;
     g.setAttribute('position', geometry.attributes.position);
@@ -697,7 +688,7 @@ export class Ground {
   }
 
   private wood() {
-    this.forest = new Forest(this, LAND);
+    this.realm = new Forest(this, LAND);
   }
 
   private drops() {
@@ -720,24 +711,8 @@ export class Ground {
     this.add(new THREE.SphereGeometry(1, 48, 32), things, 2);
   }
 
-  private slabs() {
-    const beam = new THREE.Color(0.35, 0.85, 1),
-      ember = new THREE.Color(1, 0.36, 0.12);
-    this.add(
-      new THREE.BoxGeometry(1, 1, 1),
-      this.spots.map((s, i) => {
-        const w = 1.5 + i * 0.7,
-          h = s.top + 30;
-        return {
-          at: [s.x, s.top - h / 2, s.z],
-          turn: 0.35 - i * 0.3,
-          size: [w, h, w * 0.42],
-          tone: i,
-          tint: this.defines.STYLE === 2 ? ember : beam,
-        };
-      }),
-      3,
-    );
+  private sands() {
+    this.realm = new Desert(this, LAND);
   }
 
   private ice() {
@@ -841,7 +816,7 @@ export class Ground {
         {
           vertexShader:
             LAND +
-            `attribute float aEnd; varying float vA; void main(){ vec3 s = position; float sp = 10. + 16. * s.y; vec2 p = vec2(mod(s.x * 130. + uTime * sp, 130.) - aEnd * (.5 + s.y * 1.3) - 62. + cameraPosition.x, cameraPosition.z - 12. - s.z * 120.);
+            `attribute float aEnd; varying float vA; void main(){ vec3 s = position; float sp = 10. + 16. * s.y; vec2 q = vec2(mod(s.x * 130. + uTime * sp, 130.) - aEnd * (.5 + s.y * 1.3) - 62., -12. - s.z * 120.); float yc = cos(uYaw), ys = sin(uYaw); vec2 p = vec2(q.x * yc + q.y * ys, -q.x * ys + q.y * yc) + cameraPosition.xz;
   float y = land(p) + .15 + pow(max(s.y, 0.), 3.) * 5. + sin(uTime * 2. + s.x * 60.) * .2; vA = (1. - s.y * .8) * (1. - aEnd); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, y, p.y, 1.); }`,
           fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4((BIOME == 3 ? vec3(1., .55, .25) : vec3(.55, .75, 1.) * .5) * vA * .30, 1.); }`,
         },
@@ -856,7 +831,7 @@ export class Ground {
   live(time: number, dt: number) {
     this.uniforms.uTime.value = time;
     this.uniforms.uPx.value = this.pixels;
-    this.forest?.update(dt, this.camera.position);
+    this.realm?.update(dt, this.camera.position);
   }
 
   /** at: 0 for the whole place, 1 and up for a landmark. drop: 1 while still falling out of the sky. */
@@ -893,10 +868,10 @@ export class Ground {
       this.beams.forEach((b, i) => {
         b.rotation.y = -time * (0.32 + i * 0.05) - i * 2.1 - 0.6;
       });
-    this.forest?.update(dt, c.position);
+    this.realm?.update(dt, c.position);
   }
   dispose() {
-    this.forest?.dispose();
+    this.realm?.dispose();
     this.bakeTarget?.dispose();
     for (const root of [this.scene, this.bakeScene])
       root?.traverse((o) => {

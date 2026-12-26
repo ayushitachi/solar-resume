@@ -1,31 +1,20 @@
 // Taito, the world of skills: one forest you can walk right around, with a season in each corner. Every giant tree is a
 // skill, and light runs along the roots from one to the next. Four seasons means four kinds of tree, light and weather.
 import * as THREE from 'three';
-import type { Folk, View } from '../types';
-import type { Ground, Landmark } from './ground';
+import type { Folk } from '../types';
+import type { Ground } from './ground';
 import type { Life } from './life';
-import { Crowd } from './crowd';
+import { Crowd, villager, type Resident } from './crowd';
+import { curve, type Layout, Realm, smooth } from './realm';
 import { ball, box, build, C, house, lathe, rod, beast, type Piece } from './models';
 
-/** How far the world reaches from its middle. Walk past this and you come back on the other side. */
-export const RIM = 292;
+const RIM = 292;
 /** Height of the levelled ground around each landmark. */
 export const LEVEL = 3;
 const SPAN = 700; // metres covered by the map of shadows and trails
 const LAKE = { x: 14, z: -92, r: 30 };
 const GIANT = 88; // height of a skill tree
 const DECK = 9.4; // height of the platform around it
-
-export type Trail = THREE.Vector2[];
-export interface Layout {
-  spots: Landmark[];
-  views: View[];
-  /** Where each country begins, and the middle of it. */
-  gates: THREE.Vector2[];
-  hearts: THREE.Vector2[];
-  /** One trail through each country, then the paths that join them up. */
-  trails: Trail[];
-}
 
 // Summer, autumn, winter, spring, going round clockwise from the north-west.
 const CORNERS = [
@@ -34,10 +23,6 @@ const CORNERS = [
   [1, 1],
   [-1, 1],
 ];
-const smooth = (x: number, a: number, b: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 /** How much of each season there is at a point. The shaders have the same sum in seasonsAt(). */
 export function seasons(x: number, z: number): [number, number, number, number] {
   const e = smooth(x, -30, 30),
@@ -47,11 +32,7 @@ export function seasons(x: number, z: number): [number, number, number, number] 
 
 /** Work out where everything goes, given how many landmarks each country has. */
 export function layout(countries: number[]): Layout {
-  const out: Layout = { spots: [], views: [], gates: [], hearts: [], trails: [] },
-    curve = (points: THREE.Vector2[]) => {
-      const c = new THREE.SplineCurve(points);
-      return c.getSpacedPoints(Math.ceil(c.getLength() / 3));
-    };
+  const out: Layout = { spots: [], views: [], gates: [], hearts: [], trails: [] };
   countries.forEach((n, c) => {
     const [cx, cz] = CORNERS[c],
       out1 = new THREE.Vector2(cx, cz).normalize(),
@@ -378,53 +359,15 @@ function deck() {
   return build(...out);
 }
 
-type Solid = [x: number, z: number, r: number];
-/** Where things stand, sorted into squares so that finding what is nearby is quick. */
-export class Solids {
-  private cells = new Map<number, Solid[]>();
-  private key = (x: number, z: number) => Math.floor(x / 14) * 4096 + Math.floor(z / 14);
-  put(x: number, z: number, r: number) {
-    const reach = r + 1.5,
-      seen = new Set<number>();
-    for (let a = x - reach; a < x + reach + 14; a += 14)
-      for (let b = z - reach; b < z + reach + 14; b += 14)
-        seen.add(this.key(Math.min(a, x + reach), Math.min(b, z + reach)));
-    for (const k of seen) {
-      if (!this.cells.has(k)) this.cells.set(k, []);
-      this.cells.get(k)!.push([x, z, r]);
-    }
-  }
-  /** Push a circle out of whatever it overlaps. */
-  clear(p: { x: number; z: number }, room: number): boolean {
-    let hit = false;
-    for (const [x, z, r] of this.cells.get(this.key(p.x, p.z)) ?? []) {
-      const dx = p.x - x,
-        dz = p.z - z,
-        d = Math.hypot(dx, dz) || 0.001,
-        gap = r + room;
-      if (d < gap) {
-        p.x = x + (dx / d) * gap;
-        p.z = z + (dz / d) * gap;
-        hit = true;
-      }
-    }
-    return hit;
-  }
-  inside(x: number, z: number, room: number): boolean {
-    return (this.cells.get(this.key(x, z)) ?? []).some(([a, b, r]) => Math.hypot(x - a, z - b) < r + room);
-  }
-}
-
-const MAP = 512; // points each way in the copy of the ground that people walk on
-export class Forest {
-  readonly solids = new Solids();
-  readonly plot: Layout;
-  crowd!: Crowd;
-  private R: () => number;
+export class Forest extends Realm {
+  readonly words = {
+    found: 'trees',
+    touch: 'Drag on the left to walk, and on the right to look around. Push further to run.',
+    keys: 'Walk with W, A, S and D or the arrows, and hold Shift to run. Drag to look around, or click where you want to go.',
+  };
   private trees: Tree[] = [];
   private ink: THREE.WebGLRenderTarget;
   private inkScene = new THREE.Scene();
-  private heights?: Float32Array;
   private stands: {
     mesh: THREE.Mesh;
     near: THREE.InstancedBufferGeometry;
@@ -435,12 +378,8 @@ export class Forest {
   }[] = [];
   private homes: { x: number; z: number; country: number }[] = [];
 
-  constructor(
-    private ground: Ground,
-    private LAND: string,
-  ) {
-    this.plot = ground.plot!;
-    this.R = ground.random;
+  constructor(ground: Ground, LAND: string) {
+    super(ground, LAND, RIM, LEVEL);
     const size = ground.high ? 2048 : 1024;
     this.ink = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false });
     Object.assign(ground.uniforms, {
@@ -455,22 +394,7 @@ export class Forest {
     this.stamp();
   }
 
-  /** Height of the ground, or of the water where it is deeper. */
-  height(x: number, z: number): number {
-    if (!this.heights) return LEVEL;
-    const f = (v: number) => Math.min(MAP - 1.001, Math.max(0, (v / SPAN + 0.5) * MAP - 0.5)),
-      u = f(x),
-      v = f(z),
-      i = Math.floor(u),
-      j = Math.floor(v),
-      a = u - i,
-      b = v - j,
-      h = this.heights,
-      k = j * MAP + i;
-    return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + MAP] * (1 - a) + h[k + MAP + 1] * a) * b;
-  }
-  /** Too deep to walk. */
-  wet = (x: number, z: number) => this.height(x, z) < -0.75;
+  override wet = (x: number, z: number) => this.height(x, z) < -0.75;
 
   private nearTrail(x: number, z: number, room: number) {
     return this.plot.trails.some((t) => t.some((p) => Math.abs(p.x - x) < room && Math.hypot(p.x - x, p.y - z) < room));
@@ -831,25 +755,8 @@ export class Forest {
     this.inkScene.add(m);
   }
 
-  /** Draw the shadows and trails, and copy the shape of the ground to where walking can use it. */
-  bake(renderer: THREE.WebGLRenderer): (() => void)[] {
-    const map = new THREE.WebGLRenderTarget(MAP, MAP, { type: THREE.HalfFloatType, depthBuffer: false }),
-      defines = this.ground.material({ vertexShader: '', fragmentShader: '' }).defines!;
-    delete defines.BAKED;
-    const survey = new THREE.ShaderMaterial({
-        uniforms: this.ground.uniforms,
-        defines,
-        depthTest: false,
-        depthWrite: false,
-        vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
-        fragmentShader:
-          this.LAND +
-          `varying vec2 vUv; void main(){ gl_FragColor = vec4(landExact((vUv - .5) * ${SPAN}.), 0., 0., 1.); }`,
-      }),
-      scene = new THREE.Scene(),
-      quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), survey);
-    quad.frustumCulled = false;
-    scene.add(quad);
+  /** Draw the shadows and trails as well. */
+  override bake(renderer: THREE.WebGLRenderer): (() => void)[] {
     return [
       () => {
         const clear = renderer.getClearAlpha(),
@@ -861,20 +768,7 @@ export class Forest {
         renderer.setRenderTarget(null);
         renderer.setClearColor(was, clear);
       },
-      () => {
-        renderer.setRenderTarget(map);
-        renderer.render(scene, this.ground.camera);
-        renderer.setRenderTarget(null);
-      },
-      () => {
-        const raw = new Uint16Array(MAP * MAP * 4);
-        renderer.readRenderTargetPixels(map, 0, 0, MAP, MAP, raw);
-        this.heights = new Float32Array(MAP * MAP).map((_, i) => THREE.DataUtils.fromHalfFloat(raw[i * 4]));
-        map.dispose();
-        survey.dispose();
-        quad.geometry.dispose();
-        this.crowd?.place();
-      },
+      ...super.bake(renderer),
     ];
   }
 
@@ -947,28 +841,77 @@ export class Forest {
       ),
       [{ at: [0, 0], y: 2.4, fixed: 1, size: 1, tint: C('#6b4a30'), trim: C('#6b4a30') }],
     );
-    this.plot.gates.forEach((g) => {
-      const x = g.x * 1.22 + g.y * 0.12,
-        z = g.y * 1.22 - g.x * 0.12;
+    this.hearths().forEach(({ x, z }) => {
       life.fire(x, z, 2.2, 3.4);
       this.solids.put(x, z, 1.2);
     });
   }
 
-  /** People and reindeer. folk: the ones who have something to say. */
+  /** The fire in each country, a little off the trail. */
+  private hearths() {
+    return this.plot.gates.map((g) => ({ x: g.x * 1.22 + g.y * 0.12, z: g.y * 1.22 - g.x * 0.12 }));
+  }
+  /** People and reindeer. */
   settle(folk: Folk[]) {
-    const { ground } = this;
-    this.crowd = new Crowd(
-      ground,
-      this,
-      this.LAND,
-      folk,
-      this.homes,
-      beast({ leg: 0.52, neck: 0.32, lean: 0.95, antlers: true }),
-    );
+    const { ground, R } = this,
+      { spots, hearts } = this.plot,
+      hearths = this.hearths(),
+      people: Resident[] = [];
+    for (let i = 0; i < (ground.high ? 110 : 44); i++) {
+      const home = this.homes[Math.floor(R() * this.homes.length)],
+        country = home.country < 0 ? Math.floor(R() * 4) : home.country,
+        away = (s: { x: number; z: number }) => Math.hypot(s.x - hearts[country].x, s.z - hearts[country].y),
+        s = [...spots].sort((a, b) => away(a) - away(b))[Math.floor(R() * 5)],
+        a = R() * 6.283,
+        door = Math.atan2(-home.x, -home.z) + (R() - 0.5) * 1.6,
+        up = i % 5 === 0,
+        far = up ? 7.2 : 9.6,
+        centre = home.country < 0 ? { x: 0, z: 0 } : hearths[country],
+        r = home.country < 0 ? 5.9 : 3.6 + R();
+      people.push({
+        home: { x: home.x + Math.sin(door) * 5.6, z: home.z + Math.cos(door) * 5.6 },
+        work: { x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far, see: s },
+        rest: { x: centre.x + Math.sin(a) * r, z: centre.z + Math.cos(a) * r, see: centre },
+        // Some stay up on a platform.
+        up: up ? LEVEL + DECK + 0.05 : undefined,
+      });
+    }
+    this.crowd = new Crowd(ground, this, this.LAND, folk, {
+      model: villager(),
+      robes: ['#3d4f78', '#7a2f36', '#2f5a56', '#8a6a3f', '#5b4a70', '#a5552e'],
+      trims: ['#e9e2d2', '#c9463f', '#e0b04a', '#6fa8b8'],
+      speakers: folk.map((f, i) => {
+        // They wait near their tree, on the trail side.
+        const s = spots[f.at ?? 0],
+          a = Math.atan2(-s.x, -s.z) + (i % 2 ? 0.62 : -0.62);
+        return { x: s.x + Math.sin(a) * 12.5, z: s.z + Math.cos(a) * 12.5, face: a };
+      }),
+      people,
+      herd: {
+        model: beast({ leg: 0.52, neck: 0.32, lean: 0.95, antlers: true }),
+        hides: ['#8d7a68', '#b5a690', '#6b5848', '#cfc4b2'],
+        size: 2.7,
+        at: Array.from({ length: ground.high ? 26 : 12 }, (_, i) => {
+          const h = hearts[[2, 1, 2, 0, 3][i % 5]];
+          return { x: h.x + (R() - 0.5) * 120, z: h.y + (R() - 0.5) * 120 };
+        }),
+      },
+    });
   }
 
-  update(dt: number, eye: THREE.Vector3) {
+  paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {
+    const half = size / 2;
+    ['#2c4a22', '#6e3a18', '#8296ae', '#5f7c30'].forEach((tone, i) => {
+      c.fillStyle = tone; // summer, autumn, winter and spring
+      c.fillRect(i === 1 || i === 2 ? half : 0, i > 1 ? half : 0, half, half);
+    });
+    c.fillStyle = '#17303a';
+    c.beginPath();
+    c.ellipse(at(LAKE.x), at(LAKE.z), 9, 6, 0, 0, 7);
+    c.fill();
+  }
+
+  override update(dt: number, eye: THREE.Vector3) {
     const u = this.ground.uniforms.uSeason.value as THREE.Vector4;
     u.set(...seasons(eye.x, eye.z));
     for (const s of this.stands) {
@@ -976,10 +919,10 @@ export class Forest {
       s.mesh.geometry = d < 105 ? s.near : s.far;
       if (s.bush) s.far.instanceCount = d < 170 ? s.near.instanceCount : 0;
     }
-    this.crowd.update(dt);
+    super.update(dt, eye);
   }
 
-  dispose() {
+  override dispose() {
     this.ink.dispose();
     for (const s of this.stands) {
       s.near.dispose();

@@ -1,0 +1,2840 @@
+import * as THREE from 'three';
+import { animate, stagger } from 'animejs';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import type { Body, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniforms, World } from '../types';
+import * as GL from './shaders';
+import { Gravity, SUN_RADIUS } from './physics';
+import { WORLDS } from '../content/worlds';
+import { Painter, globeShader, direction } from './worlds';
+import { Ground } from './ground';
+import { Score } from './sound';
+import { Ship, RATE } from './ship';
+import { Inside } from './inside';
+import { Jobs, within } from './jobs';
+import { Pace } from './pace';
+import { voyageLog as log } from './log';
+import { CUE, LENGTH, SHOTS, shotAt, spanOf, type GroundShot } from '../content/voyage';
+
+/** An element that index.html is known to have. */
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const child = (box: HTMLElement, selector: string) => box.querySelector(selector) as HTMLElement;
+type Timer = ReturnType<typeof setTimeout> | undefined;
+const clamp = THREE.MathUtils.clamp,
+  lerp = THREE.MathUtils.lerp,
+  smooth = THREE.MathUtils.smoothstep;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const small = Math.min(innerWidth, innerHeight) < 600 || matchMedia('(pointer: coarse)').matches;
+const still = location.hash === '#still'; // draws only when asked, for taking test pictures
+
+// ---------------------------------------------------------------- the worlds
+// orbit and radius in scene units; gm is each world's pull as a share of the Sun's.
+// turn: which way the globe faces when you arrive; ang: how far the camera sits from full daylight.
+interface Look {
+  radius: number;
+  /** How far the poles tip to the side, and toward the viewer. */
+  tilt: number;
+  lean?: number;
+  spin: number;
+  ang: number;
+  dist: number;
+  atmo: Triple;
+  air: number;
+  cloud: number;
+  cloudCol: Triple;
+  glow: Triple;
+  glowAmt: number;
+  dayGlow: number;
+  ring?: number;
+}
+type Paint = THREE.WebGLMultipleRenderTargets;
+type Planet = Body &
+  Look & {
+    pos: THREE.Vector3;
+    paint: Paint;
+    tiltQ: THREE.Quaternion;
+    ringN: THREE.Vector3;
+    /** Where its places are on the globe. w is how strongly each one is lit up. */
+    spots: THREE.Vector4[];
+    u: Uniforms;
+    group: THREE.Group;
+    mesh: Shaded;
+    line: PathLine;
+    spinAngle: number;
+    grow: number;
+  };
+type Comet = Mover & { emit: number; head: Shaded; line: PathLine };
+const PLANETS: (Orbit & Look)[] = [
+  {
+    key: 'yachay',
+    radius: 1.35,
+    orbit: 17,
+    ecc: 0.06,
+    inc: 3,
+    peri: 77,
+    phase: 150,
+    gm: 0.0002,
+    tilt: 6,
+    spin: 0.05,
+    ang: 64,
+    dist: 3.4,
+    atmo: [0.5, 0.74, 1.0],
+    air: 0.75,
+    cloud: 0.35,
+    cloudCol: [0.62, 0.7, 0.8],
+    glow: [0.45, 0.95, 1.0],
+    glowAmt: 2.2,
+    dayGlow: 0.4,
+  },
+  {
+    key: 'srishti',
+    radius: 1.85,
+    orbit: 26,
+    ecc: 0.02,
+    inc: 1.4,
+    peri: 131,
+    phase: 40,
+    gm: 0.0024,
+    tilt: 12,
+    spin: 0.07,
+    ang: 58,
+    dist: 3.3,
+    atmo: [0.24, 0.72, 0.95],
+    air: 1.0,
+    cloud: 0.8,
+    cloudCol: [0.76, 0.76, 0.74],
+    glow: [0.35, 1.0, 0.95],
+    glowAmt: 1.6,
+    dayGlow: 0.4,
+  },
+  {
+    key: 'afrek',
+    radius: 1.65,
+    orbit: 37,
+    ecc: 0.05,
+    inc: 1.8,
+    peri: 336,
+    phase: 214,
+    gm: 0.0012,
+    tilt: 10,
+    spin: 0.06,
+    ang: 66,
+    dist: 3.35,
+    atmo: [1.0, 0.55, 0.28],
+    air: 0.75,
+    cloud: 0.28,
+    cloudCol: [0.62, 0.42, 0.26],
+    glow: [0.35, 0.85, 1.0],
+    glowAmt: 3.6,
+    dayGlow: 0.55,
+  },
+  {
+    key: 'shigoto',
+    radius: 5.4,
+    orbit: 68,
+    ecc: 0.04,
+    inc: 1.3,
+    peri: 14,
+    phase: 158,
+    gm: 0.7,
+    tilt: 5,
+    spin: 0.09,
+    ang: 98,
+    dist: 3.2,
+    atmo: [0.45, 0.6, 0.95],
+    air: 0.7,
+    cloud: 0.42,
+    cloudCol: [0.5, 0.52, 0.56],
+    glow: [1.0, 0.6, 0.26],
+    glowAmt: 10.0,
+    dayGlow: 0.16,
+  },
+  {
+    key: 'taito',
+    radius: 4.3,
+    orbit: 91,
+    ecc: 0.045,
+    inc: 2.2,
+    peri: 92,
+    phase: 24,
+    gm: 0.16,
+    tilt: 8,
+    spin: 0.08,
+    ang: 70,
+    dist: 3.25,
+    atmo: [0.45, 0.85, 0.8],
+    air: 0.6,
+    cloud: 0.12,
+    cloudCol: [0.55, 0.62, 0.66],
+    glow: [0.85, 0.95, 0.9],
+    glowAmt: 1.5,
+    dayGlow: 0.5,
+  },
+  {
+    key: 'korero',
+    radius: 3.6,
+    orbit: 116,
+    ecc: 0.03,
+    inc: 1.6,
+    peri: 170,
+    phase: 84,
+    gm: 0.08,
+    tilt: 22,
+    lean: 12,
+    spin: 0.07,
+    ang: 60,
+    dist: 5.4,
+    atmo: [1.0, 0.68, 0.55],
+    air: 0.75,
+    cloud: 0.5,
+    cloudCol: [0.8, 0.66, 0.6],
+    glow: [1.0, 0.78, 0.45],
+    glowAmt: 6.0,
+    dayGlow: 0.6,
+    ring: 1,
+  },
+];
+const HOLE = { at: V(-400, -26, -900), rs: 12 };
+
+// ---------------------------------------------------------------- renderer
+const canvas = $<HTMLCanvasElement>('space');
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: false,
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: still,
+});
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade pass does the conversion
+renderer.toneMapping = THREE.NoToneMapping;
+const fullRatio = () => Math.min(devicePixelRatio, small ? 1.5 : 1.75);
+const pace = new Pace(fullRatio(), 0.55);
+const jobs = new Jobs();
+const quality = { high: !small };
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.12, 9000);
+const composer = new EffectComposer(
+  renderer,
+  new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: small ? 2 : 4 }),
+);
+const scenePass = new RenderPass(scene, camera);
+const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.62, 0.78, 0.92);
+const grade = new ShaderPass(
+  new THREE.ShaderMaterial({ ...GL.gradeShader, uniforms: THREE.UniformsUtils.clone(GL.gradeShader.uniforms) }),
+);
+composer.addPass(scenePass);
+composer.addPass(bloom);
+composer.addPass(grade);
+
+// ---------------------------------------------------------------- textures
+const files = ['sky', 'sun', 'moon'];
+const tex: Record<string, THREE.Texture> = {};
+let loaded = 0;
+/** Move the loading bar on. There are four pictures, one round of compiling and six worlds to paint. */
+const progress = () => $('enter').style.setProperty('--load', String(++loaded / 11));
+const loader = new THREE.TextureLoader();
+function loadPicture(name: string, ext = 'webp') {
+  return new Promise<void>((done) => {
+    const settle = () => {
+      progress();
+      done();
+    };
+    const t = loader.load(`${import.meta.env.BASE_URL}textures/${name}.${ext}`, settle, undefined, () => {
+      console.warn('Missing picture', name);
+      settle();
+    });
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping;
+    t.anisotropy = 8;
+    if (name === 'sky') {
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+    }
+    tex[name] = t;
+  });
+}
+const pictures = Promise.all([...files.map((f) => loadPicture(f)), loadPicture('saturn-ring', 'png')]);
+tex['saturn-ring'].wrapS = THREE.ClampToEdgeWrapping;
+
+// ---------------------------------------------------------------- shared uniforms
+const U = {
+  uTime: { value: 0 },
+  uPower: { value: 1 },
+  uPix: { value: 0.001 },
+  uFlare: { value: 0 },
+  uScale: { value: 800 },
+  uFill: { value: 0 },
+};
+const skyRot = new THREE.Matrix3().setFromMatrix4(
+  new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.42, 0.38, -0.52)),
+);
+const skyU = { uSky: { value: tex.sky }, uSkyRot: { value: skyRot }, uPix: U.uPix, uTime: U.uTime };
+const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(8000, 32, 20),
+  new THREE.ShaderMaterial({ ...GL.skyShader, uniforms: skyU, side: THREE.BackSide, depthWrite: false }),
+);
+sky.renderOrder = -10;
+scene.add(sky);
+
+// ---------------------------------------------------------------- black hole
+const holeTilt = (() => {
+  const y = V(0.3, 0.945, 0.13).normalize(),
+    x = V(1, 0, 0).addScaledVector(y, -y.x).normalize(),
+    z = V().crossVectors(x, y);
+  return new THREE.Matrix3().set(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z); // world to disc
+})();
+const holeU = {
+  ...skyU,
+  uCentre: { value: HOLE.at },
+  uRs: { value: HOLE.rs },
+  uTilt: { value: holeTilt },
+  uSignal: { value: 0 },
+};
+const hole = new THREE.Mesh(
+  new THREE.SphereGeometry(HOLE.rs * 14.06, 48, 32),
+  new THREE.ShaderMaterial({
+    ...GL.blackHoleShader,
+    uniforms: holeU,
+    defines: { STEPS: small ? 110 : 190 },
+    side: THREE.BackSide,
+    depthWrite: false,
+  }),
+);
+hole.position.copy(HOLE.at);
+hole.renderOrder = -5;
+scene.add(hole);
+
+// ---------------------------------------------------------------- Sun
+const sun = new THREE.Mesh(
+  new THREE.SphereGeometry(SUN_RADIUS, 96, 64),
+  new THREE.ShaderMaterial({
+    ...GL.sunShader,
+    uniforms: { uMap: { value: tex.sun }, uTime: U.uTime, uPower: U.uPower, uFlare: U.uFlare },
+  }),
+);
+const corona = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.ShaderMaterial({
+    ...GL.coronaShader,
+    uniforms: {
+      uTime: U.uTime,
+      uPower: U.uPower,
+      uFlare: U.uFlare,
+      uSun: { value: SUN_RADIUS },
+      uSize: { value: SUN_RADIUS * 9 },
+    },
+    ...additive,
+  }),
+);
+corona.frustumCulled = false;
+corona.renderOrder = 4;
+scene.add(sun, corona);
+
+// ---------------------------------------------------------------- planets
+const gravity = new Gravity<Planet, Comet>(PLANETS, small ? 1100 : 2800);
+const ORBIT_POINTS = 260;
+const orbitT = new Float32Array(ORBIT_POINTS).map((_, i) => i / (ORBIT_POINTS - 1));
+function pathLine(color: THREE.Color, points = ORBIT_POINTS, t: Float32Array = orbitT): PathLine {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(points * 3), 3));
+  g.setAttribute('aT', new THREE.BufferAttribute(t, 1));
+  const line = new THREE.Line(
+    g,
+    new THREE.ShaderMaterial({
+      ...GL.orbitShader,
+      uniforms: { uColor: { value: color }, uAlpha: { value: 0.5 } },
+      ...additive,
+    }),
+  );
+  line.frustumCulled = false;
+  line.renderOrder = 2;
+  scene.add(line);
+  return line;
+}
+
+const pointsOf = (line: PathLine) => line.geometry.attributes.position.array as Float32Array;
+
+const painter = new Painter(renderer);
+/** Look something up by a key that comes from our own content, so it is always there. */
+const world = (key: string) => WORLDS.find((w) => w.key === key)!;
+const landAt = (key: string) => world(key) as Land;
+// Each world is painted at a modest size. The one being visited is painted again, larger.
+const sharp = small ? null : painter.target(4096);
+let sharpFor: string | null = null;
+
+for (const p of gravity.planets) {
+  const w = landAt(p.key);
+  p.pos = V(...p.r);
+  p.paint = painter.target(small ? 1024 : 2048); // painted while the page loads
+  const atmo = { value: V(...p.atmo) },
+    centre = { value: p.pos };
+  p.tiltQ = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(((p.lean || 0) * Math.PI) / 180, 0, (-p.tilt * Math.PI) / 180),
+  );
+  p.ringN = V(0, 1, 0).applyQuaternion(p.tiltQ);
+  p.spots = w.places.map((q) => {
+    const d = direction(q.lat, q.lon);
+    return new THREE.Vector4(d.x, d.y, d.z, 0);
+  });
+  p.u = {
+    uMap: { value: p.paint.texture[0] },
+    uAux: { value: p.paint.texture[1] },
+    uRing: { value: tex['saturn-ring'] },
+    uHasRing: { value: p.ring ? 1 : 0 },
+    uRingN: { value: p.ringN },
+    uTime: U.uTime,
+    uPower: U.uPower,
+    uFill: U.uFill,
+    uRadius: { value: p.radius },
+    uCentre: centre,
+    uAtmo: atmo,
+    uAtmoAmt: { value: p.air },
+    uCloud: { value: p.cloud },
+    uCloudCol: { value: V(...p.cloudCol) },
+    uGlowCol: { value: V(...p.glow) },
+    uGlowAmt: { value: p.glowAmt },
+    uDayGlow: { value: p.dayGlow },
+    uSpot: { value: Array.from({ length: 6 }, (_, i) => p.spots[i] || new THREE.Vector4(0, 1, 0, 0)) },
+    uCount: { value: p.spots.length },
+    uHit: { value: 0 },
+    uHitDir: { value: V(0, 1, 0) },
+    uObjToWorld: { value: new THREE.Matrix3() },
+  };
+  p.group = new THREE.Group();
+  p.mesh = new THREE.Mesh(
+    new THREE.SphereGeometry(p.radius, 128, 80),
+    new THREE.ShaderMaterial({ ...globeShader, uniforms: p.u }),
+  );
+  p.group.add(p.mesh);
+  const outer = p.radius * (p.radius > 3 ? 1.06 : 1.11);
+  const air = new THREE.Mesh(
+    new THREE.SphereGeometry(outer, 72, 48),
+    new THREE.ShaderMaterial({
+      ...GL.airShader,
+      uniforms: {
+        uCentre: centre,
+        uAtmo: atmo,
+        uRadius: { value: p.radius },
+        uOuter: { value: outer },
+        uAtmoAmt: { value: p.air },
+        uPower: U.uPower,
+      },
+      side: THREE.BackSide,
+      ...additive,
+    }),
+  );
+  air.renderOrder = 3;
+  p.group.add(air);
+  if (p.ring) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(p.radius * 1.235, p.radius * 2.27, 220, 1).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        ...GL.ringShader,
+        uniforms: {
+          uCentre: centre,
+          uRingN: { value: p.ringN },
+          uRadius: { value: p.radius },
+          uPower: U.uPower,
+          uFaint: { value: 0 },
+          uTime: U.uTime,
+          uRing: { value: tex['saturn-ring'] },
+        },
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }),
+    );
+    ring.quaternion.copy(p.tiltQ);
+    ring.renderOrder = 3;
+    p.group.add(ring);
+  }
+  p.line = pathLine(new THREE.Color(w.color).convertSRGBToLinear());
+  p.spinAngle = Math.random() * 6;
+  p.grow = 1;
+  scene.add(p.group);
+}
+const byKey = Object.fromEntries(gravity.planets.map((p) => [p.key, p]));
+function sharpen(key: string) {
+  if (!sharp || sharpFor === key || !byKey[key]) return;
+  const wear = (k: string, paint: Paint) => {
+    byKey[k].u.uMap.value = paint.texture[0];
+    byKey[k].u.uAux.value = paint.texture[1];
+  };
+  if (sharpFor) wear(sharpFor, byKey[sharpFor].paint);
+  sharpFor = key;
+  const wanted = () => sharpFor === key;
+  jobs.add([...painter.paint(world(key), sharp, 512, wanted), () => wanted() && wear(key, sharp)]);
+  if (still) jobs.flush();
+}
+
+// One moon, riding along with the ocean world.
+const moonU = { uMap: { value: tex.moon }, uPower: U.uPower, uFill: U.uFill, uCentre: { value: V() } };
+const moon = new THREE.Mesh(
+  new THREE.SphereGeometry(0.47, 48, 32),
+  new THREE.ShaderMaterial({ ...GL.moonShader, uniforms: moonU }),
+);
+scene.add(moon);
+
+// ---------------------------------------------------------------- asteroid belt
+const rocks = (() => {
+  const base = new THREE.IcosahedronGeometry(1, 1),
+    pos = base.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const v = V().fromBufferAttribute(pos, i),
+      k = 0.78 + 0.34 * Math.abs(Math.sin(v.x * 7.1 + v.y * 3.7) * Math.cos(v.z * 5.3 + v.y * 2.1));
+    pos.setXYZ(i, v.x * k, v.y * k, v.z * k);
+  }
+  base.computeVertexNormals();
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', pos);
+  g.setAttribute('normal', base.attributes.normal);
+  const seeds = new Float32Array(gravity.beltCount * 4).map((_, i) =>
+    i % 4 === 3 ? 0.05 + 0.34 * Math.random() ** 5 + 0.05 * Math.random() : Math.random(),
+  );
+  g.setAttribute('iPos', new THREE.InstancedBufferAttribute(gravity.beltPos, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('iSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  g.instanceCount = gravity.beltCount;
+  const m = new THREE.Mesh(
+    g,
+    new THREE.ShaderMaterial({ ...GL.rockShader, uniforms: { uTime: U.uTime, uPower: U.uPower, uFill: U.uFill } }),
+  );
+  m.frustumCulled = false;
+  scene.add(m);
+  return m;
+})();
+
+// ---------------------------------------------------------------- dust and sparks
+const dustU = {
+  uCam: { value: V() },
+  uVel: { value: V() },
+  uBox: { value: 90 },
+  uTint: { value: new THREE.Color(1, 0.8, 0.58) },
+};
+{
+  const n = small ? 500 : 1300,
+    p = new Float32Array(n * 6),
+    e = new Float32Array(n * 2),
+    s = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const a = [Math.random(), Math.random(), Math.random()],
+      k = Math.random();
+    p.set(a, i * 6);
+    p.set(a, i * 6 + 3);
+    e[i * 2 + 1] = 1;
+    s[i * 2] = s[i * 2 + 1] = k;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(s, 1));
+  const dust = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...GL.dustShader, uniforms: dustU, ...additive }));
+  dust.frustumCulled = false;
+  dust.renderOrder = 5;
+  scene.add(dust);
+}
+
+// Comet tails, impacts and flares share one pool of particles. Dust grains feel the
+// Sun's gravity and its light pushing back; "beta" is the ratio of the two.
+const sparks = (() => {
+  const n = small ? 3500 : 9000;
+  const s = {
+    n,
+    next: 0,
+    alive: 0,
+    geometry: new THREE.BufferGeometry(),
+    pos: new Float32Array(n * 3),
+    vel: new Float32Array(n * 3),
+    col: new Float32Array(n * 4),
+    size: new Float32Array(n),
+    life: new Float32Array(n),
+    span: new Float32Array(n),
+    beta: new Float32Array(n),
+    peak: new Float32Array(n),
+  };
+  const g = s.geometry;
+  g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3));
+  g.setAttribute('aCol', new THREE.BufferAttribute(s.col, 4));
+  g.setAttribute('aSize', new THREE.BufferAttribute(s.size, 1));
+  const m = new THREE.Points(
+    g,
+    new THREE.ShaderMaterial({ ...GL.sparkShader, uniforms: { uScale: U.uScale }, ...additive }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 6;
+  scene.add(m);
+  return s;
+})();
+function spark(r: Triple, v: Triple, color: Triple, size: number, span: number, beta: number, bright: number) {
+  const i = sparks.next;
+  sparks.next = (i + 1) % sparks.n;
+  sparks.pos.set(r, i * 3);
+  sparks.vel.set(v, i * 3);
+  sparks.col.set(color, i * 4);
+  sparks.alive++;
+  sparks.size[i] = size;
+  sparks.life[i] = sparks.span[i] = span;
+  sparks.beta[i] = beta;
+  sparks.peak[i] = bright;
+}
+function moveSparks(dt: number) {
+  if (!sparks.alive) return;
+  const { pos: P, vel: W, col, size, life, span, beta, peak } = sparks,
+    gm = 735 * gravity.sun;
+  sparks.alive = 0;
+  for (let i = 0; i < sparks.n; i++) {
+    if (life[i] <= 0) continue;
+    sparks.alive++;
+    life[i] -= dt;
+    const j = i * 3,
+      k = Math.max(0, life[i] / span[i]);
+    const d2 = P[j] ** 2 + P[j + 1] ** 2 + P[j + 2] ** 2 + 6,
+      s = (gm * (beta[i] - 1) * dt) / (d2 * Math.sqrt(d2));
+    W[j] += P[j] * s;
+    W[j + 1] += P[j + 1] * s;
+    W[j + 2] += P[j + 2] * s;
+    P[j] += W[j] * dt;
+    P[j + 1] += W[j + 1] * dt;
+    P[j + 2] += W[j + 2] * dt;
+    size[i] += dt * 0.14;
+    col[i * 4 + 3] = peak[i] * k * k * Math.min(1, (1 - k) * 14 + 0.15);
+  }
+  for (const a of ['position', 'aCol', 'aSize']) sparks.geometry.attributes[a].needsUpdate = true;
+}
+
+function glow(color: Triple, size: number, amt: number): Shaded {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShaderMaterial({
+      ...GL.glowShader,
+      uniforms: { uColor: { value: new THREE.Color(...color) }, uSize: { value: size }, uAmt: { value: amt } },
+      ...additive,
+    }),
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 7;
+  scene.add(m);
+  return m;
+}
+
+// ---------------------------------------------------------------- comets
+const rnd = (k: number) => (Math.random() - 0.5) * k;
+function addComet(r: Triple, v: Triple) {
+  if (gravity.comets.length >= 7) dropComet(gravity.comets.shift()!);
+  const c: Comet = {
+    r: [...r],
+    v: [...v],
+    a: gravity.pull(r, null),
+    emit: 0,
+    head: glow([0.72, 0.9, 1], 3.4, 1.5),
+    line: pathLine(new THREE.Color(0.35, 0.62, 0.85)),
+  };
+  c.line.material.uniforms.uAlpha.value = 0.22;
+  gravity.comets.push(c);
+  return c;
+}
+function dropComet(c: Comet) {
+  for (const o of [c.head, c.line]) {
+    scene.remove(o);
+    o.geometry.dispose();
+    o.material.dispose();
+  }
+}
+function shed(c: Comet, dt: number) {
+  const d = Math.hypot(...c.r),
+    heat = clamp((58 / d) ** 1.6, 0.12, 5);
+  c.head.position.set(...c.r);
+  c.head.material.uniforms.uAmt.value = 0.7 + heat * 0.45;
+  c.head.material.uniforms.uSize.value = 1.9 + heat * 0.55;
+  gravity.orbitPoints(c, pointsOf(c.line), ORBIT_POINTS);
+  c.line.geometry.attributes.position.needsUpdate = true;
+  c.emit += dt * (110 + 210 * heat) * (small ? 0.4 : 1);
+  while (c.emit > 1) {
+    c.emit--;
+    const back = Math.random() * dt,
+      at = c.r.map((q, i) => q - c.v[i] * back + rnd(0.16)) as Triple;
+    if (Math.random() < 0.62)
+      spark(
+        at,
+        c.v.map((q) => q + rnd(0.75)) as Triple,
+        [1, 0.78, 0.5],
+        0.42 + Math.random() * 0.3,
+        3.2 + Math.random() * 2.4,
+        2.2 + Math.random() * 3.2,
+        0.3 + heat * 0.09,
+      );
+    else
+      spark(
+        at,
+        c.v.map((q) => q + rnd(0.22)) as Triple,
+        [0.32, 0.62, 1],
+        0.4,
+        3 + Math.random() * 1.6,
+        20,
+        0.3 + heat * 0.12,
+      );
+  }
+}
+function impact(c: { r: Triple }, body: Planet | 'sun') {
+  const at = V(...c.r),
+    p = body === 'sun' ? null : body;
+  const out = p ? at.clone().sub(p.pos).normalize() : at.clone().normalize();
+  const from = (p ? p.pos.clone() : V()).addScaledVector(out, (p ? p.radius : SUN_RADIUS) * 1.02),
+    base: Triple = p ? p.v : [0, 0, 0];
+  for (let i = 0; i < (small ? 160 : 420); i++) {
+    const dir = V(rnd(2), rnd(2), rnd(2))
+      .addScaledVector(out, 1.25)
+      .normalize()
+      .multiplyScalar(1 + Math.random() ** 2 * 9);
+    spark(
+      from.toArray(),
+      [base[0] + dir.x, base[1] + dir.y, base[2] + dir.z],
+      Math.random() < 0.5 ? [1, 0.55, 0.18] : [1, 0.82, 0.5],
+      0.22 + Math.random() * 0.4,
+      0.8 + Math.random() * 2.2,
+      1,
+      0.9,
+    );
+  }
+  const flash = glow([1, 0.72, 0.4], p ? p.radius * 7 : 30, 5);
+  flash.position.copy(from);
+  animate(flash.material.uniforms.uAmt, {
+    value: 0,
+    duration: 1500,
+    ease: 'outExpo',
+    onComplete: () => {
+      scene.remove(flash);
+      flash.geometry.dispose();
+      flash.material.dispose();
+    },
+  });
+  if (p) {
+    p.u.uHitDir.value.copy(out);
+    animate(p.u.uHit, { value: [1, 0], duration: 3400, ease: 'linear' });
+    say(`Impact on ${world(p.key).name}, the world of ${world(p.key).topic.toLowerCase()}.`);
+  } else {
+    animate(U.uFlare, { value: [1, 0], duration: 2600, ease: 'outCubic' });
+    say('The comet fell into the Sun.');
+  }
+  if (!reduced) animate(shake, { amount: [1, 0], duration: 1300, ease: 'outQuad' });
+}
+
+// ---------------------------------------------------------------- camera
+const score = new Score();
+function setMode(mode: string) {
+  document.body.dataset.mode = mode;
+  score.scene(mode);
+  score.surround(mode === 'ground' ? state.mode : null);
+}
+const state = {
+  mode: 'loading',
+  /** The key of the place we are standing at, and the landmark we are looking at there. */
+  place: null as string | null,
+  spot: 0,
+  hover: null as number | null,
+  speed: 1,
+  focus: 1,
+  paused: false,
+  aiming: false,
+  elapsed: 0,
+  visited: 0,
+};
+const shake = { amount: 0 };
+const rig = { yaw: 0, pitch: 0, dist: 1, gy: 0, gp: 0, gd: 1, vy: 0, vp: 0 };
+const flight = {
+  done: Promise.resolve(),
+  on: false,
+  k: 1,
+  from: V(),
+  via: V(),
+  quat: new THREE.Quaternion(),
+  fov: 40,
+  warp: 0,
+  token: null as object | null,
+};
+const shift = { x: 0, y: 0 };
+const lens = { fade: 1, color: new THREE.Color(0) };
+const surface = { on: false, drop: 0, busy: false, ending: false, ground: null as Ground | null };
+/** The ground we are standing on. Only for use while there is one. */
+const underfoot = () => surface.ground!;
+const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
+const inner = { on: false, world: null as Inside | null, last: null as number | null }; // inside the black hole
+/** What is in the hole. Only for use once it has been entered. */
+const insides = () => inner.world!;
+const plunge = { k: 0 };
+const ship = new Ship({ scene, gravity, hole: HOLE, sunRadius: SUN_RADIUS, glow, spark, pathLine, power: U.uPower });
+const grounds = new Map<string, Ground>();
+const narrow = () => innerWidth <= 760;
+const placeOf = (w: Land, key: string) => w.places.find((p) => p.key === key)!;
+/** The world we are on, and the place we are at. */
+const here = () => {
+  const w = landAt(state.mode);
+  return { w, place: placeOf(w, state.place!) };
+};
+type Site = { name: string; text?: string };
+/** Landmarks on the ground at a place. On a shared coast, the places themselves are the landmarks. */
+const landmarks = (w: Land, place: Place): Site[] => (w.shared ? w.places.map(({ name }) => ({ name })) : place.spots!);
+/** Everyone at a place who has something to say. On a shared coast, that is everyone at all of them. */
+const locals = (w: Land, place: Place) => (w.shared ? w.places.flatMap((p) => p.folk) : place.folk);
+function groundFor(w: Land, place: Place) {
+  const id = w.shared ? w.key : place.key;
+  if (grounds.has(id)) {
+    const g = grounds.get(id)!;
+    grounds.delete(id);
+    grounds.set(id, g);
+  } // the latest one used goes last
+  else {
+    const old = [...grounds].find(([, g]) => g !== surface.ground && g.settled);
+    if (grounds.size >= (small ? 2 : 4) && old) {
+      old[1].dispose();
+      grounds.delete(old[0]);
+    }
+    const spots = landmarks(w, place).map((s, i) => ({ name: s.name, at: place.at?.[i] })),
+      i = w.places.indexOf(place);
+    grounds.set(
+      id,
+      new Ground(
+        w.key,
+        {
+          spots,
+          tints: w.shared ? w.places.map((p) => p.tint) : [place.tint],
+          seed: w.shared ? 0 : i,
+          style: i,
+          small: place.key === 'feedants',
+          folk: locals(w, place),
+        },
+        tex.moon,
+        quality.high,
+      ),
+    );
+  }
+  return grounds.get(id)!;
+}
+const rehearsal = new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatType, samples: small ? 2 : 4 });
+/**
+ * Get a place ready to be seen: compile its shaders in the background, work out its terrain, and draw it once
+ * out of sight so that everything is on the graphics card. Landing without this would stop the picture dead.
+ */
+function prepare(w: Land, place: Place): Promise<void> {
+  const g = groundFor(w, place);
+  return (g.ready ||= (async () => {
+    // Browsers without background compiling do it at the first drawing instead, which is why things are drawn one by one.
+    if (!still && renderer.extensions.has('KHR_parallel_shader_compile')) await within(8000, g.compile(renderer));
+    const all = [...g.scene.children];
+    const rehearse = (one: THREE.Object3D) => () => {
+      for (const o of all) o.visible = o === one;
+      g.update(0, 0, 0, rig, 0, narrow(), true);
+      renderer.setRenderTarget(rehearsal);
+      renderer.render(g.scene, g.camera);
+      renderer.setRenderTarget(null);
+      for (const o of all) o.visible = true;
+    };
+    const done = jobs.add([...g.bake(renderer), ...all.map(rehearse)]);
+    if (still) jobs.flush();
+    await done;
+    g.settled = true;
+  })());
+}
+/** While someone reads about a world, get its places ready one at a time. */
+async function prepareAhead(key: string) {
+  for (const place of world(key).places?.slice(0, small ? 1 : 4) ?? []) {
+    await wait(400);
+    if (state.mode !== key || state.place || surface.busy) return;
+    await prepare(landAt(key), place);
+  }
+}
+/** Wait for a place, using a black screen to work faster. */
+async function readyToLand(w: Land, place: Place) {
+  jobs.rate = 4;
+  await prepare(w, place);
+  jobs.rate = 1;
+}
+const HOLE_BASE = Math.atan2(HOLE.at.x, HOLE.at.z); // looks at the hole with our Sun behind it
+
+/** Where the camera wants to be for a place, given how far the visitor has turned and zoomed. */
+function view(mode: string) {
+  if (mode === 'ship') return ship.chase(0, narrow());
+  const tall = innerWidth / innerHeight < 0.9;
+  let centre = V(),
+    az = rig.yaw,
+    pitch = rig.pitch,
+    dist = rig.dist,
+    roll = 0,
+    sx = 0,
+    sy = 0;
+  if (mode === 'overview') {
+    az += 0.12;
+    pitch += 0.3;
+    dist *= tall ? 285 : 150;
+    sy = tall ? 0.05 : 0.015;
+  } else if (mode === 'intro') {
+    centre = HOLE.at;
+    az += HOLE_BASE + 0.42;
+    pitch += 0.11;
+    dist *= HOLE.rs * (tall ? 30 : 18.5);
+    roll = -0.16;
+    sy = tall ? 0.12 : 0.12;
+    sx = tall ? 0 : -0.13;
+  } else if (mode === 'hole') {
+    centre = HOLE.at;
+    az += HOLE_BASE + 2.7;
+    pitch += 0.26;
+    dist *= HOLE.rs * (tall ? 33 : 21);
+    roll = 0.14;
+  } else if (mode === 'sun') {
+    az += 0.7;
+    pitch += 0.1;
+    dist *= SUN_RADIUS * 4.1;
+  } else {
+    const p = byKey[mode];
+    centre = p.pos;
+    az += Math.atan2(-p.pos.x, -p.pos.z) - (p.ang * Math.PI) / 180;
+    if (p.ring) {
+      // Always look from just above the ring plane, wherever Saturn is on its orbit.
+      const n = p.ringN,
+        across = n.x * Math.sin(az) + n.z * Math.cos(az);
+      pitch += Math.asin(0.25 / Math.hypot(across, n.y)) - Math.atan2(across, n.y);
+    } else pitch += 0.08;
+    dist *= p.radius * p.dist;
+  }
+  if (!['overview', 'intro'].includes(mode)) {
+    if (narrow()) {
+      sy = 0.24;
+      dist *= 1.75;
+    } else {
+      sx = -0.19;
+      if (tall) dist *= 1.5;
+    }
+  }
+  pitch = clamp(pitch, -1.45, 1.45);
+  const pos = V(Math.sin(az) * Math.cos(pitch), Math.sin(pitch), Math.cos(az) * Math.cos(pitch))
+    .multiplyScalar(dist)
+    .add(centre);
+  const quat = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, centre, V(0, 1, 0)));
+  if (roll) quat.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), roll));
+  return { pos, quat, fov: 40, sx, sy, centre };
+}
+
+function resetRig(k = 1) {
+  Object.assign(rig, { yaw: 0, pitch: 0, dist: k, gy: 0, gp: 0, gd: 1, vy: 0, vp: 0 });
+}
+
+interface Trip {
+  seconds?: number;
+  instant?: boolean;
+  /** Leave the ship, where going somewhere would otherwise set its course. */
+  leave?: boolean;
+}
+function fly(mode: string, { seconds, instant }: Trip = {}): Promise<void> {
+  const start = { pos: camera.position.clone(), quat: camera.quaternion.clone() },
+    leavingHole = state.mode === 'intro';
+  setPace(mode === 'hole' ? 'hole' : 'space'); // the black hole asks far more of a device than the planets do
+  state.mode = mode;
+  resetRig();
+  const end = view(mode),
+    span = start.pos.distanceTo(end.pos);
+  flight.from.copy(start.pos);
+  flight.quat.copy(start.quat);
+  flight.fov = camera.fov;
+  // Lift the path over the middle so no flight goes through the Sun, or through the hole.
+  const mid = start.pos.clone().lerp(end.pos, 0.5),
+    away = clamp(1 - mid.length() / 60, 0, 1);
+  flight.via.copy(mid).add(V(0, span * 0.1 + away * 34, 0));
+  if (mid.length() < 60)
+    flight.via.add(
+      mid
+        .clone()
+        .setY(0)
+        .normalize()
+        .multiplyScalar(away * 30),
+    );
+  if (leavingHole)
+    flight.via
+      .copy(HOLE.at)
+      .add(V(0, HOLE.rs * 7, 0))
+      .lerp(end.pos, 0.22);
+  if (mode === 'hole')
+    flight.via
+      .copy(end.pos)
+      .lerp(start.pos, 0.35)
+      .add(V(0, 90, 0));
+  flight.warp = clamp(span / 700, 0.05, 1);
+  if (instant || reduced) {
+    flight.on = false;
+    flight.k = 1;
+    document.body.classList.remove('flying');
+    if (reduced && !instant) animate(lens, { fade: [1, 0], duration: 500, ease: 'outQuad' });
+    return Promise.resolve();
+  }
+  flight.on = true;
+  flight.k = 0;
+  document.body.classList.add('flying');
+  const token = (flight.token = {});
+  return (flight.done = new Promise<void>((done) => {
+    animate(flight, {
+      k: [0, 1],
+      duration: 1000 * (seconds || clamp(2.4 + span / 230, 2.6, 6.2)),
+      ease: 'inOutQuart',
+      onComplete: () => {
+        if (flight.token === token) {
+          flight.on = false;
+          document.body.classList.remove('flying');
+          done();
+        }
+      },
+    });
+  }));
+}
+
+const camPrev = V(),
+  velocity = V();
+function moveCamera(dt: number) {
+  if (surface.on || inner.on) return;
+  rig.gy += rig.vy * dt;
+  rig.gp += rig.vp * dt;
+  const drag = Math.exp(-dt * 3.2);
+  rig.vy *= drag;
+  rig.vp *= drag;
+  if (state.mode === 'overview' && !reduced && !state.aiming) rig.gy += dt * 0.012;
+  if (state.mode === 'intro' && !reduced) rig.gy = Math.sin(state.elapsed * 0.07) * 0.3;
+  if (state.mode === 'hole' && !reduced) rig.gy += dt * 0.01;
+  const ease = 1 - Math.exp(-dt * 7);
+  rig.yaw += (rig.gy - rig.yaw) * ease;
+  rig.pitch += (rig.gp - rig.pitch) * ease;
+  rig.dist += (rig.gd - rig.dist) * ease;
+  const to = state.mode === 'ship' ? ship.chase(dt, narrow()) : view(state.mode),
+    k = flight.on ? flight.k : 1;
+  if (k < 1) {
+    const a = (1 - k) * (1 - k),
+      b = 2 * k * (1 - k),
+      c = k * k;
+    camera.position
+      .set(0, 0, 0)
+      .addScaledVector(flight.from, a)
+      .addScaledVector(flight.via, b)
+      .addScaledVector(to.pos, c);
+    camera.quaternion.copy(flight.quat).slerp(to.quat, smooth(k, 0.02, 0.86));
+  } else {
+    camera.position.copy(to.pos);
+    camera.quaternion.copy(to.quat);
+  }
+  if (plunge.k > 0) camera.position.lerp(HOLE.at, plunge.k * plunge.k * 0.955);
+  if (dive.k > 0 && dive.at && byKey[state.mode]) {
+    // falling toward the chosen place
+    const p = byKey[state.mode],
+      n = V(dive.at.x, dive.at.y, dive.at.z).applyQuaternion(p.mesh.quaternion),
+      over = n
+        .clone()
+        .multiplyScalar(p.radius * 1.12)
+        .add(p.pos),
+      q = dive.k * dive.k;
+    camera.position.lerp(over, q);
+    const face = new THREE.Quaternion().setFromRotationMatrix(
+      new THREE.Matrix4().lookAt(camera.position, n.multiplyScalar(p.radius).add(p.pos), V(0, 1, 0)),
+    );
+    camera.quaternion.slerp(face, smooth(dive.k, 0, 0.7));
+  }
+  const pace = Math.sin(Math.PI * k) ** 2 * flight.warp;
+  camera.fov = lerp(flight.fov, to.fov, k) + pace * 26 + plunge.k * 34;
+  grade.uniforms.uWarp.value = Math.max(
+    pace * 0.85,
+    plunge.k * 0.9,
+    state.mode === 'ship' && !reduced ? smooth(ship.speed, 26, 150) * 0.6 : 0,
+  );
+  if (shake.amount > 0) {
+    camera.rotateX(rnd(0.012) * shake.amount);
+    camera.rotateY(rnd(0.012) * shake.amount);
+  }
+  const q = flight.on || still ? (still ? 1 : 1 - Math.exp(-dt * 2.4)) : 1 - Math.exp(-dt * 5);
+  shift.x += (to.sx - shift.x) * q;
+  shift.y += (to.sy - shift.y) * q;
+  camera.setViewOffset(innerWidth, innerHeight, shift.x * innerWidth, shift.y * innerHeight, innerWidth, innerHeight);
+  camera.updateMatrixWorld();
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  // A cut to a new place is not movement, so it must not streak the dust.
+  if (camPrev.distanceTo(camera.position) > 120) velocity.set(0, 0, 0);
+  else if (dt > 0)
+    velocity.lerp(
+      camera.position
+        .clone()
+        .sub(camPrev)
+        .multiplyScalar(0.1 / Math.max(dt, 0.008)),
+      0.3,
+    );
+  camPrev.copy(camera.position);
+  dustU.uCam.value.copy(camera.position);
+  dustU.uVel.value.copy(velocity).clampLength(0.05, 4.5);
+  // Expose for the subject: stop down near the Sun and the black hole.
+  const nearSun = 1 - smooth(camera.position.length(), 14, 60);
+  grade.uniforms.uExposure.value = lerp(1.05, 0.4, nearSun);
+}
+
+// ---------------------------------------------------------------- travel
+let panelTimer: Timer;
+/** Go to the whole system ('overview'), or to a world. */
+async function go(key: string, opts: Trip = {}): Promise<void> {
+  if (film.on) return endVoyage(key);
+  if (state.mode === 'ship' && key !== 'overview' && !opts.leave) return setCourse(key);
+  if (inner.on) {
+    if (surface.busy) return;
+    await leaveInside();
+    if (key === 'hole') return arrive('hole', 0);
+  }
+  if (surface.busy || (state.mode === key && !flight.on && !state.place)) return;
+  cancelAim();
+  closePanel();
+  say('');
+  if (state.place) {
+    const from = state.mode,
+      aboard = ship.docked === from && key === from;
+    await leaveGround(opts.instant, aboard);
+    if (aboard) return say('Back at the controls.', 3000);
+    if (key === from) return arrive(key, 0);
+  }
+  if (state.mode === 'ship') leaveShip();
+  ship.docked = null;
+  markNav(key);
+  sharpen(key);
+  setMode(key);
+  const arrived = fly(key, opts);
+  const seconds = flight.on ? clamp(2.4 + flight.from.distanceTo(view(key).pos) / 230, 2.6, 6.2) : 0;
+  if (key !== 'overview') arrive(key, seconds * 620);
+  await arrived;
+  if (key === 'overview' && state.mode === key) {
+    $('lab').hidden = false;
+    if (state.visited++ === 0)
+      say(
+        small
+          ? 'Drag to look around. Tap a world to visit.'
+          : 'Drag to look around, scroll to move closer, click a world to visit.',
+      );
+  }
+}
+function arrive(key: string, wait: number) {
+  clearTimeout(panelTimer);
+  panelTimer = setTimeout(() => {
+    if (state.mode !== key || state.place) return;
+    openPanel(key);
+    if (!still) flight.done.then(() => prepareAhead(key));
+  }, wait);
+}
+
+const EXPOSURE: Record<string, number> = { srishti: 0.88, korero: 0.86, yachay: 1.15 };
+/** Show the ground of a place in place of open space. */
+function standOn(w: Land, place: Place, spot = 0) {
+  state.place = place.key;
+  state.spot = spot;
+  state.hover = null;
+  const g = (surface.ground = groundFor(w, place));
+  if (!g.baked) g.bake(renderer).forEach((slice) => slice());
+  setPace(`ground ${w.key}`);
+  surface.on = true;
+  scenePass.scene = g.scene;
+  scenePass.camera = g.camera;
+  g.camera.aspect = innerWidth / innerHeight;
+  Object.assign(rig, { yaw: 0, pitch: 0, gy: 0, gp: 0, vy: 0, vp: 0 });
+  endDive();
+  grade.uniforms.uExposure.value = EXPOSURE[w.key] ?? 0.95;
+  grade.uniforms.uWarp.value = 0;
+}
+function standOff() {
+  setPace('space');
+  surface.on = false;
+  surface.busy = surface.ending = false;
+  surface.drop = 0;
+  state.place = null;
+  if (surface.ground) surface.ground.focus = null;
+  scenePass.scene = scene;
+  scenePass.camera = camera;
+}
+/** Put the camera where it belongs, with no flight in between. */
+function cutTo(mode: string) {
+  flight.on = false;
+  flight.k = 1;
+  flight.token = null;
+  document.body.classList.remove('flying');
+  state.mode = mode;
+  endDive();
+  resetRig();
+  const v = view(mode);
+  camera.position.copy(v.pos);
+  camera.quaternion.copy(v.quat);
+  camPrev.copy(v.pos);
+}
+
+/** Drop from orbit to a place on the world we are at. */
+async function land(worldKey: string, placeKey: string, { instant, spot }: { instant?: boolean; spot?: number } = {}) {
+  if (surface.busy) return;
+  const w = landAt(worldKey),
+    place = placeOf(w, placeKey),
+    at = w.shared ? w.places.indexOf(place) + 1 : spot || 0;
+  if (state.place && w.shared && state.mode === worldKey) {
+    state.place = placeKey;
+    return visitSpot(at);
+  } // already standing on that coast
+  if (state.place) {
+    surface.busy = true;
+    closePanel();
+    prepare(w, place);
+    await dim(1, 700, w.color);
+    await readyToLand(w, place);
+    surface.busy = false;
+  } else {
+    if (state.mode !== worldKey) await go(worldKey, { instant });
+    if (state.mode !== worldKey) return;
+    surface.busy = true;
+    closePanel();
+    if (!instant && !reduced) {
+      prepare(w, place);
+      document.body.classList.add('flying');
+      dive.at = byKey[worldKey].spots[w.places.indexOf(place)];
+      score.muffle(2.1);
+      dive.run = animate(dive, { k: [0, 1], duration: 1900, ease: 'inCubic' });
+      await new Promise((ok) => setTimeout(ok, 900));
+      await dim(1, 900, w.color);
+    }
+    await readyToLand(w, place);
+    surface.busy = false;
+  }
+  markNav(worldKey);
+  standOn(w, place, at);
+  if (log.earn(worldKey, place.name)) setTimeout(() => showStamp(w), instant || reduced ? 0 : 2600);
+  setMode('ground');
+  document.body.classList.remove('flying');
+  const g = underfoot(),
+    first = g.views[0];
+  g.focus = null;
+  g.eye.copy(first.eye);
+  g.aim.copy(first.aim);
+  if (instant || reduced) {
+    surface.drop = 0;
+    lens.fade = 0;
+    g.eye.copy(g.views[at].eye);
+    g.aim.copy(g.views[at].aim);
+    openPanel(worldKey, placeKey);
+    return;
+  }
+  dim(0, 2200);
+  animate(surface, { drop: [1, 0], duration: 3400, ease: 'outQuart' });
+  setTimeout(() => {
+    if (state.place === placeKey) openPanel(worldKey, placeKey);
+  }, 1300);
+}
+const dive = { k: 0, at: null as THREE.Vector4 | null, run: null as ReturnType<typeof animate> | null };
+/** Stop the fall as well as clearing it. A fall that is still running would pull the camera back down after we leave. */
+function endDive() {
+  dive.run?.cancel();
+  dive.run = null;
+  dive.k = 0;
+}
+function dim(to: number, ms: number, color?: string): Promise<void> {
+  if (color) lens.color.set(color).multiplyScalar(0.62);
+  return new Promise((done) => {
+    animate(lens, { fade: to, duration: ms, ease: to ? 'inQuad' : 'outCubic', onComplete: () => done() });
+  });
+}
+async function leaveGround(instant?: boolean, toShip?: boolean) {
+  surface.busy = true;
+  if (!instant && !reduced) {
+    animate(surface, { drop: 1, duration: 1000, ease: 'inQuad' });
+    await dim(1, 1000, world(state.mode).color);
+  }
+  const p = byKey[state.mode];
+  standOff();
+  if (toShip) {
+    ship.launch(p);
+    takeHelm();
+    state.mode = 'ship';
+  }
+  setMode(state.mode);
+  cutTo(state.mode);
+  if (instant || reduced) lens.fade = 0;
+  else {
+    rig.dist = 0.62;
+    rig.gd = 1;
+    dim(0, 1100);
+  }
+  return p;
+}
+/** Glide to a landmark. 0 is the view over the whole place. */
+function visitSpot(i: number) {
+  const { w, place } = here(),
+    all = landmarks(w, place);
+  state.spot = (i + all.length + 1) % (all.length + 1);
+  underfoot().focus = null;
+  hush();
+  talk.next = state.elapsed + 5;
+  if (w.shared && state.spot > 0) {
+    state.place = w.places[state.spot - 1].key;
+    openPanel(w.key, state.place, true);
+  }
+  Object.assign(rig, { gy: 0, gp: 0 });
+  showSpot();
+}
+
+// ---------------------------------------------------------------- words on screen
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text) n.textContent = text;
+  return n;
+};
+function list(cls: string, items: HTMLElement[]) {
+  const ul = el('ul', cls);
+  for (const i of items) ul.append(i);
+  return ul;
+}
+
+function button(cls: string, text: string, act: () => void) {
+  const b = el('button', cls, text);
+  b.addEventListener('click', act);
+  return b;
+}
+/** The words for a world, or for one place on it. */
+function openPanel(key: string, placeKey?: string, quiet?: boolean) {
+  const w = world(key),
+    place = placeKey ? placeOf(w as Land, placeKey) : null,
+    s: Partial<World> & { lead: string } = place || w,
+    panel = $('panel'),
+    box = el('div');
+  panel.style.setProperty('--tone', place ? place.tint : w.color);
+  if (place) {
+    const up = button('where up', `${w.name}: ${w.topic}`, () => go(key));
+    up.title = 'Back to orbit';
+    box.append(up);
+  } else box.append(el('p', 'where', w.topic));
+  const h = el('h2'),
+    title = place ? place.title || place.name : w.name;
+  h.setAttribute('aria-label', title);
+  if (!place) h.className = 'world';
+  title.split(' ').forEach((t, i) => {
+    if (i) h.append(' ');
+    const x = el('span', 'w', t);
+    x.ariaHidden = 'true';
+    h.append(x);
+  });
+  box.append(h);
+  if (!place) box.append(el('p', 'word', w.word));
+  else if (place.title) box.append(el('p', 'word', place.name));
+  box.append(el('p', 'lead', s.lead));
+  if (s.stats)
+    box.append(
+      list(
+        s.hero ? 'stats hero' : 'stats',
+        s.stats.map(([n, t]) => {
+          const li = el('li');
+          li.append(el('span', 'big', n), el('span', '', t));
+          return li;
+        }),
+      ),
+    );
+  if (s.blanks)
+    box.append(
+      list(
+        'blanks',
+        s.blanks.map((b) => {
+          const li = el('li');
+          li.append(el('span', '', b), el('em', '', 'To be added'));
+          return li;
+        }),
+      ),
+    );
+  if (!place && w.places)
+    box.append(
+      list(
+        'places',
+        w.places.map((p, i) => {
+          const li = el('li'),
+            b = button('', '', () => land(key, p.key));
+          b.style.setProperty('--tone', p.tint);
+          b.append(el('b', '', p.name), el('span', '', p.kind));
+          b.addEventListener('pointerenter', () => {
+            state.hover = i;
+          });
+          b.addEventListener('focus', () => {
+            state.hover = i;
+          });
+          b.addEventListener('pointerleave', () => {
+            state.hover = null;
+          });
+          b.addEventListener('blur', () => {
+            state.hover = null;
+          });
+          li.append(b);
+          return li;
+        }),
+      ),
+    );
+  if (s.custom) {
+    const c = el('div', 'custom'),
+      t = el('p');
+    t.append(el('b', '', s.custom.word), el('span', '', s.custom.means));
+    c.append(t, el('p', '', s.custom.text));
+    box.append(c);
+  }
+  if (place)
+    box.append(
+      list(
+        'spots',
+        landmarks(w as Land, place).map((p, i) => {
+          const li = el('li'),
+            b = button('', p.name, () => visitSpot(state.spot === i + 1 && !w.shared ? 0 : i + 1));
+          li.append(b);
+          if (p.text) li.append(el('p', '', p.text));
+          return li;
+        }),
+      ),
+    );
+  if (key === 'hole') {
+    const d = el('div', 'secret'),
+      left = log.worlds.length - log.size;
+    if (log.complete)
+      d.append(
+        el('p', '', 'Every stamp is in your log, so the black hole is open.'),
+        button('enter', 'Fall in', () => enterHole()),
+      );
+    else {
+      d.append(
+        el(
+          'p',
+          '',
+          `Something is hidden inside. It opens when you have landed on ${left === log.worlds.length ? `all ${left} worlds` : left === 1 ? 'one more world' : `${left} more worlds`}.`,
+        ),
+        button('plain', 'Open the discovery log', () => log.open()),
+      );
+    }
+    box.append(d);
+  }
+  if (s.points)
+    box.append(
+      list(
+        'points',
+        s.points.map((t) => el('li', '', t)),
+      ),
+    );
+  if (place) {
+    const p = el('p', 'folk', 'Talk to ');
+    place.folk.forEach((f, i, all) => {
+      p.append(
+        i ? (i === all.length - 1 ? ' or ' : ', ') : '',
+        button('plain', f.name, () => meet(locals(w as Land, place).indexOf(f))),
+      );
+    });
+    box.append(p);
+  }
+  if (s.links) {
+    const d = el('div', 'links');
+    for (const [t, href] of s.links) {
+      const a = el('a', '', t);
+      a.href = href;
+      if (!href.startsWith('mailto')) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      }
+      d.append(a);
+    }
+    box.append(d);
+  }
+  const turn = el('div', 'turn'),
+    next = WORLDS[(WORLDS.indexOf(w) + 1) % WORLDS.length];
+  turn.append(
+    place
+      ? button('plain', ship.docked === key ? 'Back to your ship' : 'Back to orbit', () => go(key))
+      : button('plain', 'Whole system', () => go('overview')),
+  );
+  const places = w.places ?? [],
+    sibling = place && !w.shared && places.length > 1 ? places[(places.indexOf(place) + 1) % places.length] : null;
+  turn.append(
+    sibling
+      ? button('plain', `Next: ${sibling.name}`, () => land(key, sibling.key))
+      : button('plain', `Next: ${next.name}, ${next.topic.toLowerCase()}`, () => go(next.key)),
+  );
+  box.append(turn);
+  panel.replaceChildren(box);
+  panel.hidden = false;
+  panel.scrollTop = 0;
+  panel.style.opacity = '1';
+  if (place && !(quiet && chips.length)) showChips(landmarks(w as Land, place), underfoot());
+  if (place) showSpot();
+  else if (w.places) showPins(w as Land);
+  if (key === 'hole') sendSignal();
+  if (still || reduced || quiet) return;
+  panel.focus({ preventScroll: true });
+  animate(h.querySelectorAll('.w'), {
+    opacity: [0, 1],
+    translateY: [34, 0],
+    rotate: [3, 0],
+    filter: ['blur(10px)', 'blur(0px)'],
+    duration: 1100,
+    delay: stagger(65),
+    ease: 'outExpo',
+  });
+  animate(
+    [...box.children].filter((n) => n !== h),
+    { opacity: [0, 1], translateY: [22, 0], duration: 900, delay: stagger(85, { start: 180 }), ease: 'outQuart' },
+  );
+  box.querySelectorAll<HTMLElement>('.big').forEach((n) => countUp(n));
+}
+function showSpot() {
+  [...$('panel').querySelectorAll('.spots li')].forEach((li, i) => {
+    const on = state.spot === i + 1;
+    li.classList.toggle('on', on);
+    li.firstElementChild!.setAttribute('aria-expanded', String(on));
+    if (on && !still) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  });
+  chips.forEach((c, i) => {
+    if (c.top && c.local === undefined) c.node.classList.toggle('on', state.spot === i + 1);
+  });
+}
+function countUp(n: HTMLElement) {
+  const full = n.textContent ?? '',
+    m = full.match(/[\d.]+/);
+  if (!m) return;
+  const dec = (m[0].split('.')[1] || '').length,
+    c = { v: 0 };
+  animate(c, {
+    v: +m[0],
+    duration: 1900,
+    delay: 350,
+    ease: 'outExpo',
+    onUpdate: () => {
+      n.textContent = full.replace(m[0], c.v.toFixed(dec));
+    },
+    onComplete: () => {
+      n.textContent = full;
+    },
+  });
+}
+function closePanel() {
+  clearTimeout(panelTimer);
+  const p = $('panel');
+  clearChips();
+  if (p.hidden) return;
+  if (still || reduced) {
+    p.hidden = true;
+    return;
+  }
+  const box = p.firstChild;
+  animate(p, {
+    opacity: 0,
+    duration: 320,
+    ease: 'outQuad',
+    onComplete: () => {
+      if (p.firstChild === box) {
+        p.hidden = true;
+      }
+    },
+  });
+}
+function sendSignal() {
+  if (!reduced)
+    animate(holeU.uSignal, {
+      value: [0.02, 1],
+      duration: 3800,
+      ease: 'inQuad',
+      onComplete: () => {
+        holeU.uSignal.value = 0;
+      },
+    });
+}
+
+let sayTimer: Timer;
+function say(text: string, hold = 7000) {
+  $('hint').textContent = text;
+  clearTimeout(sayTimer);
+  if (text)
+    sayTimer = setTimeout(() => {
+      $('hint').textContent = '';
+    }, hold);
+}
+
+// Labels follow the planets; nearer ones win when two would overlap.
+const tags = WORLDS.map((s) => {
+  const b = el('button', 'tag');
+  b.append(el('b', '', s.name), el('span', '', s.topic));
+  b.tabIndex = -1; // the list at the bottom is the keyboard route
+  b.addEventListener('click', () => go(s.key));
+  $('labels').append(b);
+  return { key: s.key, node: b, w: 0, h: 0, shown: false, d: 0, sx: NaN, sy: 0, sz: 0, px: 0 };
+});
+const at2d = V();
+function project(v: THREE.Vector3, cam = camera) {
+  at2d.copy(v).project(cam);
+  return { x: (at2d.x * 0.5 + 0.5) * innerWidth, y: (-at2d.y * 0.5 + 0.5) * innerHeight, z: at2d.z };
+}
+const pixels = (radius: number, distance: number) =>
+  (radius / distance) * (innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360));
+/** Where the controls are. Measuring makes the browser lay out the page, so it happens twice a second, not every frame. */
+const controls = { box: null as DOMRect | null, until: 0, mode: '' };
+function controlsBox() {
+  if (!controls.box || state.elapsed > controls.until || controls.mode !== state.mode) {
+    controls.box = $(state.mode === 'ship' ? 'helm' : 'lab').getBoundingClientRect();
+    controls.until = state.elapsed + 0.5;
+    controls.mode = state.mode;
+  }
+  return controls.box;
+}
+function placeTags() {
+  const show = !film.on && (state.mode === 'overview' || state.mode === 'ship') && (!flight.on || flight.k > 0.93),
+    lab = controlsBox();
+  const taken = lab.width ? [{ x: lab.x, y: lab.y, w: lab.width, h: lab.height + 40 }] : [];
+  const all = tags
+    .map((t) => {
+      const p = byKey[t.key],
+        pos = p ? p.pos : t.key === 'sun' ? V() : HOLE.at,
+        radius = p ? p.radius * (p.ring ? 1.4 : 1) : t.key === 'sun' ? SUN_RADIUS : HOLE.rs * 4;
+      const d = pos.distanceTo(camera.position),
+        s = project(pos),
+        px = pixels(radius, d);
+      return Object.assign(t, { d, sx: s.x, sy: s.y, sz: s.z, px });
+    })
+    .sort((a, b) => a.d - b.d);
+  for (const t of all) {
+    if (show && !t.w) {
+      t.w = t.node.offsetWidth;
+      t.h = t.node.offsetHeight;
+    }
+    const x = t.sx - t.w / 2,
+      y = t.sy + t.px + 5;
+    const on =
+      show &&
+      t.sz < 1 &&
+      x > 4 &&
+      x + t.w < innerWidth - 4 &&
+      y > 60 &&
+      y < innerHeight - 100 &&
+      !taken.some((r) => x < r.x + r.w && x + t.w > r.x && y < r.y + r.h - 6 && y + t.h - 6 > r.y);
+    if (on) {
+      taken.push({ x, y, w: t.w, h: t.h });
+      t.node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    if (on !== t.shown) {
+      t.shown = on;
+      t.node.classList.toggle('show', on);
+    }
+  }
+}
+
+// Names pinned to places on a globe, and to landmarks on the ground.
+interface Chip {
+  node: HTMLButtonElement;
+  born: number;
+  w: number;
+  h: number;
+  /** Pinned above a point on the ground... */
+  top?: THREE.Vector3;
+  /** ...which may be someone's head... */
+  local?: number;
+  /** ...or to a place on a globe. */
+  on?: Planet;
+  i?: number;
+}
+let chips: Chip[] = [];
+function pin(cls: string, name: string, sub: string, act: () => void, extra: Partial<Chip>) {
+  const node = el('button', `chip ${cls}`);
+  node.tabIndex = -1;
+  node.append(el('b', '', name));
+  if (sub) node.append(el('span', '', sub));
+  node.addEventListener('click', act);
+  $('chips').append(node);
+  const c: Chip = { node, born: state.elapsed + 0.2 + chips.length * 0.14, w: 0, h: 0, ...extra };
+  chips.push(c);
+  return c;
+}
+function showPins(w: Land) {
+  clearChips();
+  w.places.forEach((p, i) => {
+    const c = pin('pin', p.name, narrow() ? '' : p.kind, () => land(w.key, p.key), { on: byKey[w.key], i });
+    c.node.addEventListener('pointerenter', () => {
+      state.hover = i;
+    });
+    c.node.addEventListener('pointerleave', () => {
+      state.hover = null;
+    });
+  });
+}
+function showChips(all: Site[], ground: Ground) {
+  clearChips();
+  all.forEach((s, i) => pin('station', s.name, '', () => visitSpot(i + 1), { top: ground.tops[i] }));
+  ground.life.people.forEach((p, i) => {
+    const { w, place } = here(),
+      who = locals(w, place)[i],
+      c = pin('local', who.name, '', () => meet(i), { top: p.head, local: i });
+    c.node.title = `${who.name}, ${who.role}`;
+  });
+  talk.next = state.elapsed + 4;
+  talk.turn = 0;
+}
+// The people here talk: when asked, and now and then by themselves.
+const talk = { who: -1, until: 0, next: 0, turn: 0, w: 0, h: 0 };
+function speak(i: number, asked?: boolean) {
+  const { w, place } = here(),
+    who = locals(w, place)[i],
+    b = $('bubble');
+  if (!who) return;
+  b.replaceChildren(el('p', 'name', `${who.name}, ${who.role}`), el('p', '', who.says));
+  b.setAttribute('aria-live', asked ? 'polite' : 'off');
+  Object.assign(talk, { who: i, until: state.elapsed + (asked ? 5 : 3.5) + who.says.length * 0.055, w: 0 });
+  talk.next = talk.until + 6;
+}
+function hush() {
+  talk.who = -1;
+  $('bubble').classList.remove('show');
+}
+/** Go and stand in front of someone, then listen. */
+function meet(i: number) {
+  const p = underfoot().life.people[i];
+  if (state.spot !== p.spot) visitSpot(p.spot);
+  underfoot().focus = p.view;
+  rig.gy = rig.gp = 0;
+  speak(i, true);
+  talk.until += 4;
+}
+function placeBubble() {
+  const b = $('bubble'),
+    people = surface.on ? underfoot().life.people : null;
+  if (!people || surface.busy || !people.length) {
+    if (talk.who >= 0) hush();
+    return;
+  }
+  if (talk.who < 0 && !underfoot().focus && state.elapsed > talk.next && chips.length && !still && !reduced) {
+    // someone in view speaks up
+    const left = narrow() ? 0 : innerWidth * 0.42,
+      seen = people
+        .map((p, i) => ({ i, s: project(p.head, underfoot().camera) }))
+        .filter(
+          ({ s }) =>
+            s.z < 1 && s.x > left && s.x < innerWidth - 60 && s.y > 120 && s.y < innerHeight * (narrow() ? 0.42 : 0.86),
+        );
+    if (seen.length) speak(seen[talk.turn++ % seen.length].i);
+    else talk.next = state.elapsed + 1.5;
+  }
+  if (talk.who >= 0 && state.elapsed > talk.until) hush();
+  if (talk.who < 0) return;
+  const s = project(people[talk.who].head, underfoot().camera);
+  if (!talk.w) {
+    talk.w = b.offsetWidth;
+    talk.h = b.offsetHeight;
+  }
+  const min = narrow() ? 12 : innerWidth * 0.36,
+    x = clamp(s.x - talk.w * 0.3, min, innerWidth - talk.w - 12),
+    y = clamp(s.y - talk.h - 16, 64, innerHeight - talk.h - 100);
+  b.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  b.style.setProperty('--tail', `${clamp(s.x - x, 18, talk.w - 18).toFixed(0)}px`);
+  b.classList.toggle('show', s.z < 1 && s.x > min - 20 && s.x < innerWidth + 20);
+}
+function clearChips() {
+  chips.forEach((c) => c.node.remove());
+  chips = [];
+}
+const spotAt = (p: Planet, i: number, out = V()) =>
+  out.set(p.spots[i].x, p.spots[i].y, p.spots[i].z).applyQuaternion(p.mesh.quaternion);
+function placeChips() {
+  const left = narrow() ? 0 : innerWidth * 0.4;
+  const taken: { x: number; y: number; w: number; h: number }[] = [];
+  for (const c of chips) {
+    let seen = still || reduced ? 1 : clamp((state.elapsed - c.born) * 2, 0, 1),
+      s;
+    if (c.top) {
+      s = project(c.top, underfoot().camera);
+      if (s.z > 1 || c.local === talk.who) seen = 0;
+      if (c.local !== undefined && underfoot().camera.position.distanceTo(c.top) > 150) seen = 0;
+    } else {
+      const p = c.on!,
+        n = spotAt(p, c.i!),
+        at = n.clone().multiplyScalar(p.radius).add(p.pos),
+        facing = n.dot(camera.position.clone().sub(at).normalize());
+      s = project(at);
+      seen *= smooth(facing, 0.06, 0.25) * (dive.k > 0 ? 1 - Math.min(1, dive.k * 2) : 1);
+    }
+    if (!c.w) {
+      c.w = c.node.offsetWidth;
+      c.h = c.node.offsetHeight;
+    }
+    if (s.x < left || s.x > innerWidth - 20 || s.y < (c.top ? -40 : 40)) seen = 0;
+    const flip = !c.top && s.x - 22 + c.w > innerWidth - 8;
+    if (!c.top) c.node.classList.toggle('flip', flip);
+    const x = c.top ? s.x - c.w / 2 : flip ? s.x + 22 - c.w : s.x - 22,
+      y = c.top ? Math.max(s.y - c.h, 60) : s.y - c.h / 2,
+      on = c.node.classList.contains('on');
+    if (
+      seen &&
+      c.top &&
+      !on &&
+      taken.some((q) => x < q.x + q.w && x + c.w > q.x && y < q.y + q.h - 12 && y + c.h - 12 > q.y)
+    )
+      seen = 0;
+    if (seen) taken.push({ x, y, w: c.w, h: c.h });
+    c.node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    c.node.style.opacity = String(seen);
+    c.node.style.visibility = seen > 0.05 ? 'visible' : 'hidden';
+  }
+}
+
+// ---------------------------------------------------------------- controls
+for (const s of WORLDS) {
+  const b = el('button', '');
+  b.append(el('b', '', s.name), el('span', '', s.topic));
+  b.dataset.key = s.key;
+  b.style.setProperty('--tone', s.color);
+  b.addEventListener('click', () => go(s.key));
+  b.addEventListener('pointerenter', () => tags.find((t) => t.key === s.key)!.node.classList.add('lit'));
+  b.addEventListener('pointerleave', () => tags.find((t) => t.key === s.key)!.node.classList.remove('lit'));
+  $('nav').append(b);
+}
+function markNav(key: string) {
+  for (const b of $('nav').children as HTMLCollectionOf<HTMLElement>) {
+    if (b.dataset.key === key) {
+      b.setAttribute('aria-current', 'true');
+      $('nav').scrollTo({ left: b.offsetLeft - innerWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' });
+    } else b.removeAttribute('aria-current');
+  }
+}
+const speedOf = (v: number) => (v <= 0 ? 0 : 0.06 * 10 ** ((v / 100) * 2.25));
+const slider = (id: string) => $<HTMLInputElement>(id);
+function readSliders() {
+  state.speed = speedOf(+slider('speed').value);
+  $('speedOut').textContent = state.speed === 0 ? 'stopped' : `${(state.speed / speedOf(38)).toFixed(1)}×`;
+  gravity.sun = +slider('mass').value / 100;
+  $('massOut').textContent = gravity.sun === 0 ? 'none' : `${gravity.sun.toFixed(2)}×`;
+}
+$('speed').addEventListener('input', readSliders);
+$('mass').addEventListener('input', () => {
+  readSliders();
+  say(
+    gravity.sun === 0
+      ? 'No gravity. Everything leaves in a straight line.'
+      : gravity.sun < 0.5
+        ? 'Below half its pull, the Sun can no longer hold the planets.'
+        : gravity.sun > 1.25
+          ? 'Stronger pull. Circular orbits become long ellipses.'
+          : '',
+    5000,
+  );
+});
+$('pause').addEventListener('click', () => {
+  state.paused = !state.paused;
+  $('pause').textContent = state.paused ? 'Play' : 'Pause';
+});
+$('reset').addEventListener('click', () => {
+  slider('mass').value = '100';
+  readSliders();
+  gravity.reset();
+  gravity.resetBelt();
+  if (!reduced) {
+    animate(lens, { fade: [0.9, 0], duration: 700, ease: 'outQuad' });
+    lens.color.set(0);
+  }
+  say('Every orbit is back where it started.', 4000);
+});
+$('home').addEventListener('click', () => go('overview'));
+$('throw').addEventListener('click', () => (state.aiming ? cancelAim() : startAim()));
+$('startVoyage').addEventListener('click', () => startVoyage());
+$('startShip').addEventListener('click', () => startShip());
+function setSound(on?: boolean) {
+  score.toggle(on);
+  $('sound').textContent = score.on ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', String(score.on));
+}
+$('sound').addEventListener('click', () => setSound());
+
+// Throwing a comet: press where it starts, pull toward where it should go.
+const AIM_POINTS = 421;
+const aim = {
+  from: null as THREE.Vector3 | null,
+  v: [0, 0, 0] as Triple,
+  line: pathLine(
+    new THREE.Color(0.55, 1.1, 1.6),
+    AIM_POINTS,
+    new Float32Array(AIM_POINTS).map((_, i) => i / AIM_POINTS),
+  ),
+};
+aim.line.visible = false;
+aim.line.material.uniforms.uAlpha.value = 1.3;
+function startAim() {
+  state.aiming = true;
+  document.body.classList.add('aiming');
+  $('throw').textContent = 'Cancel throw';
+  $('throw').setAttribute('aria-pressed', 'true');
+  say('Press anywhere in space, then drag toward where it should go. The line shows its path.', 60000);
+}
+function cancelAim() {
+  if (!state.aiming) return;
+  state.aiming = false;
+  aim.from = null;
+  aim.line.visible = false;
+  document.body.classList.remove('aiming');
+  $('throw').textContent = 'Throw a comet';
+  $('throw').setAttribute('aria-pressed', 'false');
+  say('');
+}
+const ray = new THREE.Raycaster(),
+  plane = new THREE.Plane(V(0, 1, 0), 0),
+  ndc = new THREE.Vector2();
+function onPlane(e: PointerEvent) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const p = ray.ray.intersectPlane(plane, V());
+  return p && p.length() < 400 ? p : null;
+}
+function drawAim(from: THREE.Vector3, to: THREE.Vector3) {
+  const v = to.clone().sub(from).multiplyScalar(0.16).clampLength(0, 15);
+  aim.v = v.toArray();
+  const { path, hit } = gravity.predict(from.toArray(), aim.v),
+    a = pointsOf(aim.line);
+  for (let i = 0; i < a.length; i++) a[i] = i < path.length ? path[i] : path[path.length - 3 + (i % 3)];
+  aim.line.geometry.attributes.position.needsUpdate = true;
+  aim.line.visible = true;
+  say(
+    hit
+      ? `On course to hit ${hit === 'sun' ? 'the Sun' : world(hit).name}. Let go to throw.`
+      : 'It will swing past. Let go to throw.',
+    60000,
+  );
+}
+
+const pointers = new Map<number, { x: number; y: number }>();
+let pressed: { x: number; y: number; moved: number; t: number } | null = null,
+  pinch = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  if (film.on) return;
+  canvas.setPointerCapture(e.pointerId);
+  if (inner.on) {
+    inner.last = e.clientX;
+    return pluckNear(e);
+  }
+  if (state.mode === 'ship') {
+    stick.id = e.pointerId;
+    stick.touch = e.pointerType !== 'mouse';
+    stick.from = [e.clientX, e.clientY];
+    if (stick.touch) stick.x = stick.y = 0;
+    else stick.push = true;
+    return;
+  }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  pressed = { x: e.clientX, y: e.clientY, moved: 0, t: performance.now() };
+  rig.vy = rig.vp = 0;
+  if (state.aiming && pointers.size === 1) {
+    aim.from = onPlane(e);
+    if (aim.from)
+      drawAim(aim.from, aim.from.clone().add(V(-aim.from.z, 0, aim.from.x).normalize().multiplyScalar(-14)));
+  }
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinch = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (film.on) return;
+  if (inner.on) {
+    if (inner.last !== null)
+      for (const key of insides().crossed(inner.last, e.clientX))
+        pluck(key, clamp(Math.abs(e.clientX - inner.last) / 40, 0.35, 1), 1 - e.clientY / innerHeight);
+    inner.last = e.clientX;
+    return;
+  }
+  if (state.mode === 'ship') {
+    if (e.pointerType === 'mouse') {
+      const f = (v: number) => Math.sign(v) * smooth(Math.abs(v), 0.1, 0.85);
+      stick.touch = false;
+      stick.x = f((e.clientX / innerWidth) * 2 - 1);
+      stick.y = f((e.clientY / innerHeight) * 2 - 1);
+    } else if (stick.id === e.pointerId) {
+      stick.x = clamp((e.clientX - stick.from[0]) / 110, -1, 1);
+      stick.y = clamp((e.clientY - stick.from[1]) / 110, -1, 1);
+    }
+    return;
+  }
+  const p = pointers.get(e.pointerId);
+  if (!p) {
+    document.body.classList.toggle('over', !state.aiming && state.mode !== 'intro' && !!pick(e.clientX, e.clientY));
+    return;
+  }
+  const dx = e.clientX - p.x,
+    dy = e.clientY - p.y;
+  p.x = e.clientX;
+  p.y = e.clientY;
+  if (pressed) pressed.moved += Math.abs(dx) + Math.abs(dy);
+  if (state.aiming) {
+    const to = aim.from && onPlane(e);
+    if (aim.from && to && pressed && pressed.moved > 8) drawAim(aim.from, to);
+    return;
+  }
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()],
+      d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoom(pinch / d);
+    pinch = d;
+    return;
+  }
+  if (state.mode === 'intro') return;
+  const k = 3.4 / innerHeight;
+  rig.gy -= dx * k;
+  rig.gp += dy * k;
+  rig.gp = clamp(rig.gp, -1.6, 1.25);
+  rig.vy = -dx * k * 14;
+  rig.vp = dy * k * 8;
+  if (surface.on) {
+    rig.gy = clamp(rig.gy, -0.7, 0.7);
+    rig.gp = clamp(rig.gp, -0.5, 0.9);
+    rig.vy = rig.vp = 0;
+  }
+});
+function release(e: PointerEvent) {
+  if (stick.id === e.pointerId) {
+    stick.id = null;
+    stick.push = false;
+    if (stick.touch) stick.x = stick.y = 0;
+    return;
+  }
+  if (inner.on && e.pointerType !== 'mouse') inner.last = null;
+  if (!pointers.delete(e.pointerId)) return;
+  if (state.aiming && aim.from && e.type === 'pointerup') {
+    addComet(aim.from.toArray(), aim.v);
+    cancelAim();
+    say('Comet away.', 3000);
+    return;
+  }
+  if (pressed && pressed.moved < 7 && e.type === 'pointerup' && !flight.on) {
+    const key = pick(e.clientX, e.clientY);
+    if (key && key !== state.mode) go(key);
+  }
+  if (pressed && performance.now() - pressed.t > 1200 && pressed.moved < 60) rig.vy = rig.vp = 0;
+}
+canvas.addEventListener('pointerup', release);
+canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('pointerleave', () => {
+  stick.x = stick.y = 0;
+  stick.push = false;
+  inner.last = null;
+});
+const zoom = (k: number) => {
+  if (!['intro', 'ship', 'inside'].includes(state.mode) && !surface.on && !film.on)
+    rig.gd = clamp(rig.gd * k, state.mode === 'overview' ? 0.12 : 0.42, 2.6);
+};
+canvas.addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault();
+    zoom(Math.exp(clamp(e.deltaY, -90, 90) * 0.0016));
+  },
+  { passive: false },
+);
+/** The place under the pointer, even while it is moving. */
+function pick(x: number, y: number) {
+  if (surface.on || film.on || inner.on || state.mode === 'intro' || state.mode === 'ship') return null;
+  let best: string | null = null,
+    score = 1;
+  for (const t of tags) {
+    if (t.sz > 1 || Number.isNaN(t.sx)) continue;
+    const reach = Math.max(t.px, 15) + (small ? 16 : 9),
+      d = Math.hypot(x - t.sx, y - t.sy) / reach;
+    if (d < score) {
+      score = d;
+      best = t.key;
+    }
+  }
+  return best;
+}
+addEventListener('keydown', (e) => {
+  const on = (selector: string) => e.target instanceof Element && e.target.matches(selector);
+  if (on('input') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (state.mode === 'intro') {
+    if (e.key === 'Enter' && !$<HTMLButtonElement>('enter').disabled && !on('button')) {
+      setSound(true);
+      enter();
+    }
+    return;
+  }
+  if (film.on) {
+    if (e.key === 'Escape') endVoyage();
+    return;
+  }
+  if (inner.on && e.key >= '1' && e.key <= '6') return pluck(insides().keys[+e.key - 1]);
+  if (state.mode === 'ship') {
+    const k = e.key.toLowerCase();
+    if (k === 'escape') return go('overview');
+    if ((k === 'l' || k === 'enter') && !$('shipLand').hidden && !on('button')) return $('shipLand').click();
+    if (KEYS[k] || (k === ' ' && !on('button, a'))) {
+      e.preventDefault();
+      held.add(KEYS[k] || 'thrust');
+    }
+    return;
+  }
+  const order = WORLDS.map((s) => s.key),
+    i = order.indexOf(state.mode),
+    step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (step && state.place) visitSpot(state.spot + step);
+  else if (step) go(order[(i + step + order.length + (i < 0 && step < 0 ? 1 : 0)) % order.length]);
+  else if (e.key === 'Escape') {
+    if (state.aiming) cancelAim();
+    else if (surface.on && underfoot().focus) visitSpot(state.spot);
+    else go(state.place ? state.mode : 'overview');
+  } else if (e.key === ' ' && !on('button, a')) {
+    e.preventDefault();
+    $('pause').click();
+  }
+});
+
+addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
+addEventListener('blur', () => held.clear());
+
+// ---------------------------------------------------------------- the ship
+const KEYS: Record<string, string> = {
+  w: 'thrust',
+  s: 'brake',
+  shift: 'boost',
+  a: 'left',
+  d: 'right',
+  arrowleft: 'left',
+  arrowright: 'right',
+  arrowup: 'up',
+  arrowdown: 'down',
+};
+const held = new Set<string>(),
+  stick = { x: 0, y: 0, id: null as number | null, from: [0, 0], push: false, touch: false };
+for (const [id, name] of [
+  ['shipThrust', 'thrust'],
+  ['shipBrake', 'brake'],
+  ['shipBoost', 'boost'],
+]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', (e) => {
+    b.setPointerCapture(e.pointerId);
+    held.add(name);
+  });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    b.addEventListener(end, () => held.delete(name));
+  b.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      held.add(name);
+    }
+  });
+  b.addEventListener('keyup', () => held.delete(name));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+function takeHelm() {
+  ship.show(true);
+  $('helm').hidden = false;
+  held.clear();
+  Object.assign(stick, { x: 0, y: 0, id: null, push: false });
+}
+function leaveShip() {
+  ship.show(false);
+  $('helm').hidden = true;
+  held.clear();
+  ship.course = null;
+}
+async function startShip(instant?: boolean) {
+  if (surface.busy || state.mode === 'ship') return;
+  cancelAim();
+  closePanel();
+  say('');
+  if (inner.on) await leaveInside();
+  if (state.place) await leaveGround(!!instant);
+  ship.launch(byKey[state.mode] || byKey.shigoto);
+  takeHelm();
+  markNav('');
+  setMode('ship');
+  await fly('ship', { seconds: 3, instant: !!instant });
+  if (state.mode === 'ship')
+    say(
+      small
+        ? 'Drag to steer and hold Thrust to go. Or tap a world below, and the autopilot takes you there.'
+        : 'Point to steer and hold the mouse to thrust. Or click a world, and the autopilot takes you there.',
+      9000,
+    );
+}
+function setCourse(key: string) {
+  ship.course = key;
+  ship.docked = null;
+  held.clear();
+  Object.assign(stick, { x: 0, y: 0, push: false });
+  markNav(key);
+  say(`Autopilot on, heading for ${world(key).name}. Thrust to take over.`, 6000);
+}
+/** The world close enough to land on, or the Sun or hole close enough to read about. */
+function shipReach() {
+  const n = ship.near;
+  return n && n.gap < (n.p ? n.radius * 2.4 + 1.2 : n.key === 'sun' ? 17 : HOLE.rs * 4) ? n : null;
+}
+$('shipLand').addEventListener('click', async () => {
+  const n = shipReach();
+  if (!n || surface.busy || flight.on) return;
+  if (!n.p) return go(n.key, { leave: true });
+  const away = ship.pos.clone().sub(n.p.pos).normalize(),
+    p = byKey[n.key],
+    w = landAt(n.key),
+    i = p.spots.map((_, j) => spotAt(p, j).dot(away)).reduce((best, d, j, all) => (d > all[best] ? j : best), 0);
+  leaveShip();
+  say('');
+  ship.docked = n.key;
+  markNav(n.key);
+  setMode(n.key);
+  await fly(n.key, { seconds: 1.8 });
+  if (state.mode === n.key) land(n.key, w.places[i].key);
+});
+$('shipLeave').addEventListener('click', () => go('overview'));
+let helmText = '';
+function flyShip(dt: number) {
+  const i = ship.input,
+    h = (k: string) => held.has(k),
+    hover = ship.course && !stick.touch ? 0 : 1;
+  Object.assign(i, {
+    x: clamp((h('right') ? 1 : 0) - (h('left') ? 1 : 0) + stick.x * hover, -1, 1),
+    y: clamp((h('down') ? 1 : 0) - (h('up') ? 1 : 0) + stick.y * hover, -1, 1),
+    thrust: h('thrust') || stick.push,
+    brake: h('brake'),
+    boost: h('boost'),
+  });
+  if (flight.on) Object.assign(i, { x: 0, y: 0, thrust: false, brake: true, boost: false });
+  const o = ship.update(state.paused ? 0 : dt),
+    name = (k: string) => (k === 'sun' ? 'the Sun' : world(k).name);
+  if (o.arrived)
+    say(
+      byKey[o.arrived]
+        ? `Beside ${name(o.arrived)}. Land when you like.`
+        : o.arrived === 'sun'
+          ? 'This is as close to the Sun as is safe.'
+          : 'The black hole. Fly in, if you dare.',
+      7000,
+    );
+  if (o.manual) say('You have the controls.', 2500);
+  if (o.sling)
+    say(
+      `Slingshot around ${name(o.sling.key)}: ${Math.abs(o.sling.gain).toFixed(1)} ${o.sling.gain > 0 ? 'faster' : 'slower'}, with no fuel.`,
+      6000,
+    );
+  if (o.crashed) {
+    say(`Too fast. The air over ${name(o.crashed)} threw you back.`, 4000);
+    if (!reduced) animate(shake, { amount: [1, 0], duration: 700, ease: 'outQuad' });
+  }
+  if (o.burned || o.lost) {
+    lens.color.set(o.burned ? '#ffb35c' : '#000');
+    if (!reduced) animate(lens, { fade: [1, 0], duration: 1400, ease: 'outQuad' });
+    ship.launch(byKey.afrek);
+    cutTo('ship');
+    say(o.burned ? 'Too close to the Sun. Here is a new ship.' : 'You left the system. Here is a new ship.', 5000);
+  }
+  if (o.fell) {
+    if (log.complete) enterHole(true);
+    else {
+      const away = ship.pos.clone().sub(HOLE.at).normalize();
+      ship.course = null;
+      ship.pos.copy(HOLE.at).addScaledVector(away, HOLE.rs * 9);
+      ship.vel.copy(away).multiplyScalar(34);
+      ship.face(away);
+      ship.settle();
+      say(
+        `The black hole turned you away. It opens when your log has every stamp, and you have ${log.size} of ${log.worlds.length}.`,
+        8000,
+      );
+    }
+  }
+  const n = ship.near,
+    near = shipReach(),
+    text = `${ship.speed.toFixed(1)}|${n.key}|${Math.max(0, n.gap).toFixed(0)}|${near?.key}|${flight.on}`;
+  if (text !== helmText) {
+    helmText = text;
+    $('shipSpeed').textContent = `Speed ${ship.speed.toFixed(1)}`;
+    $('shipNear').textContent = `${n.key === 'sun' ? 'The Sun' : name(n.key)}, ${Math.max(0, n.gap).toFixed(0)} away`;
+    const b = $('shipLand');
+    b.hidden = !near || flight.on;
+    if (near)
+      b.textContent = near.p ? `Land on ${name(near.key)}` : near.key === 'sun' ? 'Meet Ayush' : 'Read how it works';
+  }
+}
+
+// ---------------------------------------------------------------- the guided voyage
+const wait = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
+async function startVoyage() {
+  if (film.on || surface.busy) return;
+  surface.busy = true;
+  cancelAim();
+  closePanel();
+  say('');
+  hush();
+  if (state.mode === 'intro') {
+    $('nav').hidden = false;
+    animate('#intro', {
+      opacity: 0,
+      duration: 500,
+      ease: 'outQuad',
+      onComplete: () => {
+        $('intro').hidden = true;
+      },
+    });
+    addComet([96, 10, 58], [-3.1, -0.35, -0.55]);
+  }
+  lens.color.set(0);
+  if (!reduced) await dim(1, 700);
+  if (state.mode === 'ship') leaveShip();
+  if (inner.on) shutInside();
+  standOff();
+  ship.docked = null;
+  Object.assign(film, { on: true, t: 0, shot: -1, over: false });
+  $('voyage').hidden = false;
+  $('skip').textContent = 'Skip';
+  child($('voyage'), '.ends').hidden = true;
+  setMode('voyage');
+  score.cue(CUE);
+  $('skip').focus({ preventScroll: true });
+  if (still) return;
+  await wait(900);
+  sharpen('shigoto');
+  for (const s of SHOTS)
+    if (s.space === undefined && film.on) {
+      await prepare(landAt(s.world), placeOf(landAt(s.world), s.place));
+      await wait(250);
+    } // ready before their cut comes
+}
+function cutShot(i: number) {
+  const s = SHOTS[i],
+    box = $('voyage'),
+    h = child(box, 'h2'),
+    p = child(box, '.caption p');
+  film.shot = i;
+  if (s.space !== undefined) {
+    if (surface.on) standOff();
+    cutTo(s.space);
+    if (s.space === 'hole') sendSignal();
+  } else {
+    flight.on = false;
+    flight.k = 1;
+    state.mode = s.world;
+    if (state.place !== s.place || !surface.on) standOn(landAt(s.world), placeOf(landAt(s.world), s.place));
+  }
+  box.classList.toggle('hero', !!s.hero);
+  h.replaceChildren(...s.big.split(' ').flatMap((t, j) => [...(j ? [' '] : []), el('span', 'w', t)]));
+  p.textContent = s.small;
+  if (still || reduced) return;
+  animate(h.querySelectorAll('.w'), {
+    opacity: [0, 1],
+    translateY: [40, 0],
+    filter: ['blur(14px)', 'blur(0px)'],
+    duration: 900,
+    delay: stagger(90, { start: s.hit ? 0 : 250 }),
+    ease: 'outExpo',
+  });
+  animate(p, { opacity: [0, 1], translateY: [16, 0], duration: 900, delay: s.hit ? 500 : 750, ease: 'outQuart' });
+  if (/\d\d/.test(s.big)) countUp(child(h, '.w'));
+}
+function runVoyage(dt: number) {
+  film.t += dt;
+  const i = shotAt(film.t);
+  if (i !== film.shot) cutShot(i);
+  const s = SHOTS[i],
+    span = spanOf(i),
+    into = film.t - s.at,
+    k = clamp(into / span, 0, 1),
+    e = reduced ? 0.6 : lerp(k, smooth(k, 0, 1), 0.45),
+    mix = (a: [number, number]) => lerp(a[0], a[1], e);
+  if (s.space !== undefined) {
+    rig.yaw = rig.gy = mix(s.turn) + (film.over ? (film.t - LENGTH) * 0.008 : 0);
+    rig.pitch = rig.gp = mix(s.lift);
+    rig.dist = rig.gd = mix(s.dist);
+    rig.vy = rig.vp = 0;
+  } else {
+    const g = underfoot(),
+      spot = ([v, x, y, z]: GroundShot['from']) => ({
+        eye: g.views[v].eye.clone().add(V(x, y, z)),
+        aim: g.views[v].aim,
+      }),
+      a = spot(s.from),
+      b = spot(s.to);
+    g.focus = { eye: a.eye.lerp(b.eye, e), aim: a.aim.clone().lerp(b.aim, e) };
+    g.eye.copy(g.focus.eye);
+    g.aim.copy(g.focus.aim);
+    g.low = 1;
+  }
+  const first = i === 0 ? 1.6 : s.hit ? 0.75 : 0.45,
+    last = s.end ? 0 : 0.22;
+  lens.color.set(s.hit && into < 1 ? '#d9a25c' : '#000'); // the big ones open on a flash
+  lens.fade = still ? 0 : Math.max(1 - into / first, last ? 1 - (span - into) / last : 0, 0);
+  child($('voyage'), '.reel i').style.transform = `scaleX(${Math.min(1, film.t / LENGTH).toFixed(4)})`;
+  if (film.t >= LENGTH - 4 && !film.over) {
+    film.over = true;
+    const n = child($('voyage'), '.ends');
+    n.hidden = false;
+    $('skip').textContent = 'Close';
+    if (!still && !reduced)
+      animate(n.children, {
+        opacity: [0, 1],
+        translateY: [18, 0],
+        duration: 800,
+        delay: stagger(90),
+        ease: 'outQuart',
+      });
+  }
+}
+async function endVoyage(next = 'overview'): Promise<void> {
+  if (!film.on || surface.ending) return;
+  surface.busy = surface.ending = true;
+  lens.color.set(0);
+  film.on = false;
+  if (surface.ground) surface.ground.focus = null;
+  if (!reduced && !still) await dim(1, 450);
+  $('voyage').hidden = true;
+  standOff();
+  cutTo('overview');
+  setMode('overview');
+  markNav('');
+  $('lab').hidden = false;
+  state.visited++;
+  lens.fade = reduced || still ? 0 : 1;
+  if (lens.fade) dim(0, 900);
+  if (next !== 'overview') return next === 'ship' ? startShip() : go(next);
+}
+$('watch').addEventListener('click', () => {
+  setSound(true);
+  startVoyage();
+});
+$('skip').addEventListener('click', () => endVoyage());
+$('voyageExplore').addEventListener('click', () => endVoyage());
+$('voyageFly').addEventListener('click', () => endVoyage('ship'));
+
+// ---------------------------------------------------------------- the log, and what it opens
+let toastTimer: Timer;
+function showStamp(w: World) {
+  const t = $('toast'),
+    left = log.worlds.length - log.size,
+    words = el('div');
+  words.append(
+    el('b', '', `Stamped: ${w.name}`),
+    el('span', '', left ? `${left} more to find` : 'Your log is full. The black hole is open.'),
+  );
+  if (!left)
+    words.append(
+      button('plain', 'Go to the black hole', () => {
+        t.classList.remove('show');
+        enterHole();
+      }),
+    );
+  t.replaceChildren(log.stamp(w), words);
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), left ? 5200 : 15000);
+  if (!reduced && !still)
+    animate(t.firstElementChild!, {
+      scale: [2.4, 1],
+      rotate: [-26, -9],
+      opacity: [0, 1],
+      duration: 520,
+      ease: 'inQuart',
+    });
+}
+async function enterHole(fell?: boolean) {
+  if (!log.complete || surface.busy || inner.on) return;
+  if (state.mode === 'ship') {
+    leaveShip();
+    if (!fell) cutTo('overview');
+  }
+  if (!fell && state.mode !== 'hole') {
+    await go('hole');
+    if (state.mode !== 'hole') return;
+  }
+  surface.busy = true;
+  clearTimeout(panelTimer);
+  closePanel();
+  say('');
+  score.muffle(2.6);
+  const inside = (inner.world ||= new Inside(WORLDS));
+  const compiled = still ? null : within(8000, renderer.compileAsync(inside.scene, inside.camera));
+  if (!reduced && !still) {
+    document.body.classList.add('flying');
+    if (!fell) {
+      sendSignal();
+      animate(plunge, { k: [0, 1], duration: 2900, ease: 'inCubic' });
+      await wait(1900);
+    }
+    await dim(1, fell ? 500 : 1000, '#ffe2b8');
+  }
+  await compiled;
+  setPace('inside');
+  inside.resize(innerWidth, innerHeight);
+  inner.on = true;
+  inner.last = null;
+  plunge.k = 0;
+  scenePass.scene = inside.scene;
+  scenePass.camera = inside.camera;
+  state.mode = 'inside';
+  flight.on = false;
+  flight.k = 1;
+  grade.uniforms.uExposure.value = 1;
+  grade.uniforms.uWarp.value = 0;
+  setMode('inside');
+  document.body.classList.remove('flying');
+  markNav('');
+  $('strings').replaceChildren(
+    ...insides().keys.map((key, i) => {
+      const b = button('', world(key).name, () => pluck(key));
+      b.style.left = `${insides().x[i]}px`;
+      b.style.setProperty('--tone', world(key).color);
+      return b;
+    }),
+  );
+  $('insideLine').textContent = small
+    ? 'Each one left a string in here. Run a finger across them to play.'
+    : 'Each one left a string in here. Run across them to play, or press 1 to 6.';
+  $('inside').hidden = false;
+  surface.busy = false;
+  if (reduced || still) {
+    lens.fade = 0;
+    return;
+  }
+  dim(0, 2400);
+  for (const [i, key] of insides().keys.entries())
+    setTimeout(
+      () => {
+        if (inner.on) pluck(key, 0.5, 0.5, true);
+      },
+      1500 + i * 240,
+    );
+}
+function pluck(key: string, force = 0.9, at = 0.5, quiet?: boolean) {
+  const i = insides().keys.indexOf(key),
+    s = insides().pluck(key, reduced ? 0.15 : force, at);
+  score.pluck(s.note, (i / 5) * 1.4 - 0.7, force);
+  if (!quiet) $('insideLine').textContent = s.line;
+}
+function pluckNear(e: PointerEvent) {
+  const d = insides().x.map((x) => Math.abs(x - e.clientX)),
+    i = d.indexOf(Math.min(...d));
+  if (d[i] < 40) pluck(insides().keys[i], 0.9, 1 - e.clientY / innerHeight);
+}
+function shutInside() {
+  inner.on = false;
+  $('inside').hidden = true;
+  scenePass.scene = scene;
+  scenePass.camera = camera;
+}
+async function leaveInside() {
+  surface.busy = true;
+  if (!reduced && !still) await dim(1, 700, '#000');
+  shutInside();
+  setMode('hole');
+  cutTo('hole');
+  surface.busy = false;
+  markNav('hole');
+  if (reduced || still) lens.fade = 0;
+  else dim(0, 1200);
+}
+$('climb').addEventListener('click', () => go('hole'));
+log.attach({ worlds: WORLDS.filter((w) => byKey[w.key]), visit: go, enter: () => enterHole() });
+
+// ---------------------------------------------------------------- opening
+function enter(instant?: boolean) {
+  if (state.mode !== 'intro') return;
+  $('nav').hidden = false;
+  const gone = () => {
+    $('intro').hidden = true;
+  };
+  if (!!instant || reduced) gone();
+  else {
+    animate('#intro .line, #intro .role, #intro .choose', {
+      opacity: 0,
+      translateY: -26,
+      filter: 'blur(12px)',
+      duration: 900,
+      delay: stagger(70),
+      ease: 'inQuad',
+      onComplete: gone,
+    });
+    animate('#nav button', {
+      opacity: [0, 1],
+      translateY: [24, 0],
+      duration: 900,
+      delay: stagger(60, { start: 4200 }),
+      ease: 'outQuart',
+    });
+  }
+  // One comet is already on its way in, on a long ellipse.
+  addComet([96, 10, 58], [-3.1, -0.35, -0.55]);
+  return go('overview', { seconds: 7.2, instant: !!instant });
+}
+$('enter').addEventListener('click', () => {
+  setSound(true);
+  enter();
+});
+$('quiet').addEventListener('click', () => enter());
+
+function openIntro() {
+  state.mode = 'intro';
+  setMode('intro');
+  resetRig();
+  const b = $<HTMLButtonElement>('enter');
+  b.disabled = false;
+  b.firstElementChild!.textContent = 'Enter with sound';
+  b.style.setProperty('--load', '0');
+  $('quiet').hidden = $('watch').hidden = false;
+  if (still || reduced) {
+    lens.fade = 0;
+    return;
+  }
+  rig.dist = 1.5;
+  animate(lens, { fade: 0, duration: 3200, ease: 'inOutQuad' });
+  animate('#intro .line', {
+    opacity: [0, 1],
+    translateY: [70, 0],
+    filter: ['blur(18px)', 'blur(0px)'],
+    duration: 2200,
+    delay: stagger(240, { start: 900 }),
+    ease: 'outExpo',
+  });
+  animate('#intro .role, #intro .choose', {
+    opacity: [0, 1],
+    translateY: [20, 0],
+    duration: 1400,
+    delay: stagger(200, { start: 1900 }),
+    ease: 'outQuart',
+  });
+}
+
+// ---------------------------------------------------------------- every frame
+function setSize() {
+  const w = innerWidth,
+    h = innerHeight,
+    ratio = pace.ratio;
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(ratio);
+  composer.setSize(w, h);
+  bloom.setSize((w * ratio) / 2, (h * ratio) / 2);
+}
+/** Scenes differ in how much they ask of a device, so each finds its own resolution. */
+function setPace(kind: string) {
+  if (pace.enter(kind)) setSize();
+}
+function resize() {
+  const w = innerWidth,
+    h = innerHeight;
+  setSize();
+  controls.box = null;
+  camera.aspect = w / h;
+  if (surface.ground) surface.ground.camera.aspect = w / h;
+  if (inner.world) {
+    inner.world.resize(w, h);
+    const x = inner.world.x;
+    [...($('strings').children as HTMLCollectionOf<HTMLElement>)].forEach((b, i) => {
+      b.style.left = `${x[i]}px`;
+    });
+  }
+  chips.forEach((c) => {
+    c.w = 0;
+  });
+  grade.uniforms.uAspect.value = w / h;
+  tags.forEach((t) => {
+    t.w = 0;
+  });
+}
+addEventListener('resize', () => {
+  if (!still) pace.reset(fullRatio());
+  resize();
+});
+
+const m4 = new THREE.Matrix4(),
+  spinQ = new THREE.Quaternion(),
+  UP = V(0, 1, 0);
+function simulate(dt: number) {
+  // While reading about a planet, time slows down so it stays in good light.
+  const target = state.mode === 'overview' ? 1 : 0.07;
+  state.focus += (target - state.focus) * (1 - Math.exp(-dt * 1.6));
+  const step =
+    state.paused || state.mode === 'intro' ? 0 : state.mode === 'ship' ? dt * RATE : dt * state.speed * state.focus;
+  if (step > 0) {
+    for (const hit of gravity.advance(step)) {
+      if (hit.comet) {
+        if (hit.body) impact(hit.comet, hit.body);
+        dropComet(hit.comet);
+      } else {
+        const p = hit.planet;
+        if (p.grow < 1) continue;
+        impact({ r: p.r }, 'sun');
+        gravity.placeOnOrbit(p);
+        p.grow = 0;
+        animate(p, { grow: 1, duration: 1600, ease: 'outBack' });
+        say(`${world(p.key).name} fell into the Sun, so it starts again from its first orbit.`);
+      }
+    }
+    for (const c of gravity.comets) shed(c, step);
+  }
+  moveSparks(Math.max(step, sparks.alive && !state.paused ? dt * 0.25 : 0));
+  rocks.geometry.attributes.iPos.needsUpdate = true;
+  for (const p of gravity.planets) {
+    p.pos.set(...p.r);
+    p.group.position.copy(p.pos);
+    p.group.scale.setScalar(Math.max(p.grow, 0.001));
+    if (state.mode === p.key) {
+      // Turn the world so its places face the visitor, wherever it is on its orbit.
+      const want =
+        Math.atan2(-p.pos.x, -p.pos.z) -
+        (p.ang * Math.PI) / 180 +
+        (reduced ? 0 : Math.sin(state.elapsed * 0.09) * 0.1) -
+        0.06;
+      const off = ((((want - p.spinAngle + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+      p.spinAngle += off * (still || film.on ? 1 : 1 - Math.exp(-dt * 1.7));
+    } else if (!state.paused) p.spinAngle += dt * p.spin * 3;
+    p.spots.forEach((q, i) => {
+      q.w += ((state.mode === p.key && state.hover === i ? 1 : 0) - q.w) * (1 - Math.exp(-dt * 7));
+    });
+    p.mesh.quaternion.copy(p.tiltQ).multiply(spinQ.setFromAxisAngle(UP, p.spinAngle));
+    p.u.uObjToWorld.value.setFromMatrix4(m4.makeRotationFromQuaternion(p.mesh.quaternion));
+    gravity.orbitPoints(p, pointsOf(p.line), ORBIT_POINTS);
+    p.line.geometry.attributes.position.needsUpdate = true;
+    const want = state.mode === 'overview' ? 0.52 : state.mode === 'ship' ? 0.3 : state.mode === p.key ? 0 : 0.12;
+    p.line.material.uniforms.uAlpha.value +=
+      (want - p.line.material.uniforms.uAlpha.value) * (still ? 1 : 1 - Math.exp(-dt * 2));
+  }
+  const e = byKey.srishti,
+    a = state.elapsed * 0.1 + 5.2;
+  moon.position.set(e.pos.x + Math.cos(a) * 7.4, e.pos.y + Math.sin(a) * 0.9, e.pos.z - Math.sin(a) * 7.4);
+  moonU.uCentre.value.copy(moon.position);
+  moon.rotation.y = a;
+  // From far away the camera adds a little fill light, so planets on the near side still read.
+  U.uFill.value =
+    state.mode === 'ship'
+      ? 0.35
+      : state.mode === 'overview'
+        ? smooth(camera.position.distanceTo(V()), 30, 140)
+        : U.uFill.value * Math.exp(-dt * 2);
+  U.uPower.value = Math.min(1.5, 0.12 + 0.88 * gravity.sun);
+}
+
+function frame(dt: number) {
+  state.elapsed += dt;
+  U.uTime.value = state.elapsed + 40;
+  simulate(dt);
+  if (state.mode === 'ship') flyShip(dt);
+  moveCamera(dt);
+  if (inner.on) insides().update(dt);
+  if (surface.on) {
+    const g = underfoot(),
+      ease = 1 - Math.exp(-dt * 5);
+    rig.yaw += (rig.gy - rig.yaw) * ease;
+    rig.pitch += (rig.gp - rig.pitch) * ease;
+    g.camera.fov = narrow() ? 54 : 42;
+    g.pixels = (innerHeight * pace.ratio) / 2;
+    g.update(state.elapsed + 20, dt, state.spot, rig, surface.drop, narrow(), still);
+    if (film.on) g.camera.clearViewOffset();
+    else
+      g.camera.setViewOffset(
+        innerWidth,
+        innerHeight,
+        narrow() ? 0 : -0.17 * innerWidth,
+        narrow() ? innerHeight * 0.21 : 0,
+        innerWidth,
+        innerHeight,
+      );
+    g.camera.updateMatrixWorld();
+    g.camera.matrixWorldInverse.copy(g.camera.matrixWorld).invert();
+  }
+  U.uPix.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / (innerHeight * pace.ratio);
+  U.uScale.value = (innerHeight * pace.ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  bloom.strength = inner.on
+    ? 0.5
+    : surface.on
+      ? 0.36
+      : lerp(0.24, 0.55, smooth(camera.position.distanceTo(HOLE.at), 250, 800));
+  Object.assign(grade.uniforms.uTime, { value: state.elapsed % 60 });
+  grade.uniforms.uFade.value = lens.fade;
+  grade.uniforms.uFadeCol.value.copy(lens.color);
+  placeTags();
+  placeChips();
+  placeBubble();
+}
+
+let last = 0,
+  resized = false;
+function loop(now: number) {
+  requestAnimationFrame(loop);
+  const raw = (now - last) / 1000;
+  last = now;
+  if (document.hidden || document.body.classList.contains('reading')) return pace.rest();
+  if (film.on) runVoyage(Math.min(raw, 1)); // by the clock, so it stays with the music
+  if (resized) {
+    resized = false;
+    setSize(); // just before drawing, because it clears the picture
+  }
+  frame(Math.min(raw, 0.05));
+  composer.render();
+  if (jobs.busy) {
+    jobs.tick();
+    pace.rest(); // the extra work is ours, not the scene's
+  } else if (pace.frame(raw)) resized = true;
+}
+
+/** Everything that would otherwise cause a pause later: pictures, shaders, and the six painted worlds. */
+async function load() {
+  await pictures;
+  if (!still)
+    await within(
+      20000,
+      Promise.all([painter.compile(WORLDS.filter((w) => byKey[w.key])), renderer.compileAsync(scene, camera)]),
+    );
+  progress();
+  const worlds = gravity.planets.map((p) =>
+    jobs.add([...painter.paint(world(p.key), p.paint, small ? 512 : 1024), progress]),
+  );
+  if (still) jobs.flush();
+  jobs.rate = 2;
+  await jobs.pumpUntil(Promise.all(worlds));
+  jobs.rate = 1;
+  composer.render();
+}
+
+readSliders();
+setPace('hole');
+resize();
+const ready = load();
+ready.then(() => {
+  openIntro();
+  if (still) return;
+  last = performance.now();
+  requestAnimationFrame(loop);
+});
+
+addEventListener('reading', (e) => {
+  if (!score.on) return;
+  if ((e as CustomEvent<boolean>).detail) score.ctx?.suspend();
+  else score.ctx?.resume();
+});
+
+if (still)
+  (window as unknown as { solar: unknown }).solar = {
+    startShip,
+    flyShip,
+    ship,
+    startVoyage,
+    runVoyage,
+    endVoyage,
+    film,
+    enterHole,
+    pluck,
+    log,
+    inner,
+    held,
+    go,
+    land,
+    visitSpot,
+    enter,
+    frame,
+    meet,
+    state,
+    gravity,
+    rig,
+    addComet,
+    lens,
+    surface,
+    ready,
+    draw: () => composer.render(),
+    ratio: (r: number) => {
+      pace.reset(r);
+      resize();
+    },
+  };

@@ -32,6 +32,8 @@ export class Walker {
   roaming = false;
   /** Being carried, not walking. */
   riding = false;
+  /** Using a power, so an arm is raised. */
+  casting = false;
   /** Told when they come back round from the far side. */
   onRound?: () => void;
   private speed = 0;
@@ -94,7 +96,11 @@ export class Walker {
     this.idle = 9;
     this.halt();
   }
-  private get carried() {
+  /** Turn at once, as when a power is used in that direction. Someone on a ride turns only their arm. */
+  face(way: number) {
+    if (!this.carried) this.turn = way;
+  }
+  get carried() {
     return this.riding && !!this.realm.ride;
   }
   private clear(p: { x: number; z: number }): boolean {
@@ -299,7 +305,17 @@ export class Walker {
     this.gait += ((ride ? 0 : Math.min(1, this.speed / WALK) * (0.85 + run * 0.35)) - this.gait) * Math.min(1, dt * 9);
     this.stride += (this.speed * dt * (2.1 - run * 0.65)) / (SIZE * 0.5);
     if (this.figure) this.tread(feet, !!ride);
-    this.body?.set(0, feet.x, feet.y, feet.z, this.turn, this.stride, this.gait, Pose.Idle, SIZE);
+    this.body?.set(
+      0,
+      feet.x,
+      feet.y,
+      feet.z,
+      this.turn,
+      this.stride,
+      this.gait,
+      this.casting ? Pose.Work : Pose.Idle,
+      SIZE,
+    );
     this.body?.send();
     this.shade.set(0, feet.x, feet.y, feet.z, ride || this.ground.shadows ? 0 : 0.85);
     this.shade.send();
@@ -375,7 +391,16 @@ export class Walker {
   /** Show the visitor, and press their boots into the sand each time one comes down. */
   private tread(feet: THREE.Vector3, riding: boolean) {
     const f = this.figure!;
-    f.set(0, feet.x, feet.y, feet.z, this.turn, riding ? Act.Ride : Act.Idle, SIZE, riding ? 0 : 1);
+    f.set(
+      0,
+      feet.x,
+      feet.y,
+      feet.z,
+      this.turn,
+      this.casting ? Act.Cast : riding ? Act.Ride : Act.Idle,
+      SIZE,
+      riding ? 0 : 1,
+    );
     f.send();
     if (riding) return;
     const [phase, v] = f.step(0),

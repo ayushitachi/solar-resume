@@ -17,6 +17,7 @@ import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
 import { plates, Song, SONG, SONG_FLOOR } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 import { detail } from './detail';
+import { Powers } from './powers';
 import { Prints } from './prints';
 import { DESERT_SUN, rug, SAND_COLOURS, SAND_FLOOR, SAND_HAZE, SAND_HEAVEN, SAND_LIGHT } from './sand';
 import { Shadows } from './shadows';
@@ -412,6 +413,8 @@ export class Ground {
   mist: number;
   /** The visitor, where they can move about. */
   walker: Walker;
+  /** What the visitor can do besides walk. */
+  powers: Powers;
   /** Settles when this ground can be shown without a pause. */
   ready?: Promise<void>;
   settled = false;
@@ -525,6 +528,7 @@ export class Ground {
     this.life = new Life(this, worldKey, folk, LAND);
     this.realm.settle(folk);
     this.walker = new Walker(this, this.realm, LAND);
+    this.powers = new Powers(this, this.realm, LAND);
     this.eye = this.views[0].eye.clone();
     this.aim = this.views[0].aim.clone();
   }
@@ -798,6 +802,7 @@ export class Ground {
   }
   dispose() {
     this.realm.dispose();
+    this.powers.dispose();
     this.bakeTarget?.dispose();
     this.shadows?.dispose();
     this.prints?.dispose();

@@ -1,11 +1,28 @@
 // Six invented worlds. Each globe is painted once into textures by the graphics card,
 // so its countries sit exactly where content.js puts them.
 import * as THREE from 'three';
-import type { Land, Place, World } from '../types';
+import type { Place } from '../types';
 import { NOISE } from './shaders';
+import { FAR_PAINT } from './beyond';
 
-export const KINDS: Record<string, number> = { shigoto: 0, taito: 1, srishti: 2, afrek: 3, yachay: 4, korero: 5 };
+export const KINDS: Record<string, number> = {
+  shigoto: 0,
+  taito: 1,
+  srishti: 2,
+  afrek: 3,
+  yachay: 4,
+  korero: 5,
+  wimbo: 6,
+  taith: 7,
+  eiga: 8,
+};
 const MAX = 6;
+/** What a globe needs to know: where its countries are. */
+export type Site = Pick<Place, 'lat' | 'lon' | 'size' | 'tint'>;
+export interface Paintable {
+  key: string;
+  places: Site[];
+}
 
 export const direction = (lat: number, lon: number) => {
   const a = (lat * Math.PI) / 180,
@@ -116,7 +133,7 @@ void paint(vec3 n, out vec3 c, out float glow, out float water){
   glow = clamp(crack * .30 * inC + fine * .10 * inC, 0., 1.); water = clamp(lake + crack * .4, 0., 1.);
   float cap = 0.; for (int i = 0; i < uCount; i++) cap += exp(-square(acos(clamp(dot(n, uPlace[i].xyz), -1., 1.)) / .035)); glow = max(glow, cap);
 }
-#else
+${FAR_PAINT}#else
 float height(vec3 n){ Site s = site(n, 1.1); float wild = fbm7(n * 2.6 + 77.) - .655; return max(shore(s.d), shore(-wild)) * (.15 + .6 * ridged(n * 6.)); }
 void paint(vec3 n, out vec3 c, out float glow, out float water){
   Site s = site(n, 1.1); float wild = fbm7(n * 2.6 + 77.) - .655, land = max(shore(s.d), shore(-wild)), f = fbm7(n * 10.), r = ridged(n * 6.);
@@ -166,15 +183,18 @@ export class Painter {
     }
     return t;
   }
-  private material(world: World) {
-    const places = (world as Land).places,
-      pad = <T>(f: (p: Place) => T, d: () => T) =>
+  private material(world: Paintable) {
+    const { places } = world,
+      pad = <T>(f: (p: Site) => T, d: () => T) =>
         Array.from({ length: MAX }, (_, i) => (places[i] ? f(places[i]) : d()));
     return (this.materials[world.key] ||= new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       depthTest: false,
       depthWrite: false,
-      defines: { KIND: KINDS[world.key], RELIEF: [0.045, 0.05, 0.05, 0.055, 0.05, 0.05][KINDS[world.key]] },
+      defines: {
+        KIND: KINDS[world.key],
+        RELIEF: [0.045, 0.05, 0.05, 0.055, 0.05, 0.05, 0.04, 0.05, 0.05][KINDS[world.key]],
+      },
       uniforms: {
         uCount: { value: places.length },
         uPlace: {
@@ -198,13 +218,13 @@ export class Painter {
     }));
   }
   /** A scene holding every material, so they can all be compiled at once before they are needed. */
-  compile(worlds: World[]) {
+  compile(worlds: Paintable[]) {
     const all = new THREE.Scene();
     for (const w of worlds) all.add(new THREE.Mesh(this.quad.geometry, this.material(w)));
     return this.renderer.compileAsync(all, this.camera);
   }
   /** Painting a world takes a graphics card a while, so it is done in squares. `wanted` can call the rest off. */
-  paint(world: World, target: THREE.WebGLMultipleRenderTargets, tile: number, wanted = () => true) {
+  paint(world: Paintable, target: THREE.WebGLMultipleRenderTargets, tile: number, wanted = () => true) {
     const slices: (() => void)[] = [],
       last = target.width / tile - 1;
     for (let y = 0; y * tile < target.height; y++)

@@ -78,6 +78,7 @@
 
     <section id="helm" aria-label="Ship controls" hidden>
       <p class="read"><b id="shipSpeed"></b><span id="shipNear"></span></p>
+      <p id="shipPull" hidden></p>
       <button class="enter" id="shipLand" hidden></button>
       <div class="acts">
         <button class="hold" id="shipBrake">Brake</button><button class="hold" id="shipBoost">Boost</button
@@ -94,6 +95,7 @@
       <div class="acts">
         <a class="plain" href="mailto:ayushc010@gmail.com?subject=I%20made%20it%20inside%20the%20black%20hole"
           >Tell Ayush you made it in</a
+        ><button class="plain" id="through">Go on to the second system</button
         ><button class="plain" id="climb">Climb back out</button>
       </div>
     </section>
@@ -115,7 +117,9 @@
       </div>
       <div class="acts more">
         <button id="startVoyage" class="plain">One-minute voyage</button
-        ><button id="startShip" class="plain">Fly your own ship</button>
+        ><button id="startShip" class="plain">Fly your own ship</button
+        ><button id="openTime" class="plain">Living timeline</button
+        ><button id="openGuest" class="plain" hidden>Visitor stars</button>
       </div>
       <div class="acts">
         <button id="pause" class="plain">Pause</button
@@ -124,6 +128,58 @@
       </div>
     </section>
     <p id="hint" role="status"></p>
+
+    <section id="timeline" aria-label="Living timeline" hidden>
+      <div class="era" aria-live="polite">
+        <p id="eraDate" aria-live="off"></p>
+        <h2 id="eraTitle"></h2>
+        <p id="eraText"></p>
+      </div>
+      <div class="acts">
+        <button class="plain" id="playTime">Play</button
+        ><button class="plain" id="leaveTime">Close the timeline</button>
+      </div>
+      <div class="track">
+        <input type="range" id="when" step="1" aria-label="Date" />
+        <div id="stops"></div>
+      </div>
+    </section>
+
+    <div id="omen" hidden>
+      <p id="omenText" role="status"></p>
+      <button class="enter" id="omenGo" hidden>Tune in</button>
+    </div>
+    <section id="signal" aria-label="Lost signal" hidden>
+      <canvas id="wave" width="720" height="120" aria-hidden="true"></canvas>
+      <p id="signalText"></p>
+      <input type="range" id="dial" min="0" max="100" step="1" aria-label="Frequency" />
+      <div class="acts">
+        <p id="signalNote" role="status"></p>
+        <button class="plain" id="signalClose">Close</button>
+      </div>
+    </section>
+
+    <div id="visitor" hidden></div>
+    <dialog id="guest" aria-labelledby="guestTitle">
+      <div class="sheet">
+        <div class="head">
+          <h2 id="guestTitle">Leave a star</h2>
+          <button class="plain" id="closeGuest">Close</button>
+        </div>
+        <form id="guestForm">
+          <label for="guestName">Your name</label>
+          <input id="guestName" name="name" maxlength="40" autocomplete="name" required />
+          <label for="guestMessage">A short message</label>
+          <input id="guestMessage" name="message" maxlength="140" autocomplete="off" required />
+          <p class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" /></p>
+          <p class="small">Ayush reads every message first. After that, anyone who visits can see it.</p>
+          <button class="enter" id="guestSend">Send it up</button>
+          <p id="guestNote" role="status"></p>
+        </form>
+        <h3 id="guestsTitle"></h3>
+        <ul id="guests"></ul>
+      </div>
+    </dialog>
     <nav id="nav" aria-label="Places" hidden></nav>
     <noscript
       ><style>

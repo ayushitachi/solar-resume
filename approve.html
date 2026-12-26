@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Visitor stars, waiting for approval</title>
+    <meta name="robots" content="noindex" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <style>
+      body {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 32px 20px 64px;
+        background: #faf7f1;
+        color: #221d17;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      h1,
+      h2 {
+        font-weight: 500;
+      }
+      h2 {
+        margin-top: 36px;
+        font-size: 20px;
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+      }
+      li {
+        padding: 14px 0;
+        border-top: 1px solid #d9cfbf;
+        overflow-wrap: anywhere;
+      }
+      li p {
+        margin: 2px 0 10px;
+      }
+      time {
+        color: #665b4d;
+        font-size: 14px;
+      }
+      button,
+      input {
+        min-height: 44px;
+        padding: 0 16px;
+        border: 1px solid #221d17;
+        font: inherit;
+      }
+      button {
+        margin-right: 8px;
+        background: none;
+        cursor: pointer;
+      }
+      .yes {
+        background: #221d17;
+        color: #faf7f1;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Visitor stars</h1>
+    <form id="open">
+      <label for="key">Your approval key</label><br />
+      <input id="key" type="password" autocomplete="current-password" required /> <button class="yes">Open</button>
+    </form>
+    <p id="note" role="status"></p>
+    <section id="lists" hidden>
+      <h2>Waiting for you</h2>
+      <ul id="waiting"></ul>
+      <h2>In the sky</h2>
+      <ul id="shown"></ul>
+    </section>
+    <script type="module" src="/src/approve.ts"></script>
+  </body>
+</html>

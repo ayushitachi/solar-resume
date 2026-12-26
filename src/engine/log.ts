@@ -156,7 +156,7 @@ export class Log {
         el(
           'p',
           '',
-          `Land on ${left === this.worlds.length ? 'every world' : left === 1 ? 'one more world' : `${left} more worlds`} and the black hole lets you in.`,
+          `Land on ${left === this.worlds.length ? 'every world' : left === 1 ? 'one more world' : `${left} more worlds`} and you can stop inside the black hole.`,
         ),
       );
     else {
@@ -165,7 +165,7 @@ export class Log {
         this.close();
         this.enter();
       });
-      foot.append(el('p', '', 'Every stamp is here. The black hole is open.'), b);
+      foot.append(el('p', '', 'Every stamp is here. You can stop inside the black hole.'), b);
     }
     if (this.size) {
       const b = el('button', 'plain', 'Start the log again');

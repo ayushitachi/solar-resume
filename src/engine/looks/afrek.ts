@@ -1,52 +1,27 @@
-// The new look, first worn by Afrek: how light, air and sand behave there. See docs/ART.md for the ideas behind it.
-import * as THREE from 'three';
-import { PRINTS_GLSL } from './prints';
-import { SHADOW_GLSL } from './shadows';
+// How light, air and sand behave on Afrek, the first world with the new look. See docs/ART.md for the ideas behind it.
+import { DESERT_FLOOR } from '../desert';
+import type { Look } from '../look';
+import { C } from '../models';
+import { RUG_VERTEX } from '../rug';
 
-/** The Sun stands low and to one side, so every ripple and slope has a lit face and a shaded one. */
-export const DESERT_SUN: [number, number, number] = [-0.66, 0.33, -0.72];
-
-/** Colours, and the way the wind blows. These come before everything else. */
-export const SAND_COLOURS = /* glsl */ `
-#if BIOME == 3
+const COLOURS = /* glsl */ `
 #define SUNC vec3(6.6, 4.75, 2.95)
 #define SKIN vec3(.27, .145, .085)
-#define SAND vec3(.41, .235, .120)
+#define DUST vec3(.41, .235, .120)
 #define WIND vec2(.885, .465)
-uniform sampler2D uDetail;
-#endif
 `;
-/** Added to what every shader on this world can use. */
-export const SAND_LIGHT = /* glsl */ `
-#if BIOME == 3
-${SHADOW_GLSL}
-${PRINTS_GLSL}
+const AMBIENT = /* glsl */ `
 /** Light from everywhere but the Sun: cool from the sky, warm from the sand below. */
 vec3 ambient(vec3 n){
   float side = .5 + .5 * dot(normalize(n + vec3(0., .001, 0.)), normalize(vec3(uSunDir.x, 0., uSunDir.z)));
   return mix(mix(vec3(.46, .265, .150), vec3(.355, .435, .60), smoothstep(-.7, .8, n.y)), vec3(.86, .62, .42), side * side * .36);
 }
-/** The last step of each shader here: nothing invalid, and nothing too bright, gets out. */
-vec4 clean(vec3 c){ return vec4(c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, 80.) : vec3(0.), 1.); }
-float duneShade(vec2 p){
-#ifdef BAKED
-  return baked(p).w;
-#else
-  return 1.;
-#endif
-}
-float sunlit(vec3 w, vec3 n, float dist){ // what is higher up looks over the dunes that shade the ground beneath it
-  float up = max(w.y - land(w.xz), 0.); return duneShade(w.xz - uSunDir.xz / uSunDir.y * up) * shaded(w, n, dist);
-}
-#endif
 `;
-
-/** What the air looks like in a direction d, put into c. up is how high it points, and s how near the Sun. */
-export const SAND_HAZE = /* glsl */ `
+const HAZE = /* glsl */ `
   c = mix(vec3(.72, .50, .325), vec3(.345, .355, .372), smoothstep(0., .20, up)); c = mix(c, vec3(.075, .125, .205), smoothstep(.10, .66, up)); c *= mix(vec3(.66, .79, .93), vec3(1.), smoothstep(-.9, .5, dot(d, uSunDir)));
   c += vec3(1., .70, .40) * (pow(max(s, 0.), 5.) * .34 + pow(max(s, 0.), 36.) * .60); c *= mix(vec3(1.), uTintA * 1.2, .12);
 `;
-export const SAND_HEAVEN = /* glsl */ `
+const HEAVEN = /* glsl */ `
   // A giant so close that the haze eats its lower half, and a small moon beside it.
   vec3 big = normalize(vec3(.44, .40, -.80)); float dusk = smoothstep(.02, .42, d.y); 
   vec3 x = normalize(vec3(.86, .33, .40)), r = normalize(cross(big, x)), t = cross(r, big); vec2 q = vec2(dot(d, t), dot(d, r)) / .235; float body = dot(q, q); if (dot(d, big) < 0.) body = 99.;
@@ -58,51 +33,9 @@ export const SAND_HEAVEN = /* glsl */ `
   q = d.xz / (up + .13); float thin = vnoise(vec3(dot(q, WIND) * .55 + uTime * .010, dot(q, vec2(-WIND.y, WIND.x)) * 2.1, 3.)) * .58 + vnoise(vec3(dot(q, WIND) * 1.6, dot(q, vec2(-WIND.y, WIND.x)) * 6.2, 8.)) * .30 + vnoise(vec3(q * 9., 5.)) * .12;
   c += (vec3(.20, .155, .125) + vec3(1., .66, .36) * pow(max(s, 0.), 6.) * .7) * smoothstep(.46, .84, thin) * smoothstep(.03, .22, d.y) * smoothstep(1.1, .4, up) * .62;
 `;
-
-/** Rings of squares round the camera, each twice as coarse as the last. They move in whole steps, so hills keep still. */
-export function rug(n: number, rings: number) {
-  const p: number[] = [],
-    index: number[] = [],
-    half = n / 2,
-    hole = half / 2 - 2;
-  for (let r = 0; r < rings; r++) {
-    const start = p.length / 3;
-    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) p.push(i - half, j - half, r);
-    for (let j = 0; j < n; j++)
-      for (let i = 0; i < n; i++) {
-        const x = i - half,
-          z = j - half;
-        if (r && x >= -hole && x < hole && z >= -hole && z < hole) continue;
-        const a = start + j * (n + 1) + i,
-          b = a + 1,
-          c = a + n + 1,
-          d = c + 1;
-        // Diagonals alternate, so ridges have no favourite direction.
-        if ((i + j) % 2) index.push(a, c, b, b, c, d);
-        else index.push(a, c, d, a, d, b);
-      }
-  }
-  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setIndex(new THREE.BufferAttribute(new Uint32Array(index), 1));
-  return g;
-}
-/** Metres between points in the finest ring. */
-const FINEST = 0.36;
-
-export const SAND_FLOOR = {
-  vertexShader: /* glsl */ `
+const FLOOR = /* glsl */ `
 varying vec3 vW;
-float level(vec2 p, float s){ // averaged over the space between points, so that crests don't turn into teeth
-  if (s < .8) return land(p); float e = s * .42; return land(p) * .28 + (land(p + vec2(e, e)) + land(p + vec2(-e, e)) + land(p + vec2(e, -e)) + land(p + vec2(-e, -e))) * .18;
-}
-void main(){
-  float s = ${FINEST} * exp2(position.z), k = max(abs(position.x), abs(position.y)) / (RUG * .5), t = smoothstep(.72, .95, k); vec2 c = floor(cameraPosition.xz / (s * 2.) + .5) * s * 2., i = position.xy;
-  vec2 odd = abs(mod(i, 2.)); vec2 p = c + (i - odd * t) * s; float h = level(p, s * (1. + t)); // the outer edge of each ring settles onto the next one
-  if (s < 1.5) h += printed(p); vW = vec3(p.x, h, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
-}`,
-  fragmentShader: (tracks: string) => /* glsl */ `
-varying vec3 vW;
-${tracks}
+${DESERT_FLOOR}
 // Ripples: a gentle face to the wind and a steep one behind it. Gives the slope along the wind, gone before it could shimmer.
 float ripple(float x, float edge){ float f = fract(x), k = smoothstep(.55, .16, edge); return mix(.42 * smoothstep(0., .2, f), -.8 * smoothstep(1., .82, f), smoothstep(.58, .76, f)) * k; }
 void main(){
@@ -134,5 +67,23 @@ void main(){
   vec2 blow = vec2(along * .035 - uTime * .55, across * .16 + sin(along * .05 + uTime * .3) * .25); float veilA = texture2D(uDetail, blow * .5).r * .6 + texture2D(uDetail, blow * vec2(1.3, 2.1) + .4).r * .4, sheet = smoothstep(.52, .86, veilA) * (.25 + .75 * smoothstep(-.05, -.22, dot(n0.xz, WIND))) * smoothstep(4., 30., dist);
   c = mix(c, haze(normalize(vec3(rd.x, .10, rd.z))) * .92, sheet * .20 * (1. - rock));
   gl_FragColor = clean(veil(c, rd, dist, vW.y));
-}`,
+}`;
+
+export const look: Look = {
+  // The Sun stands low and to one side, so every ripple and slope has a lit face and a shaded one.
+  sun: [-0.66, 0.33, -0.72],
+  mist: 0.0019,
+  colours: COLOURS,
+  ambient: AMBIENT,
+  haze: HAZE,
+  heaven: HEAVEN,
+  floor: { vertexShader: RUG_VERTEX, fragmentShader: FLOOR },
+  shade: 'towers(w)',
+  models: ['nomad', 'drover', 'camel', 'pack', 'cairn', 'saddle', 'tent', 'hearth'],
+  visitor: {
+    model: 'explorer',
+    cloth: { tint: C('#b5ad9f'), trim: C('#c4662a') },
+    defines: { WEAVE: '9.', ROUGH: '.7', DUSTY: '.75' },
+  },
+  film: { corner: 0.3, grain: 0.55, punch: 1 },
 };

@@ -1,5 +1,5 @@
 // The people and animals, one unit tall and facing +z. Bones are numbered as in src/engine/figure.ts.
-import { ball, clamp, cut, drape, join, limb, mix, noise, ring, rough, slab, step } from './clay.mjs';
+import { ball, cord, clamp, cut, drape, join, limb, mix, noise, ring, rough, slab, step } from './clay.mjs';
 
 const { sin, exp, abs } = Math;
 export const HIPS = 0,
@@ -14,14 +14,14 @@ export const HIPS = 0,
   CAPE = 15;
 
 /** Creases that gather where a sleeve or a trouser leg bends. */
-const creases =
+export const creases =
   (deep, many, ...where) =>
   (t, a) => {
     let near = 0;
     for (const w of where) near += exp(-(((t - w) / 0.16) ** 2));
     return deep * near * (sin(t * many + sin(a * 2 + 1) * 1.1) * 0.7 + sin(t * many * 1.7 + a * 3) * 0.4);
   };
-const J = (s) => ({
+export const J = (s) => ({
   hip: [s * 0.05, 0.5, 0],
   knee: [s * 0.055, 0.27, 0.006],
   ankle: [s * 0.057, 0.05, -0.008],
@@ -29,11 +29,11 @@ const J = (s) => ({
   elbow: [s * 0.16, 0.632, -0.012],
   wrist: [s * 0.19, 0.487, 0.022],
 });
-const both = (f) => [1, -1].flatMap((s, i) => f(s, i, J(s)));
+export const both = (f) => [1, -1].flatMap((s, i) => f(s, i, J(s)));
 /** Keep one leg's cloth clear of the other's, so that they can part. */
-const apart = (s, d) => (x, y, z) => Math.max(d(x, y, z), (0.0115 - s * x) * step(0.475, 0.455, y));
+export const apart = (s, d) => (x, y, z) => Math.max(d(x, y, z), (0.0115 - s * x) * step(0.475, 0.455, y));
 /** Waist up follows the chest, and below it the hips. */
-const spine = (x, y) => {
+export const spine = (x, y) => {
   const t = step(0.52, 0.68, y);
   return [
     [CHEST, t],
@@ -41,7 +41,7 @@ const spine = (x, y) => {
   ];
 };
 /** Long cloth below the belt follows whichever leg is nearer. */
-const skirt = (x, y) => {
+export const skirt = (x, y) => {
   const t = step(0.52, 0.4, y),
     l = step(-0.05, 0.05, x);
   if (t < 0.02) return spine(x, y);
@@ -56,7 +56,7 @@ const skirt = (x, y) => {
       ];
 };
 
-const hand = (s, i, w, look) => [
+export const hand = (s, i, w, look) => [
   { d: ball([w[0] + s * 0.002, w[1] - 0.03, w[2] + 0.008], [0.017, 0.03, 0.023]), look, bone: FORE[i], k: 0.012 },
   {
     d: limb(
@@ -81,7 +81,7 @@ const hand = (s, i, w, look) => [
     k: 0.006,
   },
 ];
-const boot = (s, i, a, look, sole) => [
+export const boot = (s, i, a, look, sole) => [
   { d: limb([a[0], 0.115, a[2]], [a[0], 0.05, a[2]], 0.041, 0.036), look, bone: SHIN[i], k: 0.008 },
   {
     d: cut(
@@ -111,8 +111,11 @@ const boot = (s, i, a, look, sole) => [
   },
 ];
 
-/** The visitor: a worn pressure suit, a deep helmet, a harness and a pack that keeps them alive. */
-export function explorer() {
+/**
+ * The visitor: a worn pressure suit, a deep helmet, a harness and a pack that keeps them alive.
+ * outfit: other shapes for any of legs, arms, torso, pack and head ([] leaves a part out), and more under any other name.
+ */
+export function explorer(outfit = {}) {
   const legs = both((s, i, { hip, knee, ankle }) => [
     {
       d: apart(s, limb([hip[0], 0.49, 0], knee, 0.066, 0.05, creases(0.0055, 46, 0.12, 0.92))),
@@ -237,10 +240,12 @@ export function explorer() {
     ]),
     { d: slab([0, 0.996, -0.006], [0.011, 0.006, 0.062], 0.004), look: 'trim', bone: HEAD, k: 0.003 },
   ];
-  return [...legs, ...arms, ...torso, ...pack, ...head];
+  return Object.values({ legs, arms, torso, pack, head, ...outfit }).flat();
 }
+/** The thin aerial on the pack, added once the rest is sculpted. */
+export const aerial = (m) => cord(m, [0.052, 0.82, -0.13], [0.058, 1.0, -0.14], 0.0032, 'dark', { bone: CHEST });
 
-const coat = (y, a, b, sway = 1) => sway * step(a, b, y);
+export const coat = (y, a, b, sway = 1) => sway * step(a, b, y);
 /** Someone of the desert in a hooded cloak that nearly touches the sand. */
 export function nomad() {
   const outer = drape({

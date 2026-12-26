@@ -141,8 +141,8 @@ void main(){
   else { a *= .7 + .6 * g; if (fresh) a *= 1.4; shine = .7; }
   n = normalize(n - slope * bump * near);
   float fres = pow(max(1. + dot(n, rd), 0.), 4.); vec3 r = reflect(rd, n), c, back = haze(normalize(vec3(r.x, abs(r.y) + .03, r.z)));
-#if BIOME == 3
-  float sun = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist); a = mix(a, SAND, clamp(max(n.y, 0.) * .45 * g, 0., .5) * (fresh ? 0. : 1.)); c = a * (SUNC * sun + ambient(n) * mix(.5, 1., smoothstep(0., .8, vW.y - land(vW.xz))));
+#ifdef SCULPTED
+  float sun = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist); a = mix(a, DUST, clamp(max(n.y, 0.) * .45 * g, 0., .5) * (fresh ? 0. : 1.)); c = a * (SUNC * sun + ambient(n) * mix(.5, 1., smoothstep(0., .8, vW.y - land(vW.xz))));
 #else
   float sun = max(dot(n, uSunDir), 0.); c = a * (SUNLIGHT * sun + haze(vec3(0., 1., 0.)) * 2.2 * (.55 + .45 * n.y) + haze(normalize(vec3(rd.x, .12, rd.z))) * .5 + FILL * (.5 + .5 * max(dot(n, -rd), 0.)));
 #endif
@@ -193,7 +193,14 @@ export class Loose {
       this.geometry.setAttribute(k, new THREE.BufferAttribute(v, s).setUsage(THREE.DynamicDrawUsage));
     const mesh = new THREE.Mesh(
       this.geometry,
-      ground.material({ vertexShader: LAND + VERTEX, fragmentShader: LAND + FRAGMENT }, {}, ground.life.defs),
+      ground.material(
+        { vertexShader: LAND + VERTEX, fragmentShader: LAND + FRAGMENT },
+        {},
+        {
+          ...ground.life.defs,
+          ...(ground.look ? { SCULPTED: 1 } : {}),
+        },
+      ),
     );
     mesh.frustumCulled = false;
     ground.scene.add(mesh);

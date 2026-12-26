@@ -679,7 +679,7 @@ export const models = {
   'korero-skiff': [
     skiff(),
     { lo: [-0.72, -0.34, -1.12], hi: [0.32, 0.64, 1.32] },
-    0.0125,
+    0.0145,
     0.0215,
     (m) => cord(m, along(-1.12), along(2.2), 0.0125, 'skin', { bone: 1 }),
   ],

@@ -71,7 +71,7 @@ const PAINT = ['#b0522c', '#3c6f86', '#a03a3c'],
   ].map(([r, g, b]) => new THREE.Color(r, g, b));
 
 /** What stands still: which kind, and for each one its place, size, turn, look and how deep it is set into the ground. */
-type Stood = { x: number; z: number; size: number; turn: number; cloth: Cloth; sink?: number };
+type Stood = { x: number; z: number; size: number; turn: number; cloth: Cloth; sink?: number; gone?: boolean };
 /** A boat that somebody else is rowing. */
 interface Ferry {
   way: THREE.Vector2[];
@@ -267,6 +267,11 @@ export class Cave extends Realm {
     for (const h of this.homes) this.solids.put(h.x, h.z, 3.1);
   }
 
+  private place(figures: Figures, s: Stood, i: number) {
+    const y = super.height(s.x, s.z) - (s.sink ?? 0) * s.size;
+    figures.set(i, s.x, y, s.z, s.turn, 0, s.gone ? 0 : s.size, 0);
+  }
+
   /** The top of the water, where there is water. */
   override height(x: number, z: number) {
     return Math.max(LEVEL, super.height(x, z));
@@ -282,6 +287,7 @@ export class Cave extends Realm {
       { rig: Rig.Still, near, defines, fragment: 'MATTER' in defines ? GROTTO_THINGS : undefined },
     );
     this.still.push({ figures, list, floats });
+    return figures;
   }
 
   furnish(life: Life) {
@@ -349,6 +355,7 @@ export class Cave extends Realm {
         this.solids.put(at.x, at.z, size * 0.5, 3.5);
       }
     }
+    const loose = [blocks.length, spires.length]; // the ones that a visitor's powers can break
     // More of them stand in the shallows round the columns.
     this.columns.forEach(([x, z, r], i) => {
       for (let k = 0; k < (i < 5 ? 5 : 2); k++) {
@@ -364,8 +371,25 @@ export class Cave extends Realm {
         });
       }
     });
-    this.set('korero-boulder', 40, blocks, { MATTER: 0, MOSSY: '1.' });
-    this.set('korero-spire', 40, spires, { MATTER: 0, MOSSY: '.5' });
+    [
+      this.set('korero-boulder', 40, blocks, { MATTER: 0, MOSSY: '1.' }),
+      this.set('korero-spire', 40, spires, { MATTER: 0, MOSSY: '.5' }),
+    ].forEach((figures, k) =>
+      [blocks, spires][k].slice(0, loose[k]).forEach((s, i) => {
+        const { x, z, size } = s;
+        this.props.push({
+          x,
+          z,
+          r: size * 0.45,
+          h: size * [0.6, 0.9][k],
+          tint: C('#6f7a78'),
+          hide: (gone) => {
+            s.gone = gone;
+            this.place(figures, s, i);
+          },
+        });
+      }),
+    );
 
     this.plant(banks);
 
@@ -651,10 +675,7 @@ export class Cave extends Realm {
       ...super.bake(renderer),
       () => {
         for (const { figures, list, floats } of this.still)
-          if (!floats)
-            list.forEach((s, i) =>
-              figures.set(i, s.x, super.height(s.x, s.z) - (s.sink ?? 0) * s.size, s.z, s.turn, 0, s.size, 0),
-            );
+          if (!floats) list.forEach((s, i) => this.place(figures, s, i));
         LIGHTS.forEach((s, i) => (this.lamps[i].y = super.height(s.x, s.z) + s.top * (LAMP - 0.006)));
         this.homes.forEach((h, i) => (this.doors[i].y = super.height(h.x, h.z) + 0.41 * h.size));
       },

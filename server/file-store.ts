@@ -4,6 +4,7 @@ import { dirname } from 'node:path';
 import type { Star, Store } from './stars.ts';
 
 export function fileStore(path: string): Store {
+  const visits = new Map<string, number[]>(); // kept in memory only
   let last: Promise<unknown> = Promise.resolve();
   const all = async (): Promise<Star[]> => {
     try {
@@ -31,5 +32,12 @@ export function fileStore(path: string): Store {
         stars.some((s) => s.id === star.id) ? stars.map((s) => (s.id === star.id ? star : s)) : [...stars, star],
       ),
     remove: (id) => change((stars) => stars.filter((s) => s.id !== id)),
+    async allow(who, most, since) {
+      for (const [k, times] of visits) if (times.at(-1)! <= since) visits.delete(k);
+      const times = (visits.get(who) ?? []).filter((t) => t > since);
+      if (times.length >= most) return false;
+      visits.set(who, [...times, Date.now()]);
+      return true;
+    },
   };
 }

@@ -31,7 +31,8 @@ npm run format
 | `src/engine/worlds.ts`   | Paints the globes on the graphics card                                           |
 | `src/engine/ground.ts`   | The landscapes, with their people and animals in `life.ts`                       |
 | `src/engine/ship.ts`     | The ship and its autopilot                                                       |
-| `src/engine/inside.ts`   | What is inside the black hole                                                    |
+| `src/engine/inside.ts`   | What is inside the black hole: its story, strings and beings                     |
+| `src/engine/deep.ts`     | How the inside of the black hole looks                                           |
 | `src/engine/log.ts`      | The discovery log and its stamps                                                 |
 | `src/engine/sound.ts`    | Music and effects                                                                |
 | `src/engine/timeline.ts` | The living timeline: the date, its slider and its words                          |
@@ -80,6 +81,12 @@ To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in 
 `pull()` in `src/engine/ship.ts` uses the Paczyński–Wiita formula, `GM / (r - rs)²`, with a sideways drag close in. At 80 units
 from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
 to the secret inside once the discovery log is full.
+
+## Inside the black hole
+
+Each string wakes a being that lives there. When all six are awake they sing the worlds in the order the visitor found them, and
+playing that back opens the sky. The words are in `src/content/inside.ts`. Add `?secret` to the address to go straight in after
+the opening screen, without collecting any stamps.
 
 ## Rare events
 

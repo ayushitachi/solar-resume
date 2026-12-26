@@ -79,11 +79,20 @@ export class Walker {
   put(x: number, z: number, look: { x: number; z: number }) {
     let p = { x, z };
     this.clear(p);
-    if (!this.carried && this.realm.wet(p.x, p.z)) p = this.nearby(p, 0, (a, b) => !this.realm.wet(a, b)) ?? p;
+    if (!this.carried && this.realm.wet(p.x, p.z)) {
+      const dry = this.nearby(p, 0, (a, b) => !this.realm.wet(a, b));
+      if (dry) p = dry;
+      else if (this.realm.ride?.leave) {
+        this.riding = true; // nothing to stand on here, so they come by boat
+        this.clear(p);
+      }
+    }
     this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
     this.turn = Math.atan2(look.x - p.x, look.z - p.z);
     this.yaw = this.turn;
     this.pitch = 0.1;
+    // Come alongside someone close by, rather than at them.
+    if (this.carried && Math.hypot(look.x - p.x, look.z - p.z) < 18) this.turn += this.realm.ride!.berth ?? 0;
     if (this.carried) this.realm.ride!.put(p.x, p.z, this.turn);
     this.lift = this.carried ? this.realm.ride!.seat.y : this.at.y;
     this.back = 0; // found afresh on the next frame

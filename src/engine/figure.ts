@@ -59,7 +59,7 @@ export const fetchModels = (names: string[]) =>
     }),
   );
 /** A model that has been fetched, or the plainer one if that is all there is. */
-export const clay = (name: string) =>
+export const shape = (name: string) =>
   shapes.get(name) ?? shapes.get(`${name}-light`) ?? shapes.get(name.replace('-light', ''))!;
 
 // ---------------------------------------------------------------- how bodies move
@@ -245,7 +245,7 @@ export class Figures {
     for (let i = 0; i < n; i++) this.data[i * 12 + 11] = (i * 0.618) % 1;
     const full = ground.high && near > 0 ? [model, `${model}-light`] : [`${model}-light`];
     for (const name of full) {
-      const { attributes, index, span } = clay(name),
+      const { attributes, index, span } = shape(name),
         geometry = new THREE.InstancedBufferGeometry(),
         buffers = [4, 4, 4, 3, 3].map((k) =>
           new THREE.InstancedBufferAttribute(new Float32Array(n * k), k).setUsage(THREE.DynamicDrawUsage),

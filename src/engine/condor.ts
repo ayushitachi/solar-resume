@@ -1,7 +1,7 @@
 // The condor of Yachay. Its body is sculpted, and every feather that can be seen on its wings and tail is a shape of its
 // own, laid along the bones of the wing. It soars more than it beats, as heavy birds do, and lies into its turns.
 import * as THREE from 'three';
-import { clay } from './figure';
+import { shape } from './figure';
 import type { Ground } from './ground';
 import { C } from './models';
 import type { Realm } from './realm';
@@ -183,7 +183,7 @@ export class Condor extends Ride {
   constructor(realm: Realm, ground: Ground, LAND: string) {
     super(realm);
     const { high } = ground,
-      { attributes, index, span } = clay(high ? 'yachay-condor' : 'yachay-condor-light'),
+      { attributes, index, span } = shape(high ? 'yachay-condor' : 'yachay-condor-light'),
       body = new THREE.BufferGeometry();
     for (const k in attributes) body.setAttribute(k, attributes[k]);
     body.setIndex(index);

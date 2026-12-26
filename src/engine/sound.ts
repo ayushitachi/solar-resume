@@ -56,6 +56,27 @@ const PLACE: Record<string, Surroundings> = {
     ],
     call: { every: 23, from: 150, to: 82, level: 0.045 },
   },
+  wimbo: {
+    air: [
+      [520, 1.4, 0.07, 0.05, 0.8],
+      [130, 2.5, 0.12, 0.08, 0.5],
+    ],
+    bell: { notes: [294, 349, 440, 523, 587], every: 3, level: 0.014, ring: 2.4 },
+  }, // a warm wind, and strings that answer it
+  taith: {
+    air: [
+      [170, 0.6, 0.5, 0.06, 0.6],
+      [700, 1.8, 0.05, 0.16, 0.95],
+    ],
+    call: { every: 15, from: 240, to: 110, level: 0.04 },
+  }, // deep water, and a whale a long way off
+  eiga: {
+    air: [
+      [240, 0.7, 0.14, 0.04, 0.6],
+      [3200, 2.5, 0.02, 2.2, 0.8],
+    ],
+    bell: { notes: [440, 554, 659], every: 9, level: 0.01, ring: 3 },
+  }, // the flutter of a projector
 };
 
 // Inside the black hole: a wide, slow breath, and glass a long way off.

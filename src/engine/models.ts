@@ -161,6 +161,47 @@ export function person(world: string) {
       ],
       [ball(0.08, 0.055, 0.085, 0, 0.95, -0.012), DARK],
     ], // a long cloak
+    wimbo: [
+      [new THREE.TorusGeometry(0.088, 0.014, 6, 16, Math.PI).translate(0, 0.9, 0), DARK],
+      [ball(0.022, 0.042, 0.042, 0.08, 0.885, 0, 8), TRIM],
+      [ball(0.022, 0.042, 0.042, -0.08, 0.885, 0, 8), TRIM],
+      [ball(0.074, 0.05, 0.08, 0, 0.945, -0.012), DARK],
+      [
+        lathe([
+          [0.13, 0.62],
+          [0.14, 0.74],
+          [0.08, 0.82],
+        ]),
+        TRIM,
+      ],
+    ], // headphones and a loose scarf
+    taith: [
+      [ball(0.125, 0.13, 0.125, 0, 0.89, 0, 14), TRIM],
+      [
+        lathe([
+          [0.18, 0.7],
+          [0.15, 0.78],
+          [0.1, 0.82],
+        ]),
+        TRIM,
+      ],
+      [new THREE.TorusGeometry(0.066, 0.016, 6, 16).translate(0, 0.89, 0.108), TRIM],
+      [new THREE.CircleGeometry(0.062, 14).translate(0, 0.89, 0.118), LIGHT],
+      [box(0.2, 0.2, 0.1, 0, 0.6, -0.17), DARK],
+      [rod(V(0.06, 0.7, -0.17), V(0.05, 0.93, -0.1), 0.016), DARK],
+    ], // an old brass diving helmet, with a light inside
+    eiga: [
+      [ball(0.105, 0.035, 0.105, 0.02, 0.96, -0.01, 12), TRIM],
+      [
+        lathe([
+          [0.115, 0.76],
+          [0.12, 0.8],
+          [0.085, 0.84],
+        ]),
+        TRIM,
+      ],
+      [ball(0.076, 0.05, 0.082, 0, 0.935, -0.014), DARK],
+    ], // a beret and a scarf
   };
   return build(...base, ...hats[world]);
 }

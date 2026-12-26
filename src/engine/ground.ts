@@ -1,5 +1,5 @@
-// Standing on a world. One terrain engine, six landscapes: a city at night, a forest with four
-// seasons, an ocean of floating drops, dunes, a frozen lake and a coast with lighthouses.
+// Standing on a world. One terrain engine, nine landscapes: a city at night, a forest with four seasons, a sea that pours
+// into an abyss, dunes, a mountain above the clouds, a cave, a plain that rings, a reef and a cinema.
 import * as THREE from 'three';
 import type { Folk, Shaded, Triple, View } from '../types';
 import { NOISE } from './shaders';
@@ -12,6 +12,9 @@ import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
+import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
+import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
+import { plates, Song, SONG, SONG_FLOOR } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 
 const MAX = 7;
@@ -22,8 +25,11 @@ const SUN: Triple[] = [
   [0.4, 0.135, -0.92],
   [0.84, 0.44, 0.3],
   [0.28, 0.9, 0.3],
+  [-0.34, 0.16, -0.93],
+  [0.3, 0.92, -0.25],
+  [-0.75, 0.3, 0.45],
 ];
-const FOG = [0.0052, 0.0062, 0.002, 0.004, 0.0011, 0.0042];
+const FOG = [0.0052, 0.0062, 0.002, 0.004, 0.0011, 0.0042, 0.0021, 0.0098, 0.0017];
 
 const LAND =
   NOISE +
@@ -39,6 +45,9 @@ ${SEA_GLSL}
 ${PEAKS}
 ${CAVE}
 ${RIVER}
+${SONG}
+${REEF}
+${REEL}
 float raw(vec2 p){
 #if BIOME == 0
   return smoothstep(9., 13., abs(p.x - river(p.y))) * 1.6 - 1.6;
@@ -50,8 +59,14 @@ float raw(vec2 p){
   return dunes(p);
 #elif BIOME == 4
   return mountains(p);
-#else
+#elif BIOME == 5
   return isles(p);
+#elif BIOME == 6
+  return plate(p);
+#elif BIOME == 7
+  return seafloor(p);
+#else
+  return silver(p);
 #endif
 }
 float landExact(vec2 p){
@@ -105,6 +120,13 @@ vec3 haze(vec3 d){
 #elif BIOME == 4
   c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
+#elif BIOME == 6
+  c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
+  c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
+#elif BIOME == 7
+  c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
+#elif BIOME == 8
+  c = mix(vec3(.066, .070, .082), vec3(.010, .011, .016), smoothstep(0., .34, up)); c += vec3(.5, .55, .62) * pow(s, 12.) * .06;
 #else
   c = mix(vec3(.022, .085, .115), vec3(.010, .034, .062), smoothstep(0., .5, up)); // the air inside the cave
 #endif
@@ -141,6 +163,20 @@ vec3 heavenIn(vec3 d, float steps){
   vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
   c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
   float b = fbm(vec3(d.x * 2.6 + uTime * .01, d.y * 15., 6.)); c = mix(c, vec3(.95, .50, .38), smoothstep(.48, .80, b) * exp(-up * 6.) * .5);
+#elif BIOME == 6
+  c += stars(d) * smoothstep(.18, .6, up) * .7; c = disc(c, d, normalize(vec3(.52, .34, -.78)), .12, vec3(1., .72, .78), .6, vec3(-.9, .2, .2)); c += vec3(1., .74, .50) * smoothstep(.9988, .9994, s) * 9.;
+  // Five lines of music cross the sky, with notes that drift along them.
+  float along = atan(d.x, -d.z), lift = (d.y - .40 - .07 * sin(along * 2. + uTime * .05)) / .030, near = abs(lift - floor(lift + .5)), aa = .045, on = step(-2.4, lift) * step(lift, 2.4); c += vec3(1., .66, .72) * smoothstep(.035 + aa, .035, near) * on * .34;
+  float beatn = along * 9. - uTime * .06, slot = floor(beatn); vec3 h = hash33(vec3(mod(slot, 56.), 2., 7.)); float line = floor(h.x * 5.) * .5 * 2. - 2.; vec2 q = vec2((beatn - slot - .5) / 9. / .030 * .9, lift - line); q.y -= q.x * .35; float head = smoothstep(1.05, .85, length(q * vec2(1.5, 2.2))), tail = smoothstep(.11, .05, abs(q.x - .60)) * step(0., q.y + .2) * step(q.y, 3.); if (h.y > .42) c += vec3(1., .80, .74) * max(head, tail) * .8;
+  float b = fbm(vec3(d.x * 2.4 + uTime * .008, d.y * 13., 3.)); c = mix(c, vec3(1., .46, .42), smoothstep(.46, .80, b) * exp(-up * 5.) * .5);
+#elif BIOME == 7
+  if (d.y > .02){ // the surface, seen from underneath
+    vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
+  c += vec3(.75, 1., .92) * pow(s, 90.) * 1.1;
+#elif BIOME == 8
+  c += stars(d) * smoothstep(.03, .30, up) * 1.1; c = disc(c, d, normalize(vec3(.10, .44, -.86)), .125, vec3(1., .98, .94), .9, uSunDir);
+  // A strip of film runs from one side of the sky to the other.
+  vec3 q = normalize(vec3(.30, .80, .52)); float across = dot(d, q) - .10, e = across / .085; vec3 t = normalize(cross(q, vec3(0., 0., 1.))), b = cross(q, t); float along = atan(dot(d, b), dot(d, t)) * 14. - uTime * .05; if (abs(e) < 1.){ float f = fract(along), id = mod(floor(along), 88.); vec3 h = hash33(vec3(id, 1., 5.)); float frame = smoothstep(.04, .07, f) * smoothstep(.96, .93, f) * smoothstep(.72, .69, abs(e)), hole = step(.80, abs(e)) * step(abs(e), .93) * step(.25, fract(f * 4.)) * step(fract(f * 4.), .75); vec3 shot = mix(vec3(.9, .62, .34), vec3(.40, .62, .95), h.x) * (.25 + .6 * vnoise(vec3(f * 3., e * 2., id + uTime * .2))); vec3 strip = vec3(.012, .011, .014) + shot * frame * .42 + vec3(.5) * hole * .35; c = mix(c, strip, .92 * smoothstep(.03, .16, up)); }
 #endif
   return c;
 }
@@ -181,6 +217,9 @@ ${DESERT_FLOOR}
 ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
+${SONG_FLOOR}
+${REEF_FLOOR}
+${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -195,14 +234,14 @@ void main(){
 #endif
 #if BIOME == 1
   if (close > .03) n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
-#elif BIOME == 3 || BIOME == 4 || BIOME == 5
+#elif BIOME != 0 && BIOME != 2
   n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
 #endif
 #if BIOME == 4
   vec2 way = p - vec2(0., -120.); float ring = length(way) + bend(way); if (ring < 156. && distance(p, vec2(152., -38.)) > 62.){ h0 = vW.y; n = wall(ring) > .5 ? vec3(way / length(way), .2) .xzy : vec3((vnoise(vec3(p * .6, 1.)) - .5) * .16, 1., (vnoise(vec3(p * .6, 6.)) - .5) * .16); }
 #endif
   n = normalize(n); float light = max(dot(n, uSunDir), 0.);
-#if BIOME == 1 || BIOME == 3 || BIOME == 4
+#if BIOME != 0 && BIOME != 2 && BIOME != 5 && BIOME != 7
   light *= here.w;
 #endif
 #if BIOME == 0
@@ -232,8 +271,14 @@ void main(){
   c = tracks(c, p, dist);
 #elif BIOME == 4
   c = slopes(p, n, rd, h0, light, close, dist);
-#else
+#elif BIOME == 5
   c = grotto(p, n, rd, h0, close, dist);
+#elif BIOME == 6
+  c = tuned(p, n, rd, h0, light, close, dist);
+#elif BIOME == 7
+  c = seaground(p, n, rd, h0, light, close, dist);
+#else
+  c = plain(p, n, rd, h0, light, close, dist);
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
@@ -403,9 +448,9 @@ export class Ground {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = FOG[biome];
-    this.plot = [streets, layout, water, dunes, mountain, cavern][biome](countries);
+    this.plot = [streets, layout, water, dunes, mountain, cavern, plates, seabed, cinema][biome](countries);
     this.spots = this.plot.spots;
-    const base = [0, LEVEL, 0, 5, 0, 5][biome],
+    const base = [0, LEVEL, 0, 5, 0, 5, 0, 0, 0][biome],
       n = this.spots.length,
       room = Math.max(MAX, n);
     this.uniforms = {
@@ -446,7 +491,9 @@ export class Ground {
     this.colours = tints.map((t) => new THREE.Color(t).convertSRGBToLinear());
     this.views = this.plot.views;
     this.tops = this.spots.map((s) => new THREE.Vector3(s.x, s.top + 1.4, s.z));
-    [this.city, this.wood, this.drops, this.sands, this.peaks, this.coast][biome].call(this);
+    [this.city, this.wood, this.drops, this.sands, this.peaks, this.coast, this.music, this.reef, this.films][
+      biome
+    ].call(this);
     if (biome === 3) this.wind(high ? 2400 : 800);
     this.life = new Life(this, worldKey, folk, LAND);
     this.realm.settle(folk);
@@ -627,6 +674,15 @@ export class Ground {
       return m;
     });
   }
+  private music() {
+    this.realm = new Song(this, LAND);
+  }
+  private reef() {
+    this.realm = new Reef(this, LAND);
+  }
+  private films() {
+    this.realm = new Reel(this, LAND);
+  }
 
   private wind(count: number) {
     const p = new Float32Array(count * 6),
@@ -691,7 +747,7 @@ export class Ground {
     c.position.x += Math.sin(time * 0.05) * (this.focus ? 0.25 : 1.3) * sway;
     c.position.y += Math.sin(time * 0.11) * (this.focus ? 0.1 : 0.35) * sway + drop * 46 + look.pitch * 12;
     this.low += ((this.focus ? 0 : 1) - this.low) * k;
-    c.position.y = Math.max(c.position.y, [6, 14, 5, 21, 3, 5][this.biome] * this.low);
+    c.position.y = Math.max(c.position.y, [6, 14, 5, 21, 3, 5, 5, 6, 6][this.biome] * this.low);
     c.lookAt(this.aim.x, this.aim.y - drop * 12, this.aim.z);
     this.uniforms.uYaw.value = Math.atan2(c.position.x - this.aim.x, c.position.z - this.aim.z);
     if (this.beams)

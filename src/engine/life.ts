@@ -52,6 +52,15 @@ void main(){
 #elif BEING == 3
   q.y += sin(uTime * 2.4 + q.z * 2.) * .05 * smoothstep(.3, -1., q.z); q.yz = mat2(cos(pitch), sin(pitch), -sin(pitch), cos(pitch)) * q.yz; m.yz = mat2(cos(pitch), sin(pitch), -sin(pitch), cos(pitch)) * m.yz;
 #endif
+#if BEING == 4
+  q.xz += vec2(sin(uTime * .8 + aA.x * .10 + q.y * 2.2), cos(uTime * .6 + aA.y * .10 + q.y * 2.)) * q.y * q.y * .13; // plants in a slow current
+#elif BEING == 5
+  q.x += sin(uTime * 8. + aB.y * 90. - q.z * 4.) * .10 * (.5 - q.z);
+#elif BEING == 6
+  if (aR.x == 4.) q.y += abs(q.x) * (sin(uTime * 1.5 + aB.y * 60.) * .34 + .05);
+#elif BEING == 7
+  float squeeze = sin(uTime * 1.9 + aB.y * 60. + min(q.y, 0.) * 1.6); q.xz *= 1. + squeeze * .13; q.y *= 1. - squeeze * .08;
+#endif
   float c = cos(turn), s = sin(turn); mat3 R = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vN = normalize(R * m); vTint = aC; vTrim = aT; vW = at + R * q * aB.z * grow; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
 }`,
   fragmentShader:
@@ -112,7 +121,7 @@ void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 #elif MOTE == 2
   float t = fract(k + uTime * (.16 + .10 * z)); w = s + vec3(sin(t * 9. + k * 50.) * .5 * t + t * t * 2.2, t * (4. + 4. * z), cos(t * 8. + z * 40.) * .5 * t); vC = mix(vec3(1., .55, .16), vec3(1., .14, .03), t) * 2.2; size = .09; vA = (1. - t) * smoothstep(0., .06, t);
 #else
-  float fall = fract(s.y - uTime * (.030 + .02 * k)); w = vec3(mod(s.x * 100. + sin(uTime * .4 + k * 60.) * 3. + uTime * 1.2, 100.) - 40., fall * 38., -s.z * 100. + 8.); vC = vec3(.62, .78, 1.) * .5; size = .11; vA = smoothstep(0., .08, fall) * smoothstep(1., .85, fall);
+  float fall = fract(s.y - uTime * (.030 + .02 * k)); w = vec3(s.x * 90. + sin(uTime * .4 + k * 60.) * 3., fall * 50., s.z * 90. + uTime * .5); w.xz = mod(w.xz - cameraPosition.xz + 45., 90.) - 45. + cameraPosition.xz; vC = vec3(.55, .90, .86) * .34; size = .08; vA = smoothstep(0., .08, fall) * smoothstep(1., .85, fall);
 #endif
   vec4 m = viewMatrix * vec4(w, 1.); float px = uPx * projectionMatrix[1][1] * size * 2. / -m.z; gl_Position = projectionMatrix * m; gl_PointSize = clamp(px, 1.6, 40.); vA *= min(1., px / 1.6) * exp(-max(-m.z - 40., 0.) * .012) * smoothstep(2., 9., -m.z);
 }`,
@@ -127,6 +136,15 @@ const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: numbe
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
   ['vec3(2.5, 2.05, 1.5)', 'vec3(.17, .19, .25)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
   ['(cavelight(vW, n) * 1.4)', 'vec3(.20, .24, .28)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 3],
+  ['vec3(3.6, 2.0, 1.5)', 'vec3(.34, .20, .28)', 'vec3(.48, .32, .22)', 'vec3(1., .62, .34)', 0],
+  [
+    '(vec3(.9, 1.35, 1.2) * (.8 + 1.6 * threads(vW.xz + vW.y * .5)))',
+    'vec3(.20, .26, .26)',
+    'vec3(.50, .36, .27)',
+    'vec3(1., .74, .42)',
+    0,
+  ],
+  ['vec3(1.7, 1.8, 1.95)', '(vec3(.15) + thrown(vW, n) * 3.)', 'vec3(.50, .47, .45)', 'vec3(1., .78, .48)', 0],
 ];
 
 type XZ = [x: number, z: number];
@@ -188,7 +206,17 @@ export class Life {
     ground.uniforms.uPx ??= { value: 400 };
     const [sun, fill, pale, lamp, weave] = LOOK[ground.biome];
     this.defs = { SUNLIGHT: sun, FILL: fill, PALE: pale, GLOWC: lamp, WEAVE: weave };
-    this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
+    this.lamp = [
+      C('#ffb45e'),
+      C('#ffb866'),
+      C('#ffbe5c'),
+      C('#ff9a48'),
+      C('#ffb968'),
+      C('#ffae62'),
+      C('#ffa870'),
+      C('#ffcf7a'),
+      C('#ffd9a0'),
+    ][ground.biome];
     this.many = ground.high ? 1 : 0.45;
     ground.realm.furnish(this);
     this.finish();

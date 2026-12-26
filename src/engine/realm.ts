@@ -134,6 +134,8 @@ export abstract class Realm {
   stand(x: number, z: number): number {
     return this.height(x, z);
   }
+  /** The note a piece of ground plays as the visitor crosses it, counted up from 0. */
+  note?(x: number, z: number): number;
   /** Too deep to walk. */
   wet: (x: number, z: number) => boolean = () => false;
 

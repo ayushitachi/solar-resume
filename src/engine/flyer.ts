@@ -2,7 +2,7 @@
 // has to steer.
 import * as THREE from 'three';
 import type { Ground } from './ground';
-import { ball, BODY, build, C, DARK, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
+import { ball, BODY, box, build, C, DARK, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
 import type { Realm } from './realm';
 import { Craft, type Going, Ride } from './ride';
 
@@ -117,6 +117,125 @@ export function crane() {
   return build(...out);
 }
 
+/** A manta ray: wide wings that taper to a point, two horns, and a long tail. */
+export function manta() {
+  const out: Piece[] = [
+    [ball(0.3, 0.095, 0.5, 0, 0, 0, 16), BODY],
+    [ball(0.27, 0.08, 0.44, 0, -0.03, 0.03, 14), TRIM],
+    [rod(V(0, 0.01, -0.4), V(0, 0.03, -1.5), 0.03, 0.006, 6), BODY],
+    [sheet([0, 0.05, -0.36], [0, 0.17, -0.55], [0, 0.03, -0.58]), BODY],
+    [ball(0.14, 0.03, 0.12, 0, 0.09, 0.05, 10), SKIN],
+  ];
+  for (const s of [1, -1]) {
+    out.push(
+      [rod(V(s * 0.17, -0.01, 0.42), V(s * 0.12, -0.05, 0.68), 0.05, 0.02, 6), BODY],
+      [ball(0.018, 0.022, 0.022, s * 0.285, 0.03, 0.26, 6), DARK],
+    );
+    // Each wing is a row of strips, so that it curls as it beats.
+    const edge = (t: number, back: boolean) => [
+      s * (0.16 + t * 1.2),
+      0.05 * (1 - t) - 0.01,
+      back ? -0.36 + t * 0.12 - Math.sin(t * 3.1) * 0.02 : 0.4 - t * t * 0.62 + t * 0.06,
+    ];
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7,
+        b = (i + 1) / 7;
+      out.push([sheet(edge(a, false), edge(b, false), edge(b, true), edge(a, true)), LIMB, 1]);
+    }
+    out.push([sheet([s * 0.3, 0.07, 0.3], [s * 0.62, 0.052, 0.24], [s * 0.36, 0.066, 0.17]), 8, 1]);
+  }
+  return build(...out);
+}
+
+/** A record, with a label in the middle to stand on. */
+export function disc() {
+  const out: Piece[] = [
+    [new THREE.CylinderGeometry(1, 1, 0.045, 56), BODY],
+    [new THREE.TorusGeometry(1, 0.026, 6, 56).rotateX(Math.PI / 2), LIGHT],
+    [new THREE.CylinderGeometry(0.34, 0.34, 0.06, 30), TRIM],
+    [new THREE.CylinderGeometry(0.05, 0.05, 0.075, 12), SKIN],
+    [box(0.2, 0.064, 0.05, 0.19, 0, 0), SKIN],
+    [new THREE.ConeGeometry(0.5, 0.24, 28, 1, true).rotateX(Math.PI).translate(0, -0.14, 0), TRIM],
+  ];
+  for (const r of [0.5, 0.64, 0.78, 0.9])
+    out.push([new THREE.TorusGeometry(r, 0.007, 4, 48).rotateX(Math.PI / 2).translate(0, 0.024, 0), DARK]);
+  // A streak of light on the grooves shows that it turns.
+  for (const a of [0.4, 3.5])
+    out.push([new THREE.RingGeometry(0.4, 0.95, 6, 1, a, 0.16).rotateX(-Math.PI / 2).translate(0, 0.029, 0), SKIN]);
+  return build(...out);
+}
+
+/** A long silver dragon with leather wings and a ridge of plates down its back. */
+export function dragon() {
+  const spine = new THREE.CatmullRomCurve3([
+      V(0, 0.1, 1.0),
+      V(0, 0.17, 0.78),
+      V(0, 0.04, 0.45),
+      V(0, 0, 0.1),
+      V(0, 0, -0.3),
+      V(0, 0.04, -0.8),
+      V(0, 0.0, -1.3),
+      V(0, 0.08, -1.75),
+    ]),
+    thick = (t: number) => 0.045 + 0.105 * Math.exp(-(((t - 0.36) / 0.17) ** 2)) - Math.max(0, t - 0.55) * 0.075,
+    out: Piece[] = [];
+  for (let i = 0; i < 22; i++) {
+    const a = i / 22,
+      b = (i + 1) / 22;
+    out.push([rod(spine.getPointAt(a), spine.getPointAt(b), thick(a), thick(b), 9), BODY]);
+    if (i > 1) {
+      const p = spine.getPointAt(a),
+        r = thick(a);
+      out.push([
+        sheet(
+          [0, p.y + r * 0.8, p.z + 0.05],
+          [0, p.y + r + 0.035 + r * 0.35, p.z - 0.05],
+          [0, p.y + r * 0.8, p.z - 0.05],
+        ),
+        TRIM,
+      ]);
+    }
+  }
+  out.push(
+    [ball(0.068, 0.058, 0.1, 0, 0.12, 1.03, 10), BODY],
+    [rod(V(0, 0.115, 1.06), V(0, 0.085, 1.24), 0.05, 0.026, 8), BODY],
+    [rod(V(0, 0.07, 1.05), V(0, 0.04, 1.2), 0.03, 0.014, 6), TRIM],
+    [sheet([0, 0.08, -1.7], [0.12, 0.08, -1.86], [0, 0.09, -2.04], [-0.12, 0.08, -1.86]), TRIM],
+    [ball(0.1, 0.03, 0.12, 0, 0.145, 0.06, 8), DARK],
+  );
+  for (const s of [1, -1]) {
+    out.push(
+      [rod(V(s * 0.04, 0.16, 0.99), V(s * 0.1, 0.27, 0.76), 0.02, 0.004, 6), TRIM],
+      [rod(V(s * 0.05, 0.13, 0.97), V(s * 0.13, 0.15, 0.82), 0.014, 0.003, 5), TRIM],
+      [ball(0.014, 0.013, 0.018, s * 0.055, 0.145, 1.08, 6), LIGHT],
+      [rod(V(s * 0.09, -0.06, -0.2), V(s * 0.14, -0.13, -0.5), 0.045, 0.02, 6), BODY],
+      [rod(V(s * 0.08, -0.05, 0.28), V(s * 0.12, -0.15, 0.12), 0.035, 0.016, 6), BODY],
+    );
+    // Four long fingers hold each wing open, with the skin hung between them.
+    const root = [s * 0.1, 0.08, 0.26],
+      wrist = [s * 0.62, 0.13, 0.42],
+      tips = [
+        [s * 1.6, 0.1, 0.16],
+        [s * 1.42, 0.07, -0.24],
+        [s * 1.02, 0.05, -0.46],
+        [s * 0.5, 0.03, -0.5],
+        [s * 0.1, 0.02, -0.4],
+      ],
+      dip = (a: number[], b: number[]) => a.map((v, i) => ((v + b[i]) / 2) * 0.86 + wrist[i] * 0.14);
+    out.push([sheet(root, wrist, tips[3], tips[4]), LIMB, 1]);
+    for (let i = 0; i < 3; i++) out.push([sheet(wrist, tips[i], dip(tips[i], tips[i + 1]), tips[i + 1]), LIMB, 1]);
+    const bone = (a: number[], b: number[], r: number) =>
+      out.push([
+        rod(V(...(a as [number, number, number])), V(...(b as [number, number, number])), r, r * 0.4, 5),
+        8,
+        1,
+      ]);
+    bone(root, wrist, 0.036);
+    for (const t of tips.slice(0, 4)) bone(wrist, t, 0.022);
+  }
+  return build(...out);
+}
+
 export interface Wings {
   model: THREE.BufferGeometry;
   tint: string;
@@ -126,6 +245,8 @@ export interface Wings {
   size: number;
   /** Where the visitor sits, measured on the model. */
   seat: THREE.Vector3;
+  /** Turns round and round, in radians a second, instead of beating wings. */
+  spin?: number;
   /** How high it flies above what is below. */
   high: number;
   /** It never goes lower than this. */
@@ -177,7 +298,7 @@ export class Flyer extends Ride {
       C(wings.trim),
       wings.size,
       // The wings bend as they beat. Material 8 is the band of colour on them.
-      `if (aR.y > .5){ float w = abs(q.x); q.y += uGo * (w * .34 + w * w * .22); q.x *= 1. - abs(uGo) * w * .10; } if (abs(aR.x - 8.) < .1) vRole = 2.; else if (abs(aR.x - 4.) < .1) vRole = 0.;`,
+      `${wings.spin ? `float a = uTime * ${wings.spin.toFixed(2)}, k = cos(a), l = sin(a); q.xz = mat2(k, l, -l, k) * q.xz; m.xz = mat2(k, l, -l, k) * m.xz; ` : ''}if (aR.y > .5){ float w = abs(q.x); q.y += uGo * (w * .34 + w * w * .22); q.x *= 1. - abs(uGo) * w * .10; } if (abs(aR.x - 8.) < .1) vRole = 2.; else if (abs(aR.x - 4.) < .1) vRole = 0.;`,
     );
   }
   put(x: number, z: number, turn: number) {

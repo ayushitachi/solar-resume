@@ -22,7 +22,7 @@ import { Timeline } from './timeline';
 import { Visitors } from './visitors';
 import { Rare } from './rare';
 import { STAR_RADIUS, filmRing, routes, star } from './beyond';
-import { BEYOND, FAR_SKY, SCALE, STAR } from '../content/beyond';
+import { BEYOND, FAR_SKY, type FarWorld, SCALE, STAR } from '../content/beyond';
 import { CUE, LENGTH, SHOTS, shotAt, spanOf, type GroundShot } from '../content/voyage';
 
 /** An element that index.html is known to have. */
@@ -458,10 +458,12 @@ const landAt = (key: string) => world(key) as Land;
 // Each world is painted at a modest size. The one being visited is painted again, larger.
 const sharp = small ? null : painter.target(4096);
 let sharpFor: string | null = null;
-/** A world as the painter sees it. The far worlds have lights on them, but no places to land. */
+/** Every light on a far globe: the places to land first, and then the rest. */
+const lights = (w: FarWorld) => [...(w.places ?? []), ...w.marks];
+/** A world as the painter sees it. */
 const paintable = (key: string): Paintable => ({
   key,
-  places: world(key).places ?? BEYOND.find((w) => w.key === key)?.marks ?? [],
+  places: BEYOND.filter((w) => w.key === key).map(lights)[0] ?? landAt(key).places,
 });
 
 function build(p: Planet, countries: Country[], into: THREE.Scene) {
@@ -1255,7 +1257,7 @@ function arrive(key: string, wait: number) {
   }, wait);
 }
 
-const EXPOSURE: Record<string, number> = { srishti: 0.88, korero: 1.2, yachay: 1.15 };
+const EXPOSURE: Record<string, number> = { srishti: 0.88, korero: 1.2, yachay: 1.15, taith: 1.1, eiga: 1.1 };
 /** Show the ground of a place in place of open space. */
 function standOn(w: Land, place: Place, spot = 0) {
   state.place = place.key;
@@ -1281,7 +1283,7 @@ function standOff() {
   surface.drop = 0;
   state.place = null;
   if (surface.ground) surface.ground.focus = null;
-  scenePass.scene = scene;
+  scenePass.scene = realm.far ? farScene : scene;
   scenePass.camera = camera;
 }
 /** Put the camera where it belongs, with no flight in between. */
@@ -1409,6 +1411,9 @@ const foot = {
   /** The landmark beside the visitor, counted over the whole world, or -1. */
   beside: -1,
   heard: -1,
+  /** The last note the ground played, and when. */
+  note: undefined as number | undefined,
+  rang: 0,
   map: null as Trailmap | null,
 };
 function arriveOnFoot(w: Land, place: Place, spot: number) {
@@ -1510,6 +1515,14 @@ function leaveFoot() {
 function lookAround(w: Land, at: THREE.Vector3) {
   const { plot, crowd, words, ride } = underfoot().realm,
     reach = ride && walker()!.riding ? ride.reach : 18;
+  // Ground that plays, on a world of music.
+  const { realm: land } = underfoot(),
+    note = land.note?.(at.x, at.z);
+  if (note !== undefined && note !== foot.note && state.elapsed > foot.rang + 0.11) {
+    foot.rang = state.elapsed;
+    if (foot.note !== undefined) score.pluck(SCALE[clamp(note, 0, SCALE.length - 1)], 0, 0.4);
+    foot.note = note;
+  }
   let best = -1,
     d = foot.beside >= 0 ? reach * 1.3 : reach;
   plot.spots.forEach((s, i) => {
@@ -3059,7 +3072,7 @@ function prepareBeyond(): Promise<void> {
   return (farReady ||= (async () => {
     const g = (farGravity = new Gravity<Planet, Comet>(FAR_PLANETS, 0));
     for (const p of g.planets) {
-      const { marks } = BEYOND.find((w) => w.key === p.key)!;
+      const marks = lights(BEYOND.find((w) => w.key === p.key)!);
       build(p, marks, farScene);
       byKey[p.key] = p;
       if (p.key === 'eiga') p.group.add(filmRing(p.radius, U.uTime, p.tiltQ));

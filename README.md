@@ -38,6 +38,7 @@ npm run format
 | `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                       |
 | `src/engine/figure.ts`                                                          | Sculpted people and animals, and how they walk, ride and sit                     |
 | `src/engine/look.ts`, `looks/`                                                  | The new look: what a world can set, and one file for each world                  |
+| `src/engine/grotto.ts`, `mirror.ts`, `skiff.ts`, `fern.ts`                      | Kōrero's light and stone, its reflections, its boat and its ferns                |
 | `src/engine/rug.ts`                                                             | A floor that is fine up close and keeps still as the camera moves                |
 | `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                  |
 | `src/engine/quality.ts`                                                         | How much to draw on this device                                                  |

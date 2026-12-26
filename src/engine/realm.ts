@@ -193,5 +193,7 @@ export abstract class Realm {
     tint.lerp(this.shade.setScalar(1), 0.12);
     this.crowd.update(dt);
   }
+  /** Pictures that this world needs before each frame. */
+  before?(renderer: THREE.WebGLRenderer): void;
   dispose(): void {}
 }

@@ -39,7 +39,7 @@ Three rules decide most questions:
 | Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Trunks, bark and roots, real leaf shapes, ground cover    |
 | Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Waves with weight and foam, the ship's timber and sails   |
 | Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |
-| Kōrero  | Glow-worms, and three lighthouse beams      | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Rock columns, beams in mist, still water with reflections |
+| Kōrero  | Glow-worms, moonlight, three lamp beams     | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Done                                                      |
 | Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Sand that forms sound patterns, wood, brass and strings   |
 | Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Coral and weed shapes, drifting specks, the manta's skin  |
 | Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Moon dust and rock, sharp shadows, the dragon's wings     |

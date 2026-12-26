@@ -20,6 +20,8 @@ export interface Look {
   haze?: string;
   /** GLSL that adds to c what hangs in the sky in direction d: suns, moons, clouds. */
   heaven?: string;
+  /** GLSL for light in the air itself, such as beams. It adds to c, what is seen in direction rd at distance dist. */
+  air?: string;
   /** A floor of its own, drawn on the rug (see rug.ts). */
   floor?: { vertexShader: string; fragmentShader: string };
   /** A GLSL sum, from 0 to 1, for the shade that never moves at a point w on the ground. Worked out once. */

@@ -11,17 +11,38 @@ export const GM_SUN = 735; // a body 31 units out takes about 40 seconds to go r
 export const SUN_RADIUS = 5.5;
 const STEP = 0.02;
 
+/** A moon. Its world holds it with `hold`, which is far more than the world pulls on the planets, so that moons can be near. */
+export interface Moon<P extends Body = Body> extends Mover {
+  host: P;
+  radius: number;
+  tint: Triple;
+  hold: number;
+  /** Where it starts: how far out, how tipped, and how far round in degrees. */
+  far: number;
+  tip: number;
+  phase: number;
+}
+export type MoonPlan = Omit<Moon, 'host' | keyof Mover> & { host: string };
+
 export class Gravity<P extends Body = Body, C extends Mover = Mover> {
   planets: P[];
   comets: C[];
+  moons: Moon<P>[];
   sun: number;
   beltCount: number;
   beltPos: Float32Array;
   beltVel: Float32Array;
 
-  constructor(planets: Orbit[], beltCount: number) {
+  constructor(planets: Orbit[], beltCount: number, moons: MoonPlan[] = []) {
     this.planets = planets.map((p) => ({ ...p, r: [0, 0, 0], v: [0, 0, 0], a: [0, 0, 0] }) as unknown as P);
     this.comets = [];
+    this.moons = moons.map((m) => ({
+      ...m,
+      host: this.planets.find((p) => p.key === m.host)!,
+      r: [0, 0, 0],
+      v: [0, 0, 0],
+      a: [0, 0, 0],
+    }));
     this.sun = 1; // multiplier on the Sun's mass
     this.beltCount = beltCount;
     this.beltPos = new Float32Array(beltCount * 3);
@@ -51,6 +72,49 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     p.r = [x, y * Math.sin(inc), -y * Math.cos(inc)];
     p.v = [vx, vy * Math.sin(inc), -vy * Math.cos(inc)];
     p.a = this.pull(p.r, p);
+    for (const m of this.moons) if (m.host === p) this.placeMoon(m);
+  }
+
+  /** Put a moon on a circle around its world, moving just fast enough to stay there. */
+  placeMoon(m: Moon<P>) {
+    const a = (m.phase * Math.PI) / 180,
+      tip = (m.tip * Math.PI) / 180,
+      v = Math.sqrt(m.hold / m.far),
+      { r, v: w } = m.host,
+      flat = Math.cos(tip),
+      up = Math.sin(tip);
+    m.r = [r[0] + Math.cos(a) * m.far, r[1] + Math.sin(a) * up * m.far, r[2] - Math.sin(a) * flat * m.far];
+    m.v = [w[0] - Math.sin(a) * v, w[1] + Math.cos(a) * up * v, w[2] - Math.cos(a) * flat * v];
+    m.a = this.moonPull(m);
+  }
+  /** The Sun and the planets pull on a moon as on anything else. Its own world has the firmer hold. */
+  private moonPull(m: Moon<P>): Triple {
+    const a = this.pull(m.r, m.host),
+      { r } = m.host,
+      x = r[0] - m.r[0],
+      y = r[1] - m.r[1],
+      z = r[2] - m.r[2],
+      d2 = x * x + y * y + z * z + 0.01,
+      g = m.hold / (d2 * Math.sqrt(d2));
+    a[0] += x * g;
+    a[1] += y * g;
+    a[2] += z * g;
+    return a;
+  }
+  /** A moon that ended up inside its world, in the Sun or out of the system starts again. */
+  private keepMoons() {
+    for (const m of this.moons) {
+      const { r } = m.host,
+        d = Math.hypot(m.r[0] - r[0], m.r[1] - r[1], m.r[2] - r[2]),
+        out = Math.hypot(...m.r);
+      if (d < m.host.radius + m.radius * 0.6 || out < SUN_RADIUS + m.radius || (out > 520 && d > 60)) this.placeMoon(m);
+    }
+  }
+
+  /** The body whose tide is strong enough to pull a loose snowball apart here, if there is one. This is the Roche limit. */
+  tide(r: Triple): P | 'sun' | null {
+    if (this.sun > 0.2 && Math.hypot(...r) < SUN_RADIUS * 1.9 * Math.cbrt(this.sun)) return 'sun';
+    return this.planets.find((p) => Math.hypot(r[0] - p.r[0], r[1] - p.r[1], r[2] - p.r[2]) < p.radius * 2.44) ?? null;
   }
 
   resetBelt() {
@@ -100,7 +164,7 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     const n = Math.max(1, Math.ceil(dt / STEP)),
       h = dt / n;
     for (let s = 0; s < n; s++) {
-      const movers = [...this.planets, ...this.comets];
+      const movers = [...this.planets, ...this.moons, ...this.comets];
       for (const b of movers) {
         this.kick(b, h / 2);
         this.drift(b, h);
@@ -108,6 +172,10 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
       for (const b of this.planets) {
         b.a = this.pull(b.r, b);
         this.kick(b, h / 2);
+      }
+      for (const m of this.moons) {
+        m.a = this.moonPull(m);
+        this.kick(m, h / 2);
       }
       for (const c of this.comets) {
         c.a = this.pull(c.r, null, COMET_BOOST);
@@ -123,6 +191,7 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
         return false;
       });
     }
+    this.keepMoons();
     return hits;
   }
 
@@ -134,7 +203,7 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     return hits;
   }
   private reverse() {
-    for (const b of [...this.planets, ...this.comets]) for (let i = 0; i < 3; i++) b.v[i] = -b.v[i];
+    for (const b of [...this.planets, ...this.moons, ...this.comets]) for (let i = 0; i < 3; i++) b.v[i] = -b.v[i];
     for (let i = 0; i < this.beltVel.length; i++) this.beltVel[i] = -this.beltVel[i];
   }
 

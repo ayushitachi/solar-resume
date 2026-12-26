@@ -37,7 +37,7 @@ Three rules decide most questions:
 | Afrek   | Low side Sun through dust                   | Pale gold, slate blue. Orange       | Wild worms, cliffs, a ringed giant      | Done                                                      |
 | Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Buildings with depth and lit rooms, wet streets, haze     |
 | Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Trunks, bark and roots, real leaf shapes, ground cover    |
-| Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Waves with weight and foam, the ship's timber and sails   |
+| Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Done                                                      |
 | Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |
 | Kōrero  | Glow-worms, and three lighthouse beams      | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Rock columns, beams in mist, still water with reflections |
 | Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Sand that forms sound patterns, wood, brass and strings   |

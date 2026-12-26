@@ -145,6 +145,15 @@ To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in 
 from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
 to the secret inside once the discovery log is full.
 
+## Gravity and light in space
+
+- **Moons** fall toward their world and the Sun at once, in `physics.ts`. Each world has a `hold` on its moons that is stronger than
+  its pull on the planets, so that they can circle close by. Raise the Sun's gravity and it steals some of them.
+- **Tides** pull a comet apart inside the Roche limit, 2.44 times a world's radius. The pieces then move by gravity alone.
+- **Eclipses** are worked out from the real positions and sizes, with soft edges because the Sun is wide.
+- **Stars** take their colour from their temperature by Planck's law. A heavier Sun burns hotter and whiter, and it lights the worlds
+  in that colour. The change is larger than in nature, so that it can be seen.
+
 ## Inside the black hole
 
 Each string wakes a being that lives there. When all six are awake they sing the worlds in the order the visitor found them, and

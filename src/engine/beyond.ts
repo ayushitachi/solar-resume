@@ -46,29 +46,6 @@ void paint(vec3 n, out vec3 c, out float glow, out float water){
 }
 `;
 
-const STAR = {
-  vertexShader: /* glsl */ `
-varying vec3 vN; varying vec3 vObj; varying vec3 vWorld;
-void main(){ vObj = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader:
-    NOISE +
-    /* glsl */ `
-varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; uniform float uTime;
-void main(){
-  vec3 n = normalize(vObj); float flow = fbm(n * 2.6 + uTime * .04), cells = fbm(n * 13. + flow * 3. - vec3(0., uTime * .09, 0.));
-  float heat = clamp(cells * 1.15 + flow * .35 - .18, 0., 1.3), mu = clamp(dot(normalize(vN), normalize(cameraPosition - vWorld)), 0., 1.);
-  vec3 c = mix(vec3(.10, .13, .62), vec3(.42, .55, 1.), smoothstep(.25, .8, heat)); c = mix(c, vec3(.85, .92, 1.), smoothstep(.72, 1.15, heat));
-  float edge = 1. - mu; c = c * (.5 + .8 * sqrt(mu)) + vec3(.35, .30, 1.) * edge * edge * edge * 1.2;
-  gl_FragColor = vec4(c * (.85 + heat), 1.);
-}`,
-};
-export function star(time: THREE.IUniform<number>): Shaded {
-  return new THREE.Mesh(
-    new THREE.SphereGeometry(STAR_RADIUS, 80, 56),
-    new THREE.ShaderMaterial({ ...STAR, uniforms: { uTime: time } }),
-  );
-}
-
 /** A ring made of film: frames in the middle, sprocket holes along both edges. */
 export function filmRing(radius: number, time: THREE.IUniform<number>, tilt: THREE.Quaternion): Shaded {
   const inner = radius * 1.5,

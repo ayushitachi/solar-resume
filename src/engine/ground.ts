@@ -6,7 +6,7 @@ import { NOISE } from './shaders';
 import { KINDS } from './worlds';
 import { Life } from './life';
 import { Walker } from './walker';
-import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
+import { FOREST, Forest, LEVEL, layout } from './forest';
 import { DESERT, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
@@ -224,7 +224,6 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
   return sqrt(vec2(d1, d2));
 }
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
-${FOREST_FLOOR}
 ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
@@ -267,8 +266,6 @@ void main(){
     vec3 w = normalize(vec3((vnoise(vec3(p * .8, uTime * .6)) - .5) * .10, 1., (vnoise(vec3(p * .5, uTime * .5 + 5.)) - .5) * .30)); c = haze(reflect(rd, w)) * .8;
     float col = pow(vnoise(vec3(p.x * .55, p.y * .02, uSeed)), 5.); c += col * uTintA * vec3(1., .66, .36) * 2.2 * (.4 + .6 * vnoise(vec3(p.x * 2., p.y * .7 + uTime * 1.5, 2.)));
   }
-#elif BIOME == 1
-  c = forestFloor(p, n, rd, h0, light, close, dist);
 #elif BIOME == 2
   c = swell(p, n, rd, h0, close, dist);
 #elif BIOME == 4

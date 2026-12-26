@@ -412,7 +412,7 @@ const gate = () => {
   );
 };
 /** A cherry tree in flower. The petals are small, and gather in clouds at the ends of the branches. */
-function cherry(seed: number, many: number) {
+function cherry(seed: number, many: number, big = 0.03, twigs = 0) {
   let s = seed;
   const R = () => (s = (s * 16807) % 2147483647) / 2147483647,
     out: Piece[] = [],
@@ -426,7 +426,11 @@ function cherry(seed: number, many: number) {
           .clone()
           .addScaledVector(way, long)
           .add(V((R() - 0.5) * long * 0.2, R() * long * 0.1, (R() - 0.5) * long * 0.2));
-      out.push([rod(from, mid, r, r * 0.8, 6), BARK], [rod(mid, to, r * 0.8, r * 0.55, 6), BARK]);
+      if (depth >= twigs)
+        out.push(
+          [rod(from, mid, r, r * 0.8, twigs ? 4 : 6), BARK],
+          [rod(mid, to, r * 0.8, r * 0.55, twigs ? 4 : 6), BARK],
+        );
       if (depth < 2) tips.push(mid, to);
       if (!depth) return;
       const n = depth > 2 ? 3 : 2 + Math.round(R());
@@ -448,7 +452,7 @@ function cherry(seed: number, many: number) {
     const t = tips[Math.floor(R() * tips.length)],
       off = V(R() - 0.5, (R() - 0.5) * 0.7, R() - 0.5).multiplyScalar(0.24),
       c = t.clone().add(off),
-      k = 0.026 + R() * 0.026,
+      k = big * (1 + R()),
       a = V(R() - 0.5, R() - 0.5, R() - 0.5).normalize(),
       b = V(R() - 0.5, R() - 0.5, R() - 0.5)
         .cross(a)
@@ -683,17 +687,17 @@ export const hover = (tail: boolean) =>
 /** An ant with a piece of light on its back. */
 export const carrier = () =>
   build(
-    [ball(0.17, 0.16, 0.26, 0, 0.36, -0.36, 12), BODY],
+    [ball(0.17, 0.16, 0.26, 0, 0.36, -0.36, 8), BODY],
     [ball(0.045, 0.05, 0.05, 0, 0.33, -0.1, 7), BODY],
-    [ball(0.1, 0.1, 0.15, 0, 0.33, 0.06, 10), BODY],
-    [ball(0.13, 0.115, 0.13, 0, 0.4, 0.3, 11), BODY],
+    [ball(0.1, 0.1, 0.15, 0, 0.33, 0.06, 7), BODY],
+    [ball(0.13, 0.115, 0.13, 0, 0.4, 0.3, 8), BODY],
     ...[1, -1].flatMap((s): Piece[] => [
       [ball(0.03, 0.035, 0.03, s * 0.1, 0.44, 0.36, 6), DARK],
       [rod(V(s * 0.05, 0.36, 0.4), V(s * 0.02, 0.32, 0.5), 0.02, 0.008, 5), DARK],
-      [rod(V(s * 0.05, 0.48, 0.36), V(s * 0.13, 0.64, 0.42), 0.012, 0.01, 5), BODY],
-      [rod(V(s * 0.13, 0.64, 0.42), V(s * 0.15, 0.56, 0.62), 0.01, 0.006, 5), BODY],
+      [rod(V(s * 0.05, 0.48, 0.36), V(s * 0.13, 0.64, 0.42), 0.012, 0.01, 4), BODY],
+      [rod(V(s * 0.13, 0.64, 0.42), V(s * 0.15, 0.56, 0.62), 0.01, 0.006, 4), BODY],
       ...[-0.06, 0.05, 0.15].flatMap((z, i): Piece[] => [
-        [rod(V(s * 0.07, 0.32, z), V(s * 0.24, 0.46, z * 2.2), 0.02, 0.016, 5), BODY],
+        [rod(V(s * 0.07, 0.32, z), V(s * 0.24, 0.46, z * 2.2), 0.02, 0.016, 4), BODY],
         [rod(V(s * 0.24, 0.46, z * 2.2), V(s * 0.34, 0, z * 3.4), 0.016, 0.008, 5), LIMB, i % 2 ? s : -s],
       ]),
     ]),
@@ -790,24 +794,24 @@ export function origami() {
 const PARTS = {
   parapet: [parapet, 240],
   tank: [tank, 220],
-  plant: [plant, 190],
+  plant: [plant, 150],
   mast: [mast, 190],
-  cooler: [cooler, 62],
+  cooler: [cooler, 54],
   drains: [drains, 60],
   blade: [blade, 380],
   board: [board, 200],
   awning: [awning, 80],
   curtain: [curtain, 80],
   lantern: [lantern, 150],
-  lamp: [lamp, 170],
+  lamp: [lamp, 140],
   pole: [pole, 130],
   vend: [vend, 80],
   clutter: [clutter, 46],
   bicycle: [bicycle, 40],
   gate: [gate, 400],
-  cherry: [() => cherry(5, 620), 70],
-  cherry2: [() => cherry(77, 620), 70],
-  blossom: [() => cherry(5, 150), 240],
+  cherry: [() => cherry(5, 460), 46],
+  cherry2: [() => cherry(77, 460), 46],
+  blossom: [() => cherry(5, 150, 0.05, 2), 240],
   eave: [eave, 600],
   ledge: [ledge, 400],
   railing: [railing, 110],
@@ -833,7 +837,7 @@ export interface Put {
 }
 
 const VERTEX = /* glsl */ `
-attribute vec2 aR; attribute vec4 aA, aB, aC, aT; varying vec3 vN, vW, vP, vTint, vTrim, vS; varying float vRole, vId, vCell;
+attribute vec2 aR; attribute vec4 aA, aB, aC, aT; varying vec3 vN, vW, vP; flat varying vec3 vTint, vTrim, vS; flat varying float vRole, vId, vCell;
 void main(){ float c = cos(aA.w), s = sin(aA.w); mat3 R = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vRole = aR.x; vP = position; vS = aB.xyz; vId = aB.w; vTint = aC.rgb; vTrim = aT.rgb; vCell = aT.w; vec3 q = position * aB.xyz;
   if (abs(aR.x - 6.) < .5) q.xz += WIND * sin(uTime * 1.4 + aB.w * 30. + position.x * 5. + position.y * 7.) * .012 * aB.y * position.y;
   vN = normalize(R * (normal / aB.xyz)); vW = aA.xyz + R * q; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`;
@@ -853,7 +857,8 @@ export class Kit {
     geometry: THREE.InstancedBufferGeometry;
     buffer: THREE.InstancedInterleavedBuffer;
   }[] = [];
-  readonly meshes: THREE.Mesh[] = [];
+  /** What is too small to be missed in a reflection. */
+  readonly small: THREE.Mesh[] = [];
   private seen = new THREE.Vector4(1e9, 0, 0, 0);
   private white = new THREE.Color(1, 1, 1);
 
@@ -907,11 +912,28 @@ export class Kit {
       );
       material.uniforms = { ...ground.uniforms, uSigns: signs };
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = part;
       mesh.frustumCulled = false;
       ground.scene.add(mesh);
       if (!['parapet', 'drains', 'cooler', 'board', 'blossom', 'lantern', 'railing'].includes(part))
         ground.shadows?.cast(mesh);
-      this.meshes.push(mesh);
+      if (
+        [
+          'parapet',
+          'tank',
+          'plant',
+          'mast',
+          'cooler',
+          'drains',
+          'curtain',
+          'clutter',
+          'bicycle',
+          'railing',
+          'ledge',
+          'pole',
+        ].includes(part)
+      )
+        this.small.push(mesh);
       this.sets.push({ far, reach: ground.high ? 1 : 0.62, data, cells, geometry, buffer });
     }
     this.lists.clear();

@@ -21,7 +21,7 @@ const COLOURS = /* glsl */ `
 uniform sampler2D uGlow; uniform sampler2D uMirror; uniform mat4 uMirrorAt; uniform float uMirrored, uPlain; // uPlain: 1 while the reflection is drawn
 `;
 const AMBIENT = /* glsl */ `
-vec3 glowAt(vec2 p, float blur){ return textureLod(uGlow, p / ${GLOW_SPAN.toFixed(1)} + .5, blur).rgb; }
+vec3 glowAt(vec2 p, float blur){ vec3 c = textureLod(uGlow, p / ${GLOW_SPAN.toFixed(1)} + .5, blur).rgb; return mix(vec3(dot(c, vec3(.3, .5, .2))), c, .74); }
 /** Light from the lamps, shops and signs round a point w, on a surface that faces n. It fades and spreads with height. */
 vec3 street(vec3 w, vec3 n){
   float y = max(w.y, 0.), blur = clamp(log2(1. + y * .55), 0., 6.); vec2 out2 = n.xz * (1.3 + y * .22);
@@ -29,9 +29,10 @@ vec3 street(vec3 w, vec3 n){
   return c * mix(.78 + .34 * n.y, .74 - .50 * n.y, smoothstep(3., 8., y)) / (1. + y * y * .0105 + y * .06);
 }
 vec3 everywhere(vec3 w, vec3 n){ // the sky above, and the glow of the whole city from below
-  float up = .5 + .5 * n.y; return street(w, n) + mix(vec3(.105, .060, .034) * mix(vec3(1.), uTintA, .5), vec3(.030, .046, .080), up) * (.75 + .25 * smoothstep(0., 20., w.y));
+  float up = .5 + .5 * n.y; return street(w, n) + mix(vec3(.105, .080, .068) * mix(vec3(1.), uTintA, .3), vec3(.052, .076, .126), up) * (.75 + .70 * smoothstep(4., 28., w.y));
 }
-#define ambient(n) everywhere(vW, n)
+// People high above the streets also get what light comes from behind the camera, so that they never turn into a black shape.
+#define ambient(n) (everywhere(vW, n) + vec3(.34, .28, .25) * smoothstep(8., 24., vW.y) * max(dot(n, normalize(cameraPosition - vW)), 0.))
 `;
 const HAZE = /* glsl */ `
   c = mix(mix(vec3(.180, .108, .066), uTintA * vec3(.17, .165, .215), .40), vec3(.040, .050, .078), smoothstep(-.02, .19, up)); c = mix(c, vec3(.0065, .012, .027), smoothstep(.10, .62, up));
@@ -39,7 +40,7 @@ const HAZE = /* glsl */ `
 `;
 const HEAVEN = /* glsl */ `
   c += stars(d) * smoothstep(.10, .46, up) * .55;
-  vec3 md = normalize(vec3(.30, .34, -.89)); float around = max(dot(d, md), 0.); c = disc(c, d, md, .105, vec3(.95, .93, .90) * 1.5, .92, vec3(.86, .52, .30)); c += vec3(.30, .40, .62) * (pow(around, 60.) * .16 + pow(around, 9.) * .035);
+  vec3 md = normalize(vec3(-.22, .195, -.95)); float around = max(dot(d, md), 0.); c = disc(c, d, md, .105, vec3(.95, .93, .90) * 1.5, .92, vec3(.86, .52, .30)); c += vec3(.30, .40, .62) * (pow(around, 60.) * .16 + pow(around, 9.) * .035);
   // Broken cloud after the rain: lit amber from the streets, and silver round the moon.
   vec2 q = d.xz / (up + .16); float b = vnoise(vec3(q * .62 + uTime * vec2(.008, .005), 3.)) * .56 + vnoise(vec3(q * 1.7 + uTime * .011, 6.)) * .28 + vnoise(vec3(q * 4.6, 9.)) * .16, cover = smoothstep(.47, .76, b) * smoothstep(.015, .15, d.y);
   c = mix(c, mix(vec3(.105, .060, .040) * mix(vec3(1.), uTintA * 1.2, .5), vec3(.022, .028, .046), smoothstep(.08, .50, up)) + vec3(.34, .40, .52) * pow(around, 14.) * smoothstep(.86, .50, b) * .55, cover * .86);
@@ -64,12 +65,12 @@ vec3 shine(vec3 w, vec3 rd, vec2 slope, float rough, float dist){
   vec3 r = normalize(reflect(rd, normalize(vec3(slope.x, 1., slope.y)))); r.y = abs(r.y); vec3 far = haze(r), c = vec3(0.);
 #ifdef MIRROR
   if (uMirrored > .01){
-    vec4 m = uMirrorAt * vec4(w + vec3(slope.x, 0., slope.y) * min(dist, 14.) * .9, 1.); vec2 u = m.xy / m.w; float jit = hash13(vec3(gl_FragCoord.xy, fract(uTime) * 60.)), long = rough * .115 / (1. + dist * .03);
-    for (int i = 0; i < 6; i++){ float k = (float(i) + jit) / 6. * 2. - 1.; c += min(textureLod(uMirror, u + vec2(k * long * .10, k * long), rough * 3.6).rgb, vec3(7.)); } c /= 6.; if (uMirrored > .99) return c;
+    vec4 m = uMirrorAt * vec4(w + vec3(slope.x, 0., slope.y) * min(dist, 14.) * .9, 1.); vec2 u = m.xy / m.w; float jit = hash13(vec3(gl_FragCoord.xy, fract(uTime) * 60.)), pull = rough * .115 / (1. + dist * .03);
+    for (int i = 0; i < 6; i++){ float k = (float(i) + jit) / 6. * 2. - 1.; c += min(textureLod(uMirror, u + vec2(k * pull * .10, k * pull), rough * 3.6).rgb, vec3(7.)); } c /= 6.; if (uMirrored > .99) return c;
   }
 #endif
   // Without a true reflection: the lights on the ground further along, pulled out into streaks.
-  vec2 along = normalize(r.xz + 1e-4); vec3 s = far * .8; float side = (texture2D(uDetail, w.xz * .9).r - .5) * .5; for (int i = 1; i < 6; i++){ float t = float(i * i) * .62; s += glowAt(w.xz + along * t + vec2(-along.y, along.x) * side, 1. + float(i) * .4) * (.17 / (1. + t * .10)) * smoothstep(.9, .1, r.y); }
+  vec2 along = normalize(r.xz + 1e-4); vec3 s = far * .8; float side = (texture2D(uDetail, w.xz * .9).r - .5) * .5; for (int i = 1; i < 6; i++){ float t = float(i * i) * .62; s += glowAt(w.xz + along * t + vec2(-along.y, along.x) * side, 1. + float(i) * .4) * (.46 / (1. + t * .10)) * smoothstep(.9, .1, r.y); }
   return mix(s, c, uMirrored);
 }
 void main(){
@@ -121,17 +122,28 @@ export const SIGN = 9,
   BARK = 16;
 /** Everything that is put together from simple shapes: lamps, signs, trees, trains, boats and the paper crane. */
 export const KIT_FRAGMENT = /* glsl */ `
-varying vec3 vN, vW, vP, vTint, vTrim; varying float vRole, vId;
+varying vec3 vN, vW, vP;
 #ifdef KIT
-varying float vCell; varying vec3 vS; uniform sampler2D uSigns;
+flat varying vec3 vTint, vTrim, vS; flat varying float vRole, vId, vCell; uniform sampler2D uSigns;
+#else
+varying vec3 vTint, vTrim; varying float vRole, vId;
 #endif
 ${SMOG}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), g = n; if (dot(n, rd) > 0.) n = -n; int role = int(vRole + .5); float close = exp(-dist * .05);
+#ifdef KIT
+  if (dist < 3.4 && role != 9 && hash13(vec3(gl_FragCoord.xy, 7.)) > smoothstep(1.5, 3.4, dist)) discard; // nothing may stand right in front of the camera
+#endif
   vec3 k3 = abs(n); vec2 u = k3.y > .7 ? vW.xz : k3.x > k3.z ? vW.zy : vW.xy; vec4 d1 = texture2D(uDetail, u * .33 + vId), d2 = texture2D(uDetail, u * 1.7); vec3 a = vTint, glow = vec3(0.); float wet = .30, thin = 0., metal = 0.;
   if (role == 1) a = vec3(.42, .33, .23); else if (role == 2 || role == 8) a = vTrim; else if (role == 5) { a = vec3(.030, .029, .031); metal = .3; }
 #ifndef KIT
   u = vP.xz * 1.6 + vP.y * vec2(.5, .8); d1 = texture2D(uDetail, u * .6), d2 = texture2D(uDetail, u * 3.);
+#endif
+  float petal = .6;
+#ifdef KIT
+  if (role == 6 && vS.x > 1.6){ // each leaf of the model is cut into flowers: balls on a grid, and what is between them is left out
+    vec3 g1 = vP * 44. + vId * 7., i1 = floor(g1), f1 = fract(g1) - .5, h1 = hash33(i1); f1 -= (h1 - .5) * .22; float px = dist * .0011 * 44. / vS.x, wide = clamp(px * 2.5, 0., 1.);
+    vec3 flatN = normalize(cross(dFdx(vP), dFdy(vP))), t1 = normalize(cross(flatN, vec3(.31, .87, .38))), t2 = cross(flatN, t1); float round2 = atan(dot(f1, t2), dot(f1, t1)) * 2.5 + h1.x * 6., r1 = length(f1) / ((.38 + .12 * h1.y) * (.70 + .30 * sqrt(abs(cos(round2))))); if (r1 > 1. + wide * 1.5) discard; petal = mix(.45 + .55 * smoothstep(.15, .75, r1), .7, wide); }
 #endif
   if (role != 6) n = normalize(n + (vec3(d2.b, d2.a, d2.b) - .5) * vec3(1., .8, -1.) * .34 * close);
   a *= (.62 + .76 * d1.r) * (.80 + .40 * mix(.5, d2.g, close));
@@ -150,15 +162,16 @@ void main(){
   if (role == 13){ float row = fract(length(vP.xz) * 9.), rib = .5 + .5 * cos((abs(g.x) > abs(g.z) ? vW.z : vW.x) * 15.); a = vTint * (.55 + .5 * rib) * (.7 + .3 * smoothstep(0., .2, row)); wet = .9; }
   if (role == 14){ // train windows, with passengers against the light
     float z = vP.z, seat = floor(z / .82), f = fract(z / .82) - .5, y = vP.y; vec3 h = hash33(vec3(seat, floor(vId * 97.), sign(g.x))); float here = step(.42, h.x), head = length(vec2(f * .82 + (h.y - .5) * .2, (y - 1.92 - h.z * .16)) * vec2(1., .85)), body = max(abs(f * .82 + (h.y - .5) * .2) - .23, y - 1.72 - h.z * .16); float who = here * (1. - smoothstep(.10, .13, head) * smoothstep(-.02, .02, body)); float frame = step(.47, abs(fract(z / 1.64) - .5)); glow = mix(vec3(1., .80, .52) * (1.15 + .5 * smoothstep(1.9, 2.4, y)), vec3(.10, .055, .035), who * .93) * (1. - frame * .94); a = vec3(.02); wet = 1.; }
-  if (role == 16){ a = vec3(.040, .028, .024) * (.5 + d1.r) * (.7 + .6 * step(.5, fract(vP.y * 30. + d1.r * 3.))); wet = .5; }
+  if (role == 16){ a = vec3(.040, .028, .024) * (.45 + 1.1 * d1.g) * (.75 + .5 * smoothstep(.3, .7, abs(fract(vP.y * 22. + d2.r * 1.6) - .5) * 2.)); wet = .5; }
 #ifdef WASHI
   if (role < 3 || role == 8 || role == 15 || role == 4){ // folded paper: long fibres, soft creases, light that comes through
     vec2 q = vP.xz * vec2(1., 1.) + vP.y * .7; float fibre = texture2D(uDetail, q * vec2(.35, 2.6)).g * .5 + texture2D(uDetail, q.yx * vec2(.5, 3.4) + .3).g * .5, pulp = texture2D(uDetail, q * 1.3).r; a = (role == 2 || role == 8 ? vTrim : vTint) * (.80 + .22 * fibre + .10 * pulp); n = normalize(g * sign(-dot(g, rd)) + (texture2D(uDetail, q * 2.4).bab - .5) * .16); thin = 1.; wet = .10;
     if (role == 2 || role == 8){ vec2 w = q * 15.; float row = floor(w.y * 2.); w.x += mod(row, 2.) * .5; vec2 f = vec2(fract(w.x) - .5, fract(w.y * 2.) * .5); float r = length(f); a = mix(a, vec3(.95, .80, .52) * .55, smoothstep(.05, .02, abs(fract(r * 5.) - .5) * .4) * step(r, .5) * .55 * close * 1.4); } } // waves in gold, printed on the red
 #endif
   float sun = max(dot(n, uSunDir), 0.) * shaded(vW, n, dist), graze = pow(clamp(1. + dot(n, rd), 0., 1.), 4.); vec3 lit = everywhere(vW, n), c;
-  if (role == 6){ // blossom: petals let the lamps below them shine through
-    vec2 q = vP.xz * 7. + vP.y * 5.; a = mix(vTint, vec3(1., .93, .95), .35 * d2.g) * .62 * (.68 + .55 * d1.r); c = a * (SUNC * (.35 + .65 * sun) * .7 + street(vW, vec3(0., -1., 0.)) * .80 + street(vW, n) * .55 + vec3(.045, .036, .046)); }
+  if (role == 6 && dot(vTint, vec3(1.)) < 1.05){ a = mix(vec3(.050, .115, .045), vec3(.13, .15, .05), fract(vId * 9.)) * (.4 + 1.2 * vP.y) * (.6 + .6 * d1.g); c = a * (SUNC * sun + lit + street(vW, -n) * .5); } // the leaves of a plant in a pot
+  else if (role == 6){ // blossom: petals let the lamps below them shine through. In a garden high up, vTrim is a lamp among the branches.
+    a = mix(vTint, vec3(1., .93, .95), petal * .55) * .66 * (.62 + .60 * petal) * (.75 + .4 * d1.r); c = a * (SUNC * (.35 + .65 * sun) * .8 + street(vW, vec3(0., -1., 0.)) * .55 + street(vW, n) * .45 + vec3(.060, .050, .066) + vTrim); }
   else c = a * (SUNC * sun + lit) + a * thin * (SUNC * .35 * max(dot(-g * sign(dot(g, -rd)), uSunDir), 0.) + street(vW, -n) * .55);
   if (role != 6){ vec3 r = reflect(rd, n); vec3 far = haze(normalize(vec3(r.x, abs(r.y) + .02, r.z))) + street(vW, normalize(vec3(r.x, -.2, r.z))) * .50; c += far * (metal + wet * .10 + graze * (.35 + wet * .6)) * mix(vec3(1.), a * 4., metal * .5); c += SUNC * pow(max(dot(r, uSunDir), 0.), 40.) * sun * wet * 1.4; }
   gl_FragColor = clean(smog(c + glow, rd, dist, vW.y));
@@ -166,8 +179,8 @@ void main(){
 
 export const look: Look = {
   // The moon, high enough to reach the street in places. In the sky it hangs lower, where it can be seen.
-  sun: [0.42, 0.74, -0.52],
-  mist: 0.0037,
+  sun: [-0.42, 0.74, -0.52],
+  mist: 0.0044,
   colours: COLOURS,
   ambient: AMBIENT,
   haze: HAZE,

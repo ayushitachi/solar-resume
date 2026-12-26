@@ -29,8 +29,9 @@ const WARM = ['#ffab4a', '#ff4a38', '#ff6fa8', '#ffd9a8', '#ff7a3c', '#5fe0d0', 
   DULL = ['#5f6466', '#6a5f55', '#4f5a5c', '#7a6a58'].map(C),
   BINS = ['#355c8a', '#8a3b2c', '#3f7050', '#8a7434'].map(C),
   PETAL = ['#ffb8c8', '#ffd0da', '#ffa8bd'].map(C),
+  DIM = C('#000000'),
   RED = C('#ff5230'),
-  LAMP = C('#ffb066');
+  LAMP = C('#ffd2a6');
 
 export class Fitter {
   constructor(
@@ -88,7 +89,7 @@ export class Fitter {
       f.z + nz * 1.4,
       5.4,
       h.glow,
-      1.5,
+      1.15,
       nx ? [0.75, Math.max(0.8, wide / 5)] : [Math.max(0.8, wide / 5), 0.75],
     );
     // A tall sign that stands out over the street.
@@ -145,7 +146,7 @@ export class Fitter {
         { ...at((R() - 0.5) * Math.max(0, wide - 3.2), 3.0, 0.03), turn, tint: this.pick(CLOTH), trim: RED },
         R(),
       );
-      this.pool(f.x + nx, f.z + nz, 3.4, RED, 1.1);
+      this.pool(f.x + nx, f.z + nz, 3.0, RED, 0.6);
     }
     // Coolers and pipes, one to a floor.
     if (wide > 2.4 && R() < 0.62) {
@@ -191,7 +192,7 @@ export class Fitter {
       );
   }
   /** turn: which way its arm reaches. */
-  lamp(x: number, z: number, turn: number, size = 1, power = 2.6) {
+  lamp(x: number, z: number, turn: number, size = 1, power = 2.0) {
     this.kit.put('lamp', { x, y: 0, z, turn, size, tint: C('#2c3331'), trim: LAMP }, this.R());
     this.pool(x + Math.sin(turn) * size, z + Math.cos(turn) * size, 8.5 * size, LAMP, power);
   }
@@ -199,11 +200,11 @@ export class Fitter {
     this.kit.put('lantern', { x, y, z, size, turn: this.R() * 6, trim: c }, this.R());
   }
   /** A cherry tree: the full one close by, and a lighter one from further away. */
-  cherry(x: number, y: number, z: number, size: number) {
+  cherry(x: number, y: number, z: number, size: number, lit = DIM) {
     const turn = this.R() * 6.28,
       tint = this.pick(PETAL),
-      p = { x, y, z, turn, size, tint };
+      p = { x, y, z, turn, size, tint, trim: lit };
     this.kit.put(this.R() < 0.5 ? 'cherry' : 'cherry2', p, this.R());
-    this.kit.put('blossom', { ...p, from: 70 }, this.R());
+    this.kit.put('blossom', { ...p, from: 46 }, this.R());
   }
 }

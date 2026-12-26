@@ -364,14 +364,14 @@ function courier() {
 
 /** name: the shapes, the space they fill, the size of the smallest detail in the full and the light version, and what to add last. */
 export const models = {
-  'shigoto-visitor': [visitor(), body, 0.0084, 0.0125, aerial],
-  'shigoto-porter': [porter(), { ...body, lo: [-0.29, -0.02, -0.28], hi: [0.29, 1.1, 0.28] }, 0.0112, 0.021],
+  'shigoto-visitor': [visitor(), body, 0.0084, 0.0145, aerial],
+  'shigoto-porter': [porter(), { ...body, lo: [-0.29, -0.02, -0.28], hi: [0.29, 1.1, 0.28] }, 0.0112, 0.028],
   'shigoto-commuter': [
     commuter(),
     { ...body, lo: [-0.42, -0.02, -0.33], hi: [0.32, 1.3, 0.42] },
     0.0112,
-    0.021,
+    0.028,
     (m) => umbrella.forEach((part) => cord(m, ...part)),
   ],
-  'shigoto-courier': [courier(), { ...body, lo: [-0.27, -0.02, -0.32] }, 0.0112, 0.021],
+  'shigoto-courier': [courier(), { ...body, lo: [-0.27, -0.02, -0.32] }, 0.0112, 0.028],
 };

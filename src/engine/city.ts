@@ -13,6 +13,7 @@ import type { Being, Life } from './life';
 import { AVENUES, ROAD } from './looks/shigoto';
 import { boat, C, V } from './models';
 import { Glow, Mirror, type Pool, rain, type Solid, steam } from './night';
+import { rug } from './rug';
 import { curve, type Layout, Realm, smooth, type XZ } from './realm';
 
 const RIM = 330;
@@ -141,6 +142,11 @@ export class City extends Realm {
   constructor(ground: Ground, LAND: string) {
     super(ground, LAND, RIM, 0);
     const [floor] = ground.scene.children as THREE.Mesh[];
+    // The streets are flat, so the floor needs far fewer points than hills do.
+    const wide = ground.high ? 72 : 48;
+    floor.geometry.dispose();
+    floor.geometry = rug(wide, 8);
+    (floor.material as THREE.ShaderMaterial).defines.RUG = wide.toFixed(1);
     this.glow = new Glow(ground);
     this.fit = new Fitter(this.kit, this.pools, this.R);
     const houses = [...this.homes(), ...this.landmarks(), ...this.giants()];
@@ -148,7 +154,7 @@ export class City extends Realm {
     const air = [rain(ground, LAND, ground.high ? 1000 : 320), steam(ground, LAND, this.drains())];
     if (ground.level > 1) {
       (floor.material as THREE.ShaderMaterial).defines.MIRROR = 1;
-      this.mirror = new Mirror(ground, () => [floor, ...air]);
+      this.mirror = new Mirror(ground, () => [floor, ...air, ...this.kit.small]);
     }
     ground.traffic(ground.high ? 260 : 120);
   }
@@ -236,7 +242,7 @@ export class City extends Realm {
             faces,
             harbour: small > 0.5,
           };
-          house.glow = house.glow.clone().lerp(C('#ffc890'), 0.45);
+          house.glow = house.glow.clone().lerp(C('#ffd2a4'), 0.62);
           out.push(house);
           this.build(house);
           if (Math.hypot(x, z) < LIVED) this.fit.house(house, Math.hypot(x, z) < 320);
@@ -305,15 +311,15 @@ export class City extends Realm {
       );
       // Gardens on its ledges and round its foot.
       for (const [k, y, size] of [
-        [0.44, 0.52, 2.5],
-        [0.315, 0.8, 2.2],
+        [0.44, 0.52, 3.2],
+        [0.315, 0.8, 3],
       ])
         for (const [a, b] of [
           [-1, 1],
           [1, 1],
           [1, -1],
         ])
-          fit.cherry(s.x + a * w * k, s.top * y, s.z + b * w * k, size + R() * 0.7);
+          fit.cherry(s.x + a * w * k, s.top * y, s.z + b * w * k, size + R() * 0.9, C('#c98a80'));
       for (const [a, b] of [
         [-1, 1],
         [1, 1],
@@ -326,13 +332,13 @@ export class City extends Realm {
         fit.cherry(x, 0, z, 5 + R() * 1.6);
         this.solids.put(x, z, 0.3);
       }
-      this.pools.push({ x: s.x, z: s.z, r: 21, color: glow, power: 2.4 });
+      this.pools.push({ x: s.x, z: s.z, r: 21, color: glow, power: 1.5 });
       for (const side of [1, -1]) fit.lamp(s.x + side * (w / 2 + 1), s.z + w / 2 + 1.4, 0, 0.8, 2.2);
       const body: Block = { x: s.x, z: s.z, w, d: w, from: 0, h: s.top, wall: Wall.Tower, seed: 0, glow };
       this.build(body);
       this.round.add(body);
       this.bounds.put(s.x, s.z, w * 0.62, 5); // the crane flies round these, and over everything else
-      this.spares.push({ x: s.x + (i % 2 ? 1 : -1) * (w / 2 + 3), z: s.z + w / 2 + 3 });
+      this.spares.push({ x: s.x + (i % 2 ? 1 : -1) * 2.6, z: s.z + w / 2 + 3.6 });
     });
     return out;
   }
@@ -433,8 +439,10 @@ export class City extends Realm {
   /** A point on the pavement of a street, inside the world. */
   private kerb(): XZ & { along: boolean } {
     const R = this.R,
-      side = R() < 0.5 ? 1 : -1,
-      t = TOWNS[R() < 0.62 ? 0 : 1],
+      side = R() < 0.5 ? 1 : -1;
+    // Nearly half of them are on the two avenues.
+    if (R() < 0.42) return { x: AVENUES.x[R() < 0.62 ? 0 : 1] + side * 3.35, z: -86 + R() * 150, along: true };
+    const t = TOWNS[R() < 0.62 ? 0 : 1],
       a = R() * 6.283,
       far = Math.sqrt(R()) * 125,
       x = t.x + 14 + Math.cos(a) * far,
@@ -489,7 +497,7 @@ export class City extends Realm {
       place = (x: number, z: number, turn: number, wide: boolean, i: number) => {
         if (!free(x, z)) return;
         if (wide && i % 2) fit.cherry(x, 0, z, 5 + R() * 1.4);
-        else fit.lamp(x, z, turn, wide ? 1.1 : 0.88);
+        else fit.lamp(x, z, turn, wide ? 1.1 : 0.88, wide ? 1.2 : 2);
         this.solids.put(x, z, wide && i % 2 ? 0.25 : 0.14);
       };
     for (let i = -n; i < n; i++)
@@ -572,7 +580,7 @@ export class City extends Realm {
     for (const x of AVENUES.x) {
       kit.put('gate', { x, y: 0, z: -11.6, size: 0.82, tint: C('#c23a22'), trim: C('#ffb45e') }, 0.4);
       for (const s of [-1, 1]) this.solids.put(x + s * 3.95, -11.6, 0.5);
-      this.pools.push({ x, z: -11.6, r: 8, color: C('#ff7040'), power: 1.6 });
+      this.pools.push({ x, z: -11.6, r: 8, color: C('#ff9a60'), power: 0.8 });
     }
   }
   /** People out in the rain. They are only moved, and drawn, near the camera. */
@@ -606,7 +614,7 @@ export class City extends Realm {
           }) - 1,
       });
     }
-    this.walkers = models.map((m, i) => new Figures(ground, this.LAND, m, cloth[i], { near: 20 }));
+    this.walkers = models.map((m, i) => new Figures(ground, this.LAND, m, cloth[i], { near: 10 }));
   }
   /** Festival cords of lanterns, from tower to tower and across the avenues. */
   private cords(life: Life) {
@@ -637,7 +645,7 @@ export class City extends Realm {
           r = this.tower(x + 4.7, z, 0.3);
         if (!l || !r || l.h < 6.5 || r.h < 6.5) continue;
         hangs(V(x - 4.2, 6.2, z), V(x + 4.2, 6.2, z + R() * 2 - 1), 0.75, 5, 0.95, 1.1);
-        this.pools.push({ x, z, r: 6.5, color: C('#ff5230'), power: 1.1 });
+        this.pools.push({ x, z, r: 6.5, color: C('#ff7a4a'), power: 0.55 });
       }
   }
   /** In the harbour town, ants carry light along the wires. Every ant has one piece. */
@@ -788,7 +796,7 @@ export class City extends Realm {
     const { ground, R } = this,
       people: Resident[] = [];
     // They live, work and rest along one street, so that nothing stands between.
-    for (let tries = 0; people.length < (ground.high ? 90 : 40) && tries < 900; tries++) {
+    for (let tries = 0; people.length < (ground.high ? 56 : 30) && tries < 900; tries++) {
       const q = this.kerb(),
         go = (d: number) => (q.along ? { x: q.x, z: q.z + d } : { x: q.x + d, z: q.z }),
         a = (10 + R() * 22) * (R() < 0.5 ? 1 : -1),
@@ -843,7 +851,7 @@ export class City extends Realm {
         d = back ? s.far * 2 - lap : lap,
         x = s.from.x + s.way.x * d,
         z = s.from.z + s.way.z * d,
-        seen = Math.hypot(x - eye.x, z - eye.z) < 95 && eye.y < 90,
+        seen = Math.hypot(x - eye.x, z - eye.z) < 66,
         want = Math.atan2(s.way.x, s.way.z) + (back ? Math.PI : 0);
       s.turn += Math.atan2(Math.sin(want - s.turn), Math.cos(want - s.turn)) * Math.min(1, dt * 5);
       this.walkers[s.troupe].set(s.copy, x, 0, z, s.turn, Act.Idle, seen ? s.size : 0);

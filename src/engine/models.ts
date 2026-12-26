@@ -161,20 +161,6 @@ export function person(world: string) {
       ],
       [ball(0.08, 0.055, 0.085, 0, 0.95, -0.012), DARK],
     ], // a long cloak
-    wimbo: [
-      [new THREE.TorusGeometry(0.088, 0.014, 6, 16, Math.PI).translate(0, 0.9, 0), DARK],
-      [ball(0.022, 0.042, 0.042, 0.08, 0.885, 0, 8), TRIM],
-      [ball(0.022, 0.042, 0.042, -0.08, 0.885, 0, 8), TRIM],
-      [ball(0.074, 0.05, 0.08, 0, 0.945, -0.012), DARK],
-      [
-        lathe([
-          [0.13, 0.62],
-          [0.14, 0.74],
-          [0.08, 0.82],
-        ]),
-        TRIM,
-      ],
-    ], // headphones and a loose scarf
     taith: [
       [ball(0.125, 0.13, 0.125, 0, 0.89, 0, 14), TRIM],
       [

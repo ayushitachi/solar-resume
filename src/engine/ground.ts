@@ -14,7 +14,7 @@ import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
 import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
 import { Reef, REEF, seabed } from './reef';
-import { plates, Song, SONG, SONG_FLOOR } from './song';
+import { plates, Song, SONG } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 import { detail } from './detail';
 import { Powers } from './powers';
@@ -32,7 +32,6 @@ const SUN: Record<number, Triple> = {
   2: [0.3, 0.2, -0.93],
   4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
-  6: [-0.34, 0.16, -0.93],
   8: [-0.75, 0.3, 0.45],
 };
 const FOG: Record<number, number> = {
@@ -41,7 +40,6 @@ const FOG: Record<number, number> = {
   2: 0.002,
   4: 0.0011,
   5: 0.0042,
-  6: 0.0021,
   8: 0.0017,
 };
 
@@ -135,9 +133,6 @@ ${look?.haze ?? ''}
 #elif BIOME == 4
   c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
-#elif BIOME == 6
-  c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
-  c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
 #elif BIOME == 8
   c = mix(vec3(.066, .070, .082), vec3(.010, .011, .016), smoothstep(0., .34, up)); c += vec3(.5, .55, .62) * pow(s, 12.) * .06;
 #else
@@ -174,12 +169,6 @@ ${look?.heaven ?? ''}
   vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
   c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
   float b = fbm(vec3(d.x * 2.6 + uTime * .01, d.y * 15., 6.)); c = mix(c, vec3(.95, .50, .38), smoothstep(.48, .80, b) * exp(-up * 6.) * .5);
-#elif BIOME == 6
-  c += stars(d) * smoothstep(.18, .6, up) * .7; c = disc(c, d, normalize(vec3(.52, .34, -.78)), .12, vec3(1., .72, .78), .6, vec3(-.9, .2, .2)); c += vec3(1., .74, .50) * smoothstep(.9988, .9994, s) * 9.;
-  // Five lines of music cross the sky, with notes that drift along them.
-  float along = atan(d.x, -d.z), lift = (d.y - .40 - .07 * sin(along * 2. + uTime * .05)) / .030, near = abs(lift - floor(lift + .5)), aa = .045, on = step(-2.4, lift) * step(lift, 2.4); c += vec3(1., .66, .72) * smoothstep(.035 + aa, .035, near) * on * .34;
-  float beatn = along * 9. - uTime * .06, slot = floor(beatn); vec3 h = hash33(vec3(mod(slot, 56.), 2., 7.)); float line = floor(h.x * 5.) * .5 * 2. - 2.; vec2 q = vec2((beatn - slot - .5) / 9. / .030 * .9, lift - line); q.y -= q.x * .35; float head = smoothstep(1.05, .85, length(q * vec2(1.5, 2.2))), tail = smoothstep(.11, .05, abs(q.x - .60)) * step(0., q.y + .2) * step(q.y, 3.); if (h.y > .42) c += vec3(1., .80, .74) * max(head, tail) * .8;
-  float b = fbm(vec3(d.x * 2.4 + uTime * .008, d.y * 13., 3.)); c = mix(c, vec3(1., .46, .42), smoothstep(.46, .80, b) * exp(-up * 5.) * .5);
 #elif BIOME == 8
   c += stars(d) * smoothstep(.03, .30, up) * 1.1; c = disc(c, d, normalize(vec3(.10, .44, -.86)), .125, vec3(1., .98, .94), .9, uSunDir);
   // A strip of film runs from one side of the sky to the other.
@@ -222,7 +211,6 @@ ${FOREST_FLOOR}
 ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
-${SONG_FLOOR}
 ${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
@@ -268,8 +256,6 @@ void main(){
   c = slopes(p, n, rd, h0, light, close, dist);
 #elif BIOME == 5
   c = grotto(p, n, rd, h0, close, dist);
-#elif BIOME == 6
-  c = tuned(p, n, rd, h0, light, close, dist);
 #else
   c = plain(p, n, rd, h0, light, close, dist);
 #endif

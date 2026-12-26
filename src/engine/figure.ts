@@ -176,7 +176,7 @@ void main(){
 }`;
 export const FIGURE = /* glsl */ `
 #ifndef METAL
-#define METAL vec3(.30, .29, .28)
+#define METAL vec3(.30, .29, .28) // a look may name another
 #endif
 varying vec3 vN, vW, vP, vTint, vTrim; varying vec4 vLa, vLb; varying float vOpen;
 void main(){

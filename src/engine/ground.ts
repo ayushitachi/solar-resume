@@ -12,7 +12,7 @@ import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
-import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
+import { cinema, Reel, REEL } from './reel';
 import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
 import { plates, Song, SONG, SONG_FLOOR } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
@@ -230,7 +230,6 @@ ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
 ${SONG_FLOOR}
 ${REEF_FLOOR}
-${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -280,7 +279,7 @@ void main(){
 #elif BIOME == 7
   c = seaground(p, n, rd, h0, light, close, dist);
 #else
-  c = plain(p, n, rd, h0, light, close, dist);
+  c = vec3(0.); // the rest have floors of their own
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
@@ -761,6 +760,7 @@ export class Ground {
 
   /** Draw what this frame needs before the picture itself: shadows, and marks in the sand. */
   before(renderer: THREE.WebGLRenderer, dt: number) {
+    this.realm.prepare?.(renderer);
     if (!this.shadows) return;
     const { x, y, z } = this.walker.at,
       e = this.camera.matrixWorld.elements,

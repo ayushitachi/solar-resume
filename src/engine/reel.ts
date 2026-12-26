@@ -3,16 +3,21 @@
 import * as THREE from 'three';
 import type { Folk } from '../types';
 import { Crowd, type Resident } from './crowd';
-import { dragon, Flyer } from './flyer';
+import { Act, type Cloth, Figures, Rig } from './figure';
+import { Dragon } from './dragon';
+import { FILMS, Films } from './films';
+
 import type { Ground } from './ground';
-import type { Being, Life } from './life';
-import { ball, BODY, box, build, C, DARK, house, LIGHT, person, type Piece, rod, SKIN, TRIM, V } from './models';
+import type { Life } from './life';
+import { C, V } from './models';
 import { curve, type Layout, Realm, type XZ } from './realm';
+import { aisleLamp, booth, filmCamera, habitat, lounger, mast, type Place, Props, stand } from './studio';
 
 const RIM = 330;
-const WIDE = 58,
+/** A screen, and how far above the ground it starts. */
+export const WIDE = 58,
   TALL = 29,
-  FOOT = 7; // a screen, and how far above the ground it starts
+  FOOT = 7;
 /** Every screen, and which way it faces. The order is that of the landmarks. */
 const SCREENS = [
   { x: -176, z: -70, turn: 0.5 },
@@ -28,6 +33,12 @@ const front = (i: number, far: number, side = 0) => {
   };
 };
 const BOOTH = 78; // from a screen to its projector
+/** Where people live. */
+const TOWNS: XZ[] = [
+  { x: 0, z: 70 },
+  { x: -214, z: 96 },
+  { x: 214, z: 96 },
+];
 
 export function cinema(): Layout {
   const v2 = (p: XZ) => new THREE.Vector2(p.x, p.z),
@@ -51,123 +62,81 @@ export function cinema(): Layout {
 }
 
 const f1 = (n: number) => n.toFixed(2);
+const v2 = (p: XZ) => `vec2(${f1(p.x)}, ${f1(p.z)})`;
 export const REEL = /* glsl */ `
 #if BIOME == 8
-const vec3 SHINE[4] = vec3[4](vec3(1., .62, .30), vec3(1., .46, .14), vec3(.34, .62, 1.), vec3(.62, .92, .40));
-float craters(vec2 p, float cell, float seed){ vec2 b = floor(p / cell), f = p / cell - b; vec3 h = hash33(vec3(b, seed)); vec2 c = .5 + (h.xy - .5) * .3; float r = length(f - c) / (.16 + .18 * h.z); return h.z < .35 ? 0. : (exp(-square((r - 1.) * 5.)) * .55 - smoothstep(1., .3, r)) * cell * .09; }
+uniform sampler2D uFilm;
+const vec3 SHINE[4] = vec3[4](vec3(1., .66, .36), vec3(1., .50, .20), vec3(.36, .62, 1.), vec3(.86, .92, .46));
+const vec2 STOOD[4] = vec2[4](${SCREENS.map(v2).join(', ')});
+const vec2 FACES[4] = vec2[4](${SCREENS.map((s) => v2({ x: Math.sin(s.turn), z: Math.cos(s.turn) })).join(', ')});
+/** One crater to a square at most: a bowl, a raised rim, and what was thrown out round it. */
+float crater(vec2 p, float cell, float seed, float many){
+  vec2 b = floor(p / cell); vec3 h = hash33(vec3(b, seed)); if (h.z > many) return 0.; float k = h.z / many, size = .10 + .17 * fract(k * 43.7), old = fract(k * 91.3), r = length(p / cell - b - .5 - (h.xy - .5) * (1. - size * 3.8)) / size; if (r > 1.9) return 0.;
+  float deep = size * cell * mix(.42, .13, old), rim = mix(.26, .12, old); if (r > 1.) return deep * rim * square(square((1.9 - r) / .9));
+  float q = r * r * (1. + rim) - 1.; return deep * max(q, -.82 + .10 * r); // big ones have a flat floor
+}
 float silver(vec2 p){
-  float far = length(p), flatness = 1.; ${SCREENS.map((s, i) => `flatness = min(flatness, smoothstep(46., 78., distance(p, vec2(${f1(front(i, 34).x)}, ${f1(front(i, 34).z)}))));`).join(' ')} flatness = min(flatness, smoothstep(30., 60., distance(p, vec2(0., 70.))));
-  float h = (vnoise(vec3(p * .012, 2.)) - .5) * 24. + (vnoise(vec3(p * .05, 5.)) - .5) * 5. + craters(p, 74., 3.) + craters(p + 31., 27., 8.);
-  h = h * flatness + smoothstep(300., 620., far) * square(vnoise(vec3(p * .009, 4.))) * 170.; return h + (vnoise(vec3(p * .4, 1.)) - .5) * .5;
+  float far = length(p), level = 1.; for (int i = 0; i < 4; i++) level = min(level, smoothstep(44., 80., distance(p, STOOD[i] + FACES[i] * 34.)));
+  level = min(level, smoothstep(24., 56., distance(p, ${v2(TOWNS[0])}))); level = min(level, smoothstep(22., 52., distance(vec2(abs(p.x), p.y), ${v2(TOWNS[2])})));
+  float roll = (vnoise(vec3(p * .0105, 2.)) - .5) * 15. + (vnoise(vec3(p * .034, 5.)) - .5) * 4.2, holes = crater(p + 40., 171., 3., .8) + crater(p, 76., 8., .75) + crater(p + 13., 31., 11., .62) + crater(p + 5., 12.7, 14., .5);
+  float h = (roll + holes) * level + roll * .10 * (1. - level) + (vnoise(vec3(p * .31, 1.)) - .5) * .28;
+  // Old round mountains stand about the plain, highest in the north, under the Earth.
+  if (far > 330.){ float north = -p.y / far, m = vnoise(vec3(p * .0043, 4.)) * .66 + vnoise(vec3(p * .0105, 7.)) * .27 + vnoise(vec3(p * .029, 9.)) * .07; h += smoothstep(340., 660., far) * (10. + 118. * smoothstep(.28, .86, m) * (.62 + .45 * smoothstep(-.2, .9, north))) + crater(p + 90., 330., 21., .6) * smoothstep(400., 700., far); }
+  return h;
 }
-/** Colour that the screens throw on whatever is in front of them. */
-vec3 thrown(vec3 q, vec3 n){
-  vec3 c = vec3(0.); vec3 at; vec2 face; float d, k;
-  ${SCREENS.map((s, i) => `at = vec3(${f1(s.x)}, ${f1(FOOT + TALL / 2)}, ${f1(s.z)}) - q; face = vec2(${f1(Math.sin(s.turn))}, ${f1(Math.cos(s.turn))}); d = length(at); k = max(dot(-at.xz, face) / d, 0.); c += SHINE[${i}] * k * (.35 + .65 * max(dot(n, at) / d, 0.)) * 1.5 / (1. + d * d / 900.) * (.86 + .14 * vnoise(vec3(uTime * 3., ${i}., 1.)));`).join('\n  ')}
+/** A place on one of the films. q: x from -1 to 1, y from -.5 to .5. lod: how much to blur it. */
+vec3 reel(int film, vec2 q, float lod){ vec2 cell = vec2(film % 2, film / 2); q = clamp(vec2(q.x * .5, q.y), -.49, .49); return textureLod(uFilm, (cell + .5 + q) * .5, lod).rgb; }
+/** The screens as seen along a ray from w: their colour, and whether there is one there. */
+vec4 seen(vec3 w, vec3 r, float lod){
+  for (int i = 0; i < 4; i++){ vec2 f = FACES[i]; float k = dot(r.xz, f); if (k > -.02) continue; vec2 to = STOOD[i] - w.xz; float t = dot(to, f) / k; if (t < 0.) continue; vec2 q = vec2(dot(w.xz + r.xz * t - STOOD[i], vec2(f.y, -f.x)) * ${f1(2 / WIDE)}, (w.y + r.y * t - ${f1(FOOT + TALL / 2)}) * ${(1 / TALL).toFixed(4)}); vec2 e = smoothstep(vec2(1., .5) * (1.03 + lod * .03), vec2(1., .5) * (.97 - lod * .03), abs(q)); if (e.x * e.y > 0.) return vec4(reel(i, q, lod), e.x * e.y); }
+  return vec4(0.);
+}
+vec3 screened(vec3 w, vec3 r, vec3 c){ vec4 s = seen(w, r, 2.); return mix(c, s.rgb * 1.3, s.a); }
+/** Colour that the screens throw on whatever is in front of them, and the lamps of the towns. */
+vec3 thrown(vec3 w, vec3 n){
+  vec3 c = vec3(0.); float lod = log2(float(textureSize(uFilm, 0).x)) - 3.;
+  for (int i = 0; i < 4; i++){ vec3 to = vec3(STOOD[i].x, ${f1(FOOT + TALL / 2)}, STOOD[i].y) - w; float d = length(to), k = max(-dot(to.xz, FACES[i]) / d, 0.); if (k <= 0. || d > 240.) continue; vec3 a = reel(i, vec2(0.), lod); a = mix(a, SHINE[i] * dot(a, vec3(.4)), .45); c += a * k * (.22 + .78 * max(dot(n, to) / d, 0.)) * 2.6 / (1. + d * d / 900.) * smoothstep(240., 150., d); }
+  vec3 lamp = vec3(0., 3.4, ${f1(TOWNS[0].z)}) - w; if (dot(lamp, lamp) > 1600.) lamp = vec3(${f1(TOWNS[2].x)} * sign(w.x), 3.4, ${f1(TOWNS[2].z)}) - w; float d2 = dot(lamp, lamp); if (d2 < 1600.) c += vec3(1., .62, .30) * (.3 + .7 * max(dot(n, lamp) / sqrt(d2), 0.)) * 1.5 / (1. + d2 / 26.) * smoothstep(1600., 500., d2);
   return c;
-}
-#endif
-`;
-export const REEL_FLOOR = /* glsl */ `
-#if BIOME == 8
-vec3 plain(vec2 p, vec3 n, vec3 rd, float h, float light, float close, float dist){
-  float a = vnoise(vec3(p * .10, 1.)), b = vnoise(vec3(p * 1.4, 2.)), g = close > .04 ? vnoise(vec3(p * 9., 3.)) : .5; vec3 c = mix(vec3(.17), vec3(.44), a * .55 + b * .3 + g * .15);
-  vec3 grit = hash33(floor(vec3(p * 22., 1.))); vec3 lit = c * (vec3(.92, .96, 1.) * light * 2.6 + haze(vec3(0., 1., 0.)) * 2.4 + .035) + c * thrown(vec3(p.x, h, p.y), n) * 3.4;
-  return lit + step(.996, grit.x) * close * .9 * (light + .1);
 }
 #endif
 `;
 
 const SCREEN = {
-  vertex: `attribute vec4 aA; varying vec2 vQ; varying vec3 vW; varying float vI; void main(){ vQ = position.xy; vI = aA.w; float c = cos(aA.z), s = sin(aA.z), x = position.x * ${f1(WIDE)}, z = position.x * position.x * 8.8; vW = vec3(aA.x + x * c + z * s, ${f1(FOOT)} + (position.y + .5) * ${f1(TALL)}, aA.y - x * s + z * c); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: /* glsl */ `varying vec2 vQ; varying vec3 vW; varying float vI;
-float hills(float x, float k, float s){ return vnoise(vec3(x * k, s, 1.)) * .6 + vnoise(vec3(x * k * 2.7, s, 4.)) * .3; }
-vec3 film(int i, vec2 q){ // q: x from -1 to 1, y from -.5 to .5
-  float t = uTime; vec3 c;
-  if (i == 0){ // a small ship passes a black hole
-    vec2 z = q - vec2(.18, .02); float r = length(z); vec3 h = hash33(vec3(floor((q + z * .012 / (r * r + .01)) * 60.), 3.)); c = vec3(.010, .012, .022) + step(.972, h.x) * h.y * vec3(.8, .9, 1.) * smoothstep(.45, .15, length(fract((q + z * .012 / (r * r + .01)) * 60.) - .5));
-    float band = exp(-abs(z.y + z.x * .10) * 34.) * smoothstep(.62, .16, r) * step(.13, r), swirl = .55 + .6 * vnoise(vec3(r * 34. - t * .3, atan(z.y, z.x) * 2. + t * .7, 1.)); float arc = exp(-square((r - .185) * 30.)) * (.5 + .7 * smoothstep(-.1, .2, z.y)); c *= smoothstep(.14, .17, r); c += vec3(1., .62, .26) * (band * 1.7 * swirl + arc * 1.3 * swirl) + vec3(1., .5, .2) * exp(-r * 5.) * .16 * step(.15, r);
-    vec2 s = q - vec2(-.95 + fract(t * .018) * 1.9, -.26 + sin(t * .11) * .05); float wheel = smoothstep(.012, .004, abs(length(s) - .042)) + smoothstep(.006, .002, abs(s.y)) * step(abs(s.x), .042) + smoothstep(.006, .002, abs(s.x)) * step(abs(s.y), .042); c += vec3(.9, .95, 1.) * wheel * .8; }
-  else if (i == 1){ // dunes under two moons, and something moving below the sand
-    float y = q.y; c = mix(vec3(.95, .52, .20), vec3(.36, .13, .09), smoothstep(-.15, .5, y)); c = mix(c, vec3(1., .86, .60), smoothstep(.135, .128, length(q - vec2(-.42, .22)))); c = mix(c, vec3(.86, .56, .36), smoothstep(.055, .050, length(q - vec2(-.10, .32))));
-    for (int k = 0; k < 4; k++){ float f = float(k), x = q.x + t * .006 * (f + 1.) + f * 3.; float top = .02 - f * .125 + (hills(x, 1.6 + f * .3, f) - .45) * .24, s = smoothstep(0., .008, top - y); float side = vnoise(vec3(x * 7. + y * 9., f, 2.)); if (k == 2){ vec2 w = q - vec2(-.6 + fract(t * .02) * 1.4, top + .02); float hump = .085 * sqrt(max(1. - square(w.x / .22), 0.)); c = mix(c, mix(vec3(.34, .14, .06), vec3(.70, .36, .15), smoothstep(0., .5, fract(w.x * 22. + w.y * 5.))) * (.55 + .6 * smoothstep(-.02, .08, w.y)), smoothstep(0., .008, hump - w.y) * step(abs(w.x), .22)); c += vec3(.9, .5, .24) * exp(-dot(w - vec2(.20, 0.), w - vec2(.20, 0.)) * 160.) * .7; } c = mix(c, mix(vec3(.62, .26, .09), vec3(.98, .58, .24), side) * (1. - f * .20), s); } }
-  else if (i == 2){ // a wall of ice, a castle, and a dragon over both
-    c = mix(vec3(.10, .20, .38), vec3(.015, .03, .09), smoothstep(-.2, .5, q.y)); float ice = .20 + (vnoise(vec3(q.x * 9., 1., 1.)) - .5) * .05; vec3 w = mix(vec3(.20, .36, .55), vec3(.62, .82, .98), vnoise(vec3(q.x * 26., q.y * 3., 2.))) * (.45 + .8 * smoothstep(-.4, .25, q.y)); c = mix(c, w, smoothstep(.0, .008, ice - q.y));
-    float castle = -.17; vec2 k = vec2(abs(q.x + .45), q.y); castle += .10 * step(k.x, .20) + .13 * step(abs(k.x - .16), .035) + .22 * step(k.x, .045) + .015 * step(.5, fract(q.x * 40.)) * step(k.x, .22); c = mix(c, vec3(.015, .02, .04), smoothstep(0., .005, castle - q.y)); c += vec3(1., .6, .2) * step(.80, hash13(vec3(floor(q * vec2(70., 50.)), 4.))) * step(q.y, castle - .02) * step(-.17, q.y) * step(k.x, .19);
-    vec2 d = q - vec2(.75 - fract(t * .03) * 1.6, .30 + sin(t * .6) * .03); float flap = sin(t * 3.) * .5, wing = abs(d.x), body = smoothstep(.012, .006, abs(d.y - wing * flap * .55 + wing * wing * 1.4) - .030 * smoothstep(.17, .0, wing)) * step(wing, .17); c = mix(c, vec3(.01, .012, .02), body); vec2 f = d - vec2(-.05, -.04); f = vec2(-f.x - f.y * .2, f.y + f.x * -.7); if (f.x > 0.) c += vec3(1., .45, .12) * exp(-abs(f.y) * 60. / (1. + f.x * 14.)) * exp(-f.x * 9.) * (.5 + vnoise(vec3(f * 40. - t * 9., 1.))) * step(.35, fract(t * .13)) * 1.6;
-    c = mix(c, vec3(.55, .66, .80), smoothstep(-.33, -.42, q.y + hills(q.x, 3., 7.) * .1)); vec2 sn = q * 22. + vec2(t * .9 + sin(q.y * 9. + t) * .4, t * 2.4); vec3 fl = hash33(vec3(floor(sn), 1.)); c += step(.80, fl.z) * smoothstep(.16, .05, length(fract(sn) - .25 - fl.xy * .5)) * .6; }
-  else { // green hills, a burning mountain, and nine travellers on the ridge
-    c = mix(vec3(1., .80, .48), vec3(.30, .55, .80), smoothstep(-.12, .42, q.y)); float m = .30 - abs(q.x - .52) * 1.15 + (vnoise(vec3(q.x * 30., 1., 1.)) - .5) * .04; c = mix(c, vec3(.26, .20, .28), smoothstep(0., .008, m - q.y) * .9); c += vec3(1., .36, .10) * exp(-length((q - vec2(.52, .31)) * vec2(1.4, 1.)) * 16.) * (.7 + .4 * vnoise(vec3(t * 2., 1., 1.)));
-    for (int k = 0; k < 4; k++){ float f = float(k), x = q.x + f * 2.7; float top = .06 - f * .125 + (hills(x, 1.7, f + 9.) - .45) * .22; if (k == 1) for (int j = 0; j < 9; j++){ float px = -.9 + fract(t * .008) * 1.7 - float(j) * .034, py = .06 - .125 + (hills(px + 2.7, 1.7, 10.) - .45) * .22; vec2 w = (q - vec2(px, py + .020 + .002 * sin(t * 6. + float(j)))) * vec2(1., .5 + .14 * hash13(vec3(float(j), 1., 1.))); c = mix(c, vec3(.06, .05, .07), smoothstep(.0135, .0105, length(w))); } vec3 g = mix(vec3(.18, .36, .09), vec3(.46, .62, .18), vnoise(vec3(x * 6. + q.y * 5., q.y * 9., f))) * (1.15 - f * .27) * (.72 + .28 * smoothstep(0., .05, top - q.y)); c = mix(c, g, smoothstep(0., .007, top - q.y)); } }
-  return c;
-}
-void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, c; int i = int(vI + .5); if (!gl_FrontFacing) c = vec3(.03) + haze(vec3(0., 1., 0.)) * .5 + smoothstep(.02, .0, abs(fract(vQ.x * 12.) - .5) - .03) * .02; else { c = film(i, vec2(vQ.x * 2., vQ.y)); float line = hash13(vec3(floor(uTime * 12.), floor((vQ.x + .5) * 300.), 2.)); c += step(.9985, line) * .12; c += (vnoise(vec3(vQ * 420., uTime * 24.)) - .5) * .05; vec2 e = smoothstep(vec2(.5), vec2(.485), abs(vQ)); c = max(c, 0.) * e.x * e.y * (1.1 + .06 * vnoise(vec3(uTime * 9., vI, 1.))) * 1.35; } gl_FragColor = vec4(mix(c, veil(c, rd, dist, vW.y), .6), 1.); }`,
+  vertex: `attribute vec4 aA; varying vec2 vQ; varying vec3 vW, vN; varying float vI; void main(){ vQ = position.xy; vI = aA.w; float c = cos(aA.z), s = sin(aA.z), x = position.x * ${f1(WIDE + 1.6)}, z = position.x * position.x * 8.8 + position.z; vW = vec3(aA.x + x * c + z * s, ${f1(FOOT - 0.8)} + (position.y + .5) * ${f1(TALL + 1.6)}, aA.y - x * s + z * c); vec2 m = normalize(vec2(-position.x * ${f1(17.6 / WIDE)}, 1.)); vN = vec3(m.x * c + m.y * s, 0., -m.x * s + m.y * c); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  fragment: /* glsl */ `varying vec2 vQ; varying vec3 vW, vN; varying float vI;
+void main(){
+  vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), c; vec2 m = vec2(vQ.x * ${f1(WIDE + 1.6)}, vQ.y * ${f1(TALL + 1.6)}); bool back = dot(n, rd) > 0.;
+  if (back){ // sheets of metal on ribs
+    n = -n; vec2 g = abs(fract(m / vec2(4.1, 3.6)) - .5); float seam = smoothstep(.485, .495, max(g.x, g.y)); vec4 d = texture2D(uDetail, m * .07), d2 = texture2D(uDetail, m * vec2(.9, .05)); float tone = hash13(vec3(floor(m / vec2(4.1, 3.6)), 3.)); n = normalize(n + (d.b - .5) * .10 + (tone - .5) * .05);
+    vec3 a = vec3(.20, .20, .205) * (.72 + .3 * tone + .35 * (d.r - .5) - .22 * d2.g) * (1. - .75 * seam); vec2 u = abs(fract(m / vec2(4.1, 3.6)) - .5) * vec2(4.1, 3.6); a *= 1. - .6 * smoothstep(.05, .02, length(u - vec2(1.85, 1.6))); c = a * (SUNC * max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist) + ambient(n)); vec3 r = reflect(rd, n); c += haze(r) * .3 + SUNC * .05 * pow(max(dot(r, uSunDir), 0.), 18.) * (1. - seam); }
+  else {
+    int i = int(vI + .5); vec2 q = m / vec2(${f1(WIDE / 2)}, ${f1(TALL)}), uv = (vec2(i % 2, i / 2) + .5 + clamp(vec2(q.x * .5, q.y), -.4985, .4985)) * .5; vec2 e = smoothstep(vec2(1., .5), vec2(.994, .492), abs(q)); c = texture2D(uFilm, uv).rgb * 1.42;
+    float weave = smoothstep(16., 5., dist); c *= 1. - weave * .22 * smoothstep(.30, .42, length(fract(m * 9.) - .5)) ; c *= .985 + .03 * hash13(vec3(floor(uTime * 24.), vI, 1.)); vec2 mote = floor(vec2(q.x, q.y) * 260.); c += step(.99994, hash13(vec3(mote, floor(uTime * 12.)))) * .35;
+    float lit = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist); c = mix(vec3(.010) + .02 * SUNC * lit, c + .10 * SUNC * lit, e.x * e.y); }
+  gl_FragColor = clean(veil(c, rd, dist, vW.y));
+}`,
 };
-/** Light on its way from a projector to a screen. */
+/** Light on its way from a projector to a screen, seen in the dust that hangs there. The film is in it already. */
+const LONG = BOOTH - 7.4;
 const BEAM = {
-  vertex: `attribute vec4 aA; varying vec3 vP, vW; varying float vI; void main(){ vP = position; vI = aA.w; float k = position.z, c = cos(aA.z), s = sin(aA.z); vec2 w = position.xy * mix(vec2(.4, .3), vec2(${f1(WIDE / 2)}, ${f1(TALL / 2)}), 1. - k); vec3 q = vec3(w.x, mix(${f1(FOOT + TALL / 2)}, 15.5, k) + w.y, k * ${f1(BOOTH - 3)}); vW = vec3(aA.x + q.x * c + q.z * s, q.y, aA.y - q.x * s + q.z * c); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: `varying vec3 vP, vW; varying float vI; void main(){ float dust = vnoise(vW * .30 + vec3(uTime * .3, 0., uTime * .2)) * .6 + vnoise(vW * 1.4 - uTime * .3) * .4, ray = .5 + .5 * vnoise(vec3(vP.xy / max(max(abs(vP.x), abs(vP.y)), .01) * 5., uTime * 1.5)); gl_FragColor = vec4(mix(SHINE[int(vI + .5)], vec3(1.), .35) * (.022 + .13 * vP.z * vP.z) * (.4 + dust) * ray * smoothstep(0., 14., distance(vW, cameraPosition)), 1.); }`,
+  vertex: `attribute vec4 aA; varying vec3 vW; varying float vI; flat varying vec4 vA; void main(){ vA = aA; vI = aA.w; float k = position.z, c = cos(aA.z), s = sin(aA.z); vec2 w = position.xy * mix(vec2(${f1(WIDE / 2)}, ${f1(TALL / 2)}), vec2(.5, .35), k); vec3 q = vec3(w.x, mix(${f1(FOOT + TALL / 2)}, 15.5, k) + w.y, 2.6 + k * ${f1(LONG)}); vW = vec3(aA.x + q.x * c + q.z * s, q.y, aA.y - q.x * s + q.z * c); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  fragment: /* glsl */ `varying vec3 vW; varying float vI; flat varying vec4 vA;
+vec3 local(vec3 w){ float c = cos(vA.z), s = sin(vA.z); return vec3(w.x * c - w.z * s, w.y, w.x * s + w.z * c); }
+void main(){
+  vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, o = local(cameraPosition - vec3(vA.x, 0., vA.y)), d = local(rd); float a = 0., b = dist;
+  // Where the ray is inside the beam: six flat sides, each a straight sum.
+  vec4 wide = vec4(${f1(WIDE / 2)}, ${((0.5 - WIDE / 2) / LONG).toFixed(5)}, ${f1(TALL / 2)}, ${((0.35 - TALL / 2) / LONG).toFixed(5)}); float fall = ${((15.5 - FOOT - TALL / 2) / LONG).toFixed(5)}; float z0 = o.z - 2.6, y0 = o.y - ${f1(FOOT + TALL / 2)} - z0 * fall, dy = d.y - d.z * fall;
+  for (int i = 0; i < 4; i++){ float g = i < 2 ? 1. : 0., s = i % 2 == 0 ? 1. : -1., f0 = g > .5 ? s * o.x - wide.x - wide.y * z0 : s * y0 - wide.z - wide.w * z0, f1 = g > .5 ? s * d.x - wide.y * d.z : s * dy - wide.w * d.z; if (abs(f1) < 1e-5) continue; float t = -f0 / f1; if (f1 > 0.) b = min(b, t); else a = max(a, t); }
+  float l = b - a; if (l <= .01){ gl_FragColor = vec4(0.); return; } int film = int(vI + .5); vec3 c = vec3(0.); float jit = hash13(vec3(gl_FragCoord.xy, 3.));
+  for (int i = 0; i < STEPS; i++){ float t = a + l * (float(i) + jit) / float(STEPS), z = z0 + d.z * t; vec2 q = vec2((o.x + d.x * t) / (wide.x + wide.y * z), (y0 + dy * t) / (wide.z + wide.w * z)); vec3 w = cameraPosition + rd * t; float dust = texture2D(uDetail, w.xz * .013 + w.y * .021 + uTime * .0012).r * .7 + texture2D(uDetail, w.xy * .05 - uTime * .002).r * .5; vec2 e = smoothstep(vec2(1.), vec2(.86), abs(q)); float k = z / ${f1(LONG)}; c += reel(film, q * vec2(1., .5), 5.) * e.x * e.y * dust * (.10 + 1.5 * k * k * k * k + .25 * k * k); }
+  c *= l / float(STEPS) * .013 * smoothstep(0., 16., dist); gl_FragColor = vec4(c / (1. + dot(c, vec3(.3))), 1.);
+}`,
 };
 
-const ROBES = ['#26262c', '#5a5a62', '#8a8a92', '#3a3a42', '#b8b8be', '#a83a30'],
-  TRIMS = ['#d8d8dc', '#1c1c20', '#c23a30', '#8a8a90'];
-
-/** The frame that holds a screen up. */
-function stand() {
-  const out: Piece[] = [],
-    w = WIDE / 2 + 0.8;
-  for (const s of [1, -1]) {
-    out.push([rod(V(s * w, -1, -1), V(s * w, FOOT + TALL + 1.5, -1), 0.8, 0.6, 8), BODY]);
-    out.push([rod(V(s * w * 0.8, -1, -15), V(s * w * 0.8, FOOT + TALL * 0.8, -1.5), 0.6, 0.5, 6), BODY]);
-    out.push([rod(V(s * w * 0.3, -1, -13), V(s * w * 0.3, FOOT + TALL * 0.7, -2.6), 0.5, 0.4, 6), BODY]);
-  }
-  out.push([box(w * 2, 1, 1, 0, FOOT + TALL + 0.9, -1), BODY], [box(w * 2, 0.8, 1, 0, FOOT - 0.8, -1), BODY]);
-  for (let i = -9; i <= 9; i++) out.push([ball(0.32, 0.32, 0.32, i * 3.1, FOOT + TALL + 1.8, -0.5, 7), LIGHT]);
-  return build(...out);
-}
-/** A projector on a tower, with two reels turning. */
-const booth = () =>
-  build(
-    ...[1, -1].flatMap((s): Piece[] => [
-      [rod(V(s * 2.6, -1, 2.4), V(s * 1.6, 13, 1.4), 0.34, 0.26), DARK],
-      [rod(V(s * 2.6, -1, -2.4), V(s * 1.6, 13, -1.4), 0.34, 0.26), DARK],
-    ]),
-    [box(4.2, 4.6, 6, 0, 15.2, 0), BODY],
-    [new THREE.CylinderGeometry(0.9, 1.2, 2.4, 16).rotateX(Math.PI / 2).translate(0, 15.5, -4), TRIM],
-    [new THREE.CircleGeometry(0.85, 16).rotateY(Math.PI).translate(0, 15.5, -5.25), LIGHT],
-    ...[
-      [19.8, -1.6],
-      [20.2, 2.4],
-    ].flatMap(([y, z]): Piece[] => [
-      [new THREE.TorusGeometry(2.1, 0.22, 6, 24).rotateY(Math.PI / 2).translate(0, y, z), TRIM],
-      [new THREE.TorusGeometry(0.6, 0.2, 6, 14).rotateY(Math.PI / 2).translate(0, y, z), TRIM],
-      ...[0, 1, 2, 3, 4].map((i): Piece => {
-        const a = i * 1.2566;
-        return [rod(V(0, y, z), V(0, y + Math.sin(a) * 2.1, z + Math.cos(a) * 2.1), 0.15), TRIM];
-      }),
-    ]),
-    [box(0.3, 1, 1.6, 2.15, 15.4, 0.6), LIGHT],
-    [box(0.3, 1, 1.6, -2.15, 15.4, 0.6), LIGHT],
-  );
-const seat = () =>
-  build(
-    [box(1, 0.1, 0.7, 0, 0.42, 0), BODY],
-    [box(1, 0.7, 0.1, 0, 0.8, -0.34), BODY],
-    [box(0.1, 0.44, 0.6, 0.45, 0.2, 0), DARK],
-    [box(0.1, 0.44, 0.6, -0.45, 0.2, 0), DARK],
-  );
-/** A camera on three legs, left standing where something was filmed. */
-const tripod = () =>
-  build(
-    ...[0, 1, 2].map((i): Piece => [
-      rod(V(Math.sin(i * 2.09) * 0.5, -0.05, Math.cos(i * 2.09) * 0.5), V(0, 1, 0), 0.03),
-      DARK,
-    ]),
-    [box(0.24, 0.32, 0.5, 0, 1.16, 0), BODY],
-    [new THREE.CylinderGeometry(0.09, 0.07, 0.24, 10).rotateX(Math.PI / 2).translate(0, 1.16, 0.36), TRIM],
-    [new THREE.TorusGeometry(0.16, 0.04, 5, 14).rotateY(Math.PI / 2).translate(0, 1.5, 0.1), SKIN],
-    [new THREE.TorusGeometry(0.16, 0.04, 5, 14).rotateY(Math.PI / 2).translate(0, 1.48, -0.22), SKIN],
-  );
+// Suits that keep people alive out here, with bright bands so that they can find one another.
+const ROBES = ['#c9c6be', '#a7a59e', '#8b8e96', '#d6d0c2', '#6a6d75', '#b9a98c'],
+  TRIMS = ['#b5532a', '#3a3d45', '#c29033', '#dcd8ce', '#7c2f24'];
 
 export class Reel extends Realm {
   readonly words = {
@@ -179,45 +148,50 @@ export class Reel extends Realm {
   };
   private homes: (XZ & { yard: XZ })[] = [];
   private rows: (XZ & { i: number })[] = [];
+  private sets: XZ[] = [];
+  private films: Films;
+  /** Things that stand still. They are put on the ground once its shape is known. */
+  private props: Props[] = [];
+  private figures: Figures[] = [];
+  private standing: [Figures, (XZ & { up: number; turn: number; act: Act; size: number })[]][] = [];
+  private ahead = V();
+  private toward = V();
 
   constructor(ground: Ground, LAND: string) {
     super(ground, LAND, RIM, 0);
-    const R = this.R,
-      add = (
-        g: THREE.BufferGeometry,
-        s: { vertex: string; fragment: string },
-        extra: THREE.ShaderMaterialParameters = {},
-      ) => {
-        const many = new THREE.InstancedBufferGeometry();
-        many.index = g.index;
-        many.setAttribute('position', g.attributes.position);
-        many.setAttribute(
-          'aA',
-          new THREE.InstancedBufferAttribute(new Float32Array(SCREENS.flatMap((q, i) => [q.x, q.z, q.turn, i])), 4),
-        );
-        many.instanceCount = SCREENS.length;
-        const m = new THREE.Mesh(
-          many,
-          ground.material({ vertexShader: LAND + s.vertex, fragmentShader: LAND + s.fragment }, extra),
-        );
-        m.frustumCulled = false;
-        ground.scene.add(m);
-        return m;
-      };
-    add(new THREE.PlaneGeometry(1, 1, 24, 1), SCREEN, { side: THREE.DoubleSide });
-    // Sheets of light inside the beam, so that it has some depth from every side.
-    const sheets: THREE.BufferGeometry[] = [];
-    for (const k of [-1, -0.5, 0, 0.5, 1]) {
-      sheets.push(new THREE.PlaneGeometry(2, 1, 1, 8).rotateX(Math.PI / 2).translate(0, k, 0.5));
-      sheets.push(new THREE.PlaneGeometry(1, 2, 8, 1).rotateY(Math.PI / 2).translate(k, 0, 0.5));
-    }
-    const p = sheets.flatMap((g) => [...g.toNonIndexed().attributes.position.array]);
-    add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), BEAM, {
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    }).renderOrder = 4;
+    const R = this.R;
+    this.films = new Films(ground);
+    ground.uniforms.uFilm = { value: this.films.texture };
+    const add = (
+      g: THREE.BufferGeometry,
+      s: { vertex: string; fragment: string },
+      extra: THREE.ShaderMaterialParameters = {},
+      defines: Record<string, number> = {},
+    ) => {
+      const many = new THREE.InstancedBufferGeometry();
+      many.index = g.index;
+      many.setAttribute('position', g.attributes.position);
+      many.setAttribute(
+        'aA',
+        new THREE.InstancedBufferAttribute(new Float32Array(SCREENS.flatMap((q, i) => [q.x, q.z, q.turn, i])), 4),
+      );
+      many.instanceCount = SCREENS.length;
+      const m = new THREE.Mesh(
+        many,
+        ground.material({ vertexShader: LAND + s.vertex, fragmentShader: LAND + s.fragment }, extra, defines),
+      );
+      m.frustumCulled = false;
+      ground.scene.add(m);
+      return m;
+    };
+    ground.shadows?.cast(add(new THREE.PlaneGeometry(1, 1, 32, 1), SCREEN, { side: THREE.DoubleSide }));
+    // Only the far sides of the beam are drawn. Each looks back through it to where the ray came in.
+    add(
+      new THREE.BoxGeometry(2, 2, 1).translate(0, 0, 0.5),
+      BEAM,
+      { transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending },
+      { STEPS: ground.high ? 10 : 5 },
+    ).renderOrder = 4;
     SCREENS.forEach((s, i) => {
       for (let k = -7; k <= 7; k++) {
         const q = front(i, -1, k * 4.1);
@@ -228,143 +202,200 @@ export class Reel extends Realm {
       this.solids.put(b.x, b.z, 3.4, 7);
       this.bounds.put(b.x, b.z, 3, 7);
       for (let row = 0; row < 5; row++)
-        for (let k = -6; k <= 6; k++) if (k) this.rows.push({ ...front(i, 24 + row * 5, k * 2.7), i });
+        for (let k = -6; k <= 6; k++)
+          if (k) {
+            const q = front(i, 24 + row * 5, k * 2.7 - Math.sign(k) * 0.6);
+            this.rows.push({ ...q, i });
+            this.solids.put(q.x, q.z, 0.5);
+          }
     });
-    const town = (x: number, z: number, n: number, r: number) => {
-      const from = R() * 6.283;
-      this.solids.put(x, z, 1.2);
+    for (const yard of TOWNS) {
+      const from = R() * 6.283,
+        n = yard === TOWNS[0] ? 7 : 5;
+      this.solids.put(yard.x, yard.z, 1.4);
       for (let k = 0; k < n; k++) {
-        const a = from + (k / n) * 6.283;
-        this.homes.push({ x: x + Math.sin(a) * r, z: z + Math.cos(a) * r, yard: { x, z } });
+        const a = from + ((k + (R() - 0.5) * 0.3) / n) * 6.283,
+          r = 19 + R() * 4;
+        this.homes.push({ x: yard.x + Math.sin(a) * r, z: yard.z + Math.cos(a) * r, yard });
       }
-    };
-    town(0, 70, 8, 21);
-    town(-4, 88 + 100, 6, 18);
-    town(-214, 96, 6, 17);
-    town(214, 96, 6, 17);
-    town(0, -226, 7, 19);
-    for (const h of this.homes) this.solids.put(h.x, h.z, 3.4);
+    }
+    for (const h of this.homes) this.solids.put(h.x, h.z, 4.9);
+    // Film cameras, left where something is being shot.
+    for (let guard = 0; this.sets.length < 14 && guard < 400; guard++) {
+      const a = R() * 6.283,
+        r = 34 + Math.sqrt(R()) * 210,
+        x = Math.cos(a) * r,
+        z = Math.sin(a) * r;
+      if (this.solids.inside(x, z, 5) || this.rows.some((q) => Math.hypot(q.x - x, q.z - z) < 9)) continue;
+      this.sets.push({ x, z });
+      this.solids.put(x, z, 0.9);
+    }
   }
 
   furnish(life: Life) {
-    const R = this.R;
-    life.add(
-      stand(),
-      SCREENS.map((s) => ({ at: [s.x, s.z], y: 0, fixed: 1, size: 1, turn: s.turn, tint: C('#50525a') })),
+    const { R, ground, LAND } = this,
+      fine = ground.high,
+      put = (model: THREE.BufferGeometry, places: Place[]) => this.props.push(new Props(ground, LAND, model, places)),
+      white = C('#c4c2bc'),
+      grey = C('#6c6f76'),
+      rust = C('#a8482a');
+    put(
+      stand(WIDE, TALL, FOOT, fine),
+      SCREENS.map((s) => ({ x: s.x, z: s.z, turn: s.turn, tint: grey, trim: C('#b9bbc0') })),
     );
-    life.add(
-      booth(),
-      SCREENS.map((s, i) => {
-        const b = front(i, BOOTH);
-        return { at: [b.x, b.z], y: 0, fixed: 1, size: 1, turn: s.turn, tint: C('#3a3c42'), trim: C('#c8ccd4') };
-      }),
+    put(
+      booth(fine),
+      SCREENS.map((s, i) => ({ ...front(i, BOOTH), turn: s.turn, tint: white, trim: rust })),
     );
-    life.add(
-      seat(),
+    const reds = ['#8e2f22', '#7a2a20', '#99402a'];
+    put(
+      lounger(),
       this.rows.map((q) => ({
-        at: [q.x, q.z],
-        size: 1.9,
+        ...q,
         turn: SCREENS[q.i].turn + Math.PI,
-        tint: C('#a8322c'),
+        tint: C(life.pick(reds)),
+        trim: C('#9a9ca2'),
       })),
     );
-    // Most of the seats are taken.
-    const seated = this.rows.filter(() => R() < 0.62);
-    life.add(
-      person('eiga'),
-      seated.slice(0, life.n(seated.length)).map((q) => ({
-        at: [q.x, q.z],
-        y: 0,
-        size: 2.9,
-        turn: SCREENS[q.i].turn + Math.PI + (R() - 0.5) * 0.5,
-        ...life.dress(ROBES, TRIMS),
-      })),
-    );
-    life.add(
-      house(0.9),
+    put(
+      habitat(fine),
       this.homes.map((h) => ({
-        at: [h.x, h.z],
-        y: -0.2,
-        size: 4.4 + R(),
+        ...h,
         turn: Math.atan2(h.yard.x - h.x, h.yard.z - h.z),
-        tint: C(life.pick(['#8a8c92', '#b0b2b8', '#6a6c74'])),
-        trim: C(life.pick(['#33343a', '#4a4c54'])),
+        size: 0.92 + R() * 0.3,
+        tint: C(life.pick(['#bdbbb5', '#a9a8a4', '#c9c4b8'])),
+        trim: C(life.pick(['#a8482a', '#4c5058', '#b8862e'])),
       })),
     );
-    for (const y of new Set(this.homes.map((h) => h.yard))) {
-      life.fire(y.x, y.z, this.height(y.x, y.z) + 0.2, 4.6);
-      life.light(y.x, 1, y.z, 6, C('#ffb870'), 0);
-    }
-    const kit: Being[] = [];
-    for (let i = 0; i < life.n(90); i++) {
+    put(
+      mast(fine),
+      TOWNS.map((t) => ({ ...t, turn: R() * 6, tint: grey, trim: rust })),
+    );
+    put(
+      filmCamera(),
+      this.sets.map((t) => ({ ...t, turn: R() * 6.283, size: 1.05 + R() * 0.35, tint: C('#3b3d43'), trim: white })),
+    );
+    put(
+      aisleLamp(),
+      SCREENS.flatMap((s, i) =>
+        [0, 1, 2, 3, 4, 5].flatMap((row) =>
+          [1, -1].map((side) => ({ ...front(i, 21.5 + row * 5, side * 1.15), turn: s.turn, tint: grey, trim: grey })),
+        ),
+      ),
+    );
+    // Rock thrown out of the craters, most of it small.
+    const rocks: (XZ & { up: number; turn: number; act: Act; size: number })[] = [];
+    for (let guard = 0; rocks.length < life.n(190) && guard < 2000; guard++) {
       const a = R() * 6.283,
-        r = 40 + Math.sqrt(R()) * 260,
+        r = 12 + Math.sqrt(R()) * 330,
         x = Math.cos(a) * r,
-        z = Math.sin(a) * r;
-      if (!this.solids.inside(x, z, 3) && !this.rows.some((q) => Math.hypot(q.x - x, q.z - z) < 4))
-        kit.push({ at: [x, z], size: 2.6 + R() ** 4 * 9, turn: R() * 6, tint: C('#2c2d32'), trim: C('#a8acb6') });
+        z = Math.sin(a) * r,
+        size = 0.55 + R() ** 5 * 7.5;
+      if (this.solids.inside(x, z, size * 0.7 + 1.5) || this.rows.some((q) => Math.hypot(q.x - x, q.z - z) < 7))
+        continue;
+      rocks.push({ x, z, up: -0.16 * size, turn: R() * 6.283, act: Act.Idle, size });
+      if (size > 1.3) this.solids.put(x, z, size * 0.42);
     }
-    life.add(tripod(), kit);
-    // Lamps show the way between the rows.
-    SCREENS.forEach((_, i) => {
-      for (let row = 0; row < 9; row++)
-        for (const s of [1, -1]) {
-          const q = front(i, 20 + row * 5, s * 1.1);
-          life.light(q.x, 0.4, q.z, 1.5, C('#ffcf8a'), 0);
-        }
+    const stone = C('#8d8a86'),
+      boulders = new Figures(
+        ground,
+        LAND,
+        'eiga-boulder',
+        rocks.map(() => ({ tint: stone.clone().multiplyScalar(0.75 + R() * 0.45), trim: stone })),
+        { rig: Rig.Still, near: 46, defines: { WEAVE: '1.1', ROUGH: '1.5', DUSTY: '1.1' } },
+      );
+    this.figures.push(boulders);
+    this.standing.push([boulders, rocks]);
+    // Most of the seats are taken.
+    const taken = this.rows.filter(() => R() < 0.48).slice(0, 200),
+      seated = taken.filter((_, i) => fine || i % 5 < 2);
+    ['eiga-filmgoer', 'eiga-crew'].forEach((model, k) => {
+      const here = seated.filter((_, i) => (i % 4 ? 0 : 1) === k),
+        them = new Figures(
+          ground,
+          LAND,
+          model,
+          here.map(() => life.dress(ROBES, TRIMS) as Cloth),
+          { near: 15 },
+        );
+      this.figures.push(them);
+      this.standing.push([
+        them,
+        here.map((q) => ({
+          ...q,
+          up: 0.25,
+          turn: SCREENS[q.i].turn + Math.PI + (R() - 0.5) * 0.12,
+          act: Act.Sit,
+          size: 2.1 + R() * 0.25,
+        })),
+      ]);
     });
-    life.birds(14, -70, -130, 40, 46, 1.6, C('#d8dae0'));
-    life.motes(1, 200);
+    this.settleDown();
+  }
+  /** Put everything that stands still on the ground. */
+  private settleDown() {
+    const at = (x: number, z: number) => this.height(x, z);
+    for (const p of this.props) p.place(at);
+    for (const [f, list] of this.standing)
+      list.forEach(({ x, z, up, turn, act, size }, i) => f.set(i, x, at(x, z) + up, z, turn, act, size, 0));
   }
 
   settle(folk: Folk[]) {
     const { ground, R } = this,
       people: Resident[] = [];
-    // Two of every three are at the pictures.
-    for (let i = 0; i < (ground.high ? 108 : 46); i++) {
-      if (i % 3) {
-        const q = this.rows[Math.floor(R() * this.rows.length)],
-          s = SCREENS[q.i],
-          see = { x: s.x, z: s.z },
-          off = front(q.i, 0.9),
-          sit = { x: q.x + off.x - s.x, z: q.z + off.z - s.z, see };
-        people.push({ home: sit, work: { ...sit, x: sit.x + 0.4 }, rest: sit });
-        continue;
-      }
-      const h = this.homes[Math.floor(R() * this.homes.length)],
+    for (let i = 0; i < (ground.high ? 60 : 26); i++) {
+      const h = this.homes[i % this.homes.length],
         { yard } = h,
         door = Math.atan2(yard.x - h.x, yard.z - h.z),
         a = R() * 6.283,
-        b = R() * 6.283;
+        b = R() * 6.283,
+        near = [...this.sets].sort((p, q) => Math.hypot(p.x - h.x, p.z - h.z) - Math.hypot(q.x - h.x, q.z - h.z)),
+        // Every other one films something. The rest have things to do at home.
+        shoot = i % 2 ? near[Math.floor(R() * 3) % near.length] : null,
+        see = shoot ?? yard,
+        far = shoot ? 1.9 + R() * 1.6 : 7 + R() * 4;
       people.push({
-        home: { x: h.x + Math.sin(door) * 5, z: h.z + Math.cos(door) * 5 },
-        work: { x: yard.x + Math.sin(a) * 9, z: yard.z + Math.cos(a) * 9, see: yard },
-        rest: { x: yard.x + Math.sin(b) * 3.4, z: yard.z + Math.cos(b) * 3.4, see: yard },
+        home: { x: h.x + Math.sin(door) * 8, z: h.z + Math.cos(door) * 8 },
+        work: { x: see.x + Math.sin(a) * far, z: see.z + Math.cos(a) * far, see },
+        rest: { x: yard.x + Math.sin(b) * 3.6, z: yard.z + Math.cos(b) * 3.6, see: yard },
       });
     }
     this.crowd = new Crowd(ground, this, this.LAND, folk, {
-      model: person('eiga'),
+      models: ['eiga-filmgoer', 'eiga-crew'],
       robes: ROBES,
       trims: TRIMS,
       speakers: folk.map((f, i) => ({ ...front(f.at ?? i, 15, 3), face: SCREENS[f.at ?? i].turn })),
       people,
     });
-    this.ride = new Flyer(this, ground, this.LAND, {
-      model: dragon(),
-      tint: '#8e96a4',
-      trim: '#c8ccd6',
-      size: 7.4,
-      seat: V(0, 0.16, 0.06),
-      high: 13,
-      least: 20,
-      pace: 22,
-      rush: 50,
-      beat: 0.62,
-      glide: 0.45,
-      back: 21,
-      reach: 52,
-      stop: 62,
+    this.ride = new Dragon(this, ground, this.LAND);
+  }
+
+  override update(dt: number, eye: THREE.Vector3) {
+    super.update(dt, eye);
+    for (const f of this.figures) f.send();
+  }
+  /** Move the films on, those in sight first. */
+  override prepare(renderer: THREE.WebGLRenderer) {
+    const { camera } = this.ground,
+      { ahead, toward } = this;
+    camera.getWorldDirection(ahead);
+    const seen = SCREENS.map((s) => {
+      toward.set(s.x, FOOT + TALL / 2, s.z).sub(camera.position);
+      const far = toward.length(),
+        faces = -(toward.x * Math.sin(s.turn) + toward.z * Math.cos(s.turn));
+      return faces > 0 && toward.dot(ahead) > far * 0.55 - 30 ? 1 : 0;
     });
+    this.films.run(renderer, seen);
+  }
+  override bake(renderer: THREE.WebGLRenderer) {
+    return [
+      ...super.bake(renderer),
+      () => this.settleDown(),
+      ...Array.from({ length: FILMS }, (_, i) => () => this.films.show(renderer, i)),
+    ];
+  }
+  override dispose() {
+    this.films.dispose();
   }
 
   paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {

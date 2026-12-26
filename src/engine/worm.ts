@@ -67,7 +67,7 @@ void main(){
   // Old horn: pale and scoured on top, darker below, with rings of growth.
   vec3 a = mix(vec3(.040, .029, .025), vec3(.180, .122, .082), smoothstep(.15, .95, broad.r * .45 + mid.r * .25 + .30 * h)); a = mix(a, a * vec3(.62, .54, .50), smoothstep(.1, -.8, up)); a *= .72 + .55 * grit.g * near + .28 * (1. - near); a *= mix(.62, 1.12, smoothstep(.95, .1, f)); a = mix(a, vec3(.36, .235, .145), smoothstep(5., 0., m) * .5);
   float open = mix(.30, 1., lap) * (1. - .72 * seam) * mix(.45, 1., smoothstep(-.9, .5, up)) * mix(.35, 1., smoothstep(-.2, 2.6, deep)) * (.55 + .45 * smoothstep(-.25, .30, h));
-  float lying = smoothstep(.55, 1., up) * smoothstep(.36, .80, broad.r * .35 + mid.r * .25 + (1. - h) * .55) * .78; lying = max(lying, smoothstep(1.3, -.1, deep + (mid.r - .5) * 1.6)); a = mix(a, SAND * (.86 + .3 * grit.g), lying); n = normalize(mix(n, normalize(vN + vec3(0., .4, 0.)), lying * .5)); // sand lies on its back and climbs its sides
+  float lying = smoothstep(.55, 1., up) * smoothstep(.36, .80, broad.r * .35 + mid.r * .25 + (1. - h) * .55) * .78; lying = max(lying, smoothstep(1.3, -.1, deep + (mid.r - .5) * 1.6)); a = mix(a, DUST * (.86 + .3 * grit.g), lying); n = normalize(mix(n, normalize(vN + vec3(0., .4, 0.)), lying * .5)); // sand lies on its back and climbs its sides
   float lit = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist), graze = pow(max(1. + dot(n, rd), 0.), 4.); vec3 r = reflect(rd, n);
   c = a * (SUNC * lit + ambient(n) * open); c += (haze(normalize(vec3(r.x, abs(r.y) + .03, r.z))) * (.035 + .40 * graze) * open + SUNC * lit * .11 * pow(max(dot(r, uSunDir), 0.), 14.)) * (1. - lying) * (.5 + .8 * h);
   float d1 = abs(m - ${(SEAT - 1.35).toFixed(2)}), d2 = abs(m - ${(SEAT + 1.35).toFixed(2)}), strap = uBig < 1.5 ? smoothstep(.20, .15, min(d1, d2)) : 0.; c = mix(c, vec3(.055, .038, .028) * (SUNC * lit * .8 + ambient(n)) * (.7 + .6 * grit.g), strap);
@@ -101,7 +101,7 @@ void main(){ // aS: where it was thrown up, and when. aT: which way it flies, an
   fragment: /* glsl */ `
 varying float vA, vSeed, vAge; varying vec3 vW;
 void main(){ vec2 q = gl_PointCoord * 2. - 1.; float d = length(q); if (d > 1. || vA < .004) discard; vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; float turn = vSeed * 6.283 + vAge * .5; vec2 u = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * q; float puff = texture2D(uDetail, u * .085 + vSeed * 7.).r * .62 + texture2D(uDetail, u * .21 + vSeed * 3.).r * .38, body = smoothstep(1., .1, d + (puff - .5) * 1.1) * square(1. - d * d), a = vA * body * .55;
-  vec2 l = normalize((viewMatrix * vec4(uSunDir, 0.)).xy + 1e-4); float lit = clamp(.55 + .45 * dot(vec2(q.x, -q.y), l) + (puff - .5) * .8, 0., 1.2), sun = duneShade(vW.xz - uSunDir.xz * 2.); vec3 c = SAND * 1.12 * (SUNC * .52 * lit * sun + ambient(vec3(0., .6, 0.)) * .95) + vec3(1., .72, .42) * pow(max(dot(rd, uSunDir), 0.), 6.) * .8 * sun * (1. - a);
+  vec2 l = normalize((viewMatrix * vec4(uSunDir, 0.)).xy + 1e-4); float lit = clamp(.55 + .45 * dot(vec2(q.x, -q.y), l) + (puff - .5) * .8, 0., 1.2), sun = duneShade(vW.xz - uSunDir.xz * 2.); vec3 c = DUST * 1.12 * (SUNC * .52 * lit * sun + ambient(vec3(0., .6, 0.)) * .95) + vec3(1., .72, .42) * pow(max(dot(rd, uSunDir), 0.), 6.) * .8 * sun * (1. - a);
   gl_FragColor = vec4(veil(c, rd, dist, vW.y) * a, a); }`,
 };
 

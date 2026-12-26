@@ -59,3 +59,18 @@ Three rules decide most questions:
 3. Rebuild the landmarks, then people, then the ride.
 4. Add shadows, dust and tracks.
 5. Compare with the first pictures. Check level 0, a phone screen and `broken()`.
+
+## Where a world's look goes
+
+Each world has files of its own, so several can be worked on at once.
+
+- **`src/engine/looks/<key>.ts`** switches the new look on. It is `null` until then. `src/engine/look.ts` explains each part, and
+  only `colours`, `ambient`, `models`, `visitor` and `film` are needed. That brings shadows, prints, the new camera and a sculpted
+  visitor. `looks/afrek.ts` is the full example.
+- **`tools/sculpt/worlds/<key>.mjs`** exports `models`, and `npm run sculpt -- <names>` makes them. Start each name with the
+  world's key, because all models share one folder.
+- **The visitor's outfit** is `explorer({ head: [...], cape: [...] })`. Name a part (legs, arms, torso, pack, head) to replace it,
+  or use a new name to add to it. Keep the bones as they are, and every walk and pose still works. Put its name in `visitor.model`.
+- **People** come from `models` in the world's `Crowd`, and anything else that is sculpted from `Figures`.
+- **Shadows** from other meshes need `ground.shadows?.cast(mesh)`. Their shaders use `sunlit()`, `ambient()` and `clean()`.
+- Once `haze` and `heaven` are set, the world's old branches of both in `ground.ts` are no longer used and can go.

@@ -19,7 +19,7 @@ import { Jobs, within } from './jobs';
 import { Quality } from './quality';
 import { Pace } from './pace';
 import { fetchModels } from './figure';
-import { MODELS } from './desert';
+import { LOOKS } from './looks';
 import { voyageLog as log } from './log';
 import { Timeline } from './timeline';
 import { Visitors } from './visitors';
@@ -941,8 +941,11 @@ const rehearsal = new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatTyp
  * out of sight so that everything is on the graphics card. Landing without this would stop the picture dead.
  */
 async function prepare(w: Land): Promise<void> {
-  if (w.key === 'afrek')
-    await fetchModels(quality.level > 1 ? MODELS.flatMap((m) => [m, `${m}-light`]) : MODELS.map((m) => `${m}-light`));
+  const look = LOOKS[w.key];
+  if (look) {
+    const names = [look.visitor.model, ...look.models];
+    await fetchModels(quality.level > 1 ? names.flatMap((m) => [m, `${m}-light`]) : names.map((m) => `${m}-light`));
+  }
   const g = groundFor(w);
   return (g.ready ||= (async () => {
     // Browsers without background compiling do it at the first drawing instead, which is why things are drawn one by one.
@@ -1282,13 +1285,12 @@ function standOn(w: Land, place: Place, spot = 0) {
   g.camera.aspect = innerWidth / innerHeight;
   Object.assign(rig, { yaw: 0, pitch: 0, gy: 0, gp: 0, vy: 0, vp: 0 });
   endDive();
-  grade.uniforms.uExposure.value = EXPOSURE[w.key] ?? 0.95;
+  grade.uniforms.uExposure.value = g.look?.exposure ?? EXPOSURE[w.key] ?? 0.95;
   grade.uniforms.uWarp.value = 0;
-  if (g.fine) film35(0.3, 0.55, 1);
-  else film35();
+  film35(g.look?.film);
 }
 /** How the picture is finished: dark corners, grain and contrast. */
-function film35(corner = 0.62, grain = 1, punch = 0) {
+function film35({ corner, grain, punch } = { corner: 0.62, grain: 1, punch: 0 }) {
   const { uCorner, uGrain, uPunch } = grade.uniforms;
   uCorner.value = corner;
   uGrain.value = grain;
@@ -3449,7 +3451,7 @@ function frame(dt: number) {
   bloom.strength = inner.on
     ? 0.5
     : surface.on
-      ? 0.36
+      ? (surface.ground?.look?.bloom ?? 0.36)
       : lerp(0.24, 0.55, smooth(camera.position.distanceTo(HOLE.at), 250, 800));
   Object.assign(grade.uniforms.uTime, { value: state.elapsed % 60 });
   grade.uniforms.uFade.value = lens.fade;

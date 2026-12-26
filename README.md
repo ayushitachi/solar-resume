@@ -37,7 +37,8 @@ npm run format
 | `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                             |
 | `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                       |
 | `src/engine/figure.ts`                                                          | Sculpted people and animals, and how they walk, ride and sit                     |
-| `src/engine/sand.ts`                                                            | The light, air, sand and sky of Afrek, the first world with the new look         |
+| `src/engine/look.ts`, `looks/`                                                  | The new look: what a world can set, and one file for each world                  |
+| `src/engine/rug.ts`                                                             | A floor that is fine up close and keeps still as the camera moves                |
 | `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                  |
 | `src/engine/quality.ts`                                                         | How much to draw on this device                                                  |
 | `tools/sculpt/`                                                                 | Makes the models in `public/models/`                                             |
@@ -89,7 +90,7 @@ To add one, extend `Realm`, give it a layout and the shape of its ground in GLSL
 
 [docs/ART.md](docs/ART.md) holds the art direction for all nine. Afrek follows it already.
 
-Its people, camels and tents are shapes described in code in `tools/sculpt/figures.mjs`. After changing one, run
+Its people, camels and tents are shapes described in code in `tools/sculpt/figures.mjs`, and each world lists its own in `tools/sculpt/worlds/`. After changing one, run
 `npm run sculpt -- explorer` to make that model again, or `npm run sculpt` for all of them, and commit what it writes.
 
 ## Visitor stars

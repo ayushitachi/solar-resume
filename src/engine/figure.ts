@@ -95,7 +95,7 @@ vec2 reach(vec2 d, float a, float b, float way){
   float l = clamp(length(d), abs(a - b) + .02, a + b - .002), t = atan(d.y, -d.x); return vec2(t + way * acos(clamp((a * a + l * l - b * b) / (2. * a * l), -1., 1.)), t - way * acos(clamp((b * b + l * l - a * a) / (2. * b * l), -1., 1.)));
 }
 `;
-// aP: place and turn. aQ: cycle, speed in heights a second, act, size. aM: lean, stands on the ground, look, own number.
+// aP: place and turn. aQ: cycle, speed in heights a second, act, size. aM: lean, what they stand on (see Figures.set), look, own number.
 const PERSON = /* glsl */ `
 void pose(float bone, inout vec3 p, inout vec3 n, vec4 q, vec4 m, vec2 rise){
   float v = q.y, g = smoothstep(.02, .45, v), run = smoothstep(1.3, 3.2, v), act = q.z, t = uTime + m.w * 37.;
@@ -153,7 +153,7 @@ attribute vec4 aN, aJ, aLa, aLb, aP, aQ, aM; attribute vec3 aC, aT; varying vec3
 void main(){
   vec3 rest = position * SPAN, p1 = rest, n1 = aN.xyz, p2 = rest, n2 = n1; float size = aQ.w, c = cos(aP.w), s = sin(aP.w); vec2 ahead = vec2(s, c), right = vec2(c, -s); vec3 at = aP.xyz; vec2 rise = vec2(0.);
 #if RIG != 2
-  if (aM.y > .5){ // Stand on the sand that is drawn, one foot at a time.
+  if (aM.y > .5 && aM.y < 1.5){ // Stand on the ground that is drawn, one foot at a time.
     at.y = land(at.xz) + printed(at.xz);
 #if RIG == 0
     rise = vec2(land(at.xz + right * .056 * size), land(at.xz - right * .056 * size));
@@ -182,13 +182,13 @@ void main(){
   n = normalize(n + (vec3(d.b - .5, d.a - .5, d.b - d.a) * (cloth * .9 + la.y * .4 + la.w * .25)) * near * ROUGH);
   vec3 a = vTint * rest + vTrim * la.x + vec3(.045, .040, .038) * la.y + vec3(.30, .29, .28) * la.z + SKIN * la.w; a *= .74 + .52 * mix(d.g, .5, .35); a *= .80 + .40 * d2.r;
   // Dust settles on whatever faces up, and climbs from the hem.
-  float dust = clamp(smoothstep(.42, .0, vP.y + (d2.r - .5) * .22) * .62 + max(n.y, 0.) * .22 * d2.r, 0., .8) * DUSTY; a = mix(a, SAND, dust * (1. - lb.x));
+  float dust = clamp(smoothstep(.42, .0, vP.y + (d2.r - .5) * .22) * .62 + max(n.y, 0.) * .22 * d2.r, 0., .8) * DUSTY; a = mix(a, DUST, dust * (1. - lb.x));
   float open = clamp(vOpen, 0., 1.), lit = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist), graze = pow(max(1. + dot(n, rd), 0.), 4.);
   vec3 c = a * (SUNC * lit + ambient(n) * 1.25 * (.25 + .75 * open));
   c += a * SUNC * .15 * pow(max(dot(rd, uSunDir), 0.), 3.) * cloth * open; // thin cloth lets the sun through
   c += (a * .5 + .03) * haze(normalize(vec3(rd.x, .15, rd.z))) * graze * 1.5 * open; c += a * SUNC * .10 * smoothstep(-.6, .4, dot(n, uSunDir)) * open * duneShade(vW.xz);
   vec3 r = reflect(rd, n); float spec = la.z * .55 + la.y * .10; if (spec > .01) c += haze(normalize(vec3(r.x, abs(r.y) + .02, r.z))) * spec * (.25 + .75 * graze) * open * .8 + SUNC * spec * pow(max(dot(r, uSunDir), 0.), 26.) * lit * 1.6;
-  if (lb.x > .02){ vec3 g = r.y > 0. ? heavenIn(r, 4.) : SAND * (.25 + .9 * max(uSunDir.y, 0.)); vec3 f = vec3(.012, .011, .012) + min(g, vec3(6.)) * mix(vec3(.30, .24, .15), vec3(.9), graze); c = mix(c, f, smoothstep(.3, .7, lb.x)); }
+  if (lb.x > .02){ vec3 g = r.y > 0. ? heavenIn(r, 4.) : DUST * (.25 + .9 * max(uSunDir.y, 0.)); vec3 f = vec3(.012, .011, .012) + min(g, vec3(6.)) * mix(vec3(.30, .24, .15), vec3(.9), graze); c = mix(c, f, smoothstep(.3, .7, lb.x)); }
   c = mix(c, vec3(1., .66, .34) * 3.2, lb.y);
 #ifdef HEARTH
   c += (a + .04) * vec3(1., .40, .12) * (1. - open) * (under ? 3.4 : 1.6) * smoothstep(.95, .2, abs(vP.x)) * (.88 + .12 * sin(uTime * 7. + vW.x)); // lamplight inside
@@ -264,7 +264,7 @@ export class Figures {
   }
   /**
    * Put one of them somewhere. Steps follow from how far it moved, so the arguments for them that a Troupe takes are
-   * not needed here. ground: 1 to stand on the sand.
+   * not needed here. ground: 1 to stand on the ground, 2 to walk on something above it at height y, and 0 to be carried.
    */
   set(i: number, x: number, y: number, z: number, turn: number, act: number, size: number, ground = 1, look = 0) {
     const { data: d, last: l, rig } = this,

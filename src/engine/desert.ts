@@ -173,7 +173,6 @@ interface Traveller {
   /** Someone on this animal's back. */
   rider?: number;
 }
-export const MODELS = ['explorer', 'nomad', 'drover', 'camel', 'pack', 'cairn', 'saddle', 'tent', 'hearth'];
 
 export class Desert extends Realm {
   readonly words = {

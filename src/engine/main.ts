@@ -2029,6 +2029,7 @@ function showChips(all: Site[], ground: Ground) {
       c = pin('local', who.name, '', () => meet(i), { top: p.head, local: i });
     c.node.title = `${who.name}, ${who.role}`;
   });
+  hush(); // whoever was talking lives on the last world
   talk.next = state.elapsed + 4;
   talk.turn = 0;
 }

@@ -1694,6 +1694,7 @@ a.enter:hover {
 }
 /* the stamp makes way for the map */
 body:has(#foot:not([hidden])) #toast {
+  pointer-events: none; /* it must not cover the stick */
   top: auto;
   bottom: 92px;
 }

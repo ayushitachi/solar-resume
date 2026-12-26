@@ -14,7 +14,7 @@ import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
 import { cinema, Reel, REEL } from './reel';
 import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
-import { plates, Song, SONG, SONG_FLOOR } from './song';
+import { plates, Song, SONG } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 import { detail } from './detail';
 import { Powers } from './powers';
@@ -32,7 +32,6 @@ const SUN: Record<number, Triple> = {
   2: [0.3, 0.2, -0.93],
   4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
-  6: [-0.34, 0.16, -0.93],
   7: [0.3, 0.92, -0.25],
 };
 const FOG: Record<number, number> = {
@@ -41,7 +40,6 @@ const FOG: Record<number, number> = {
   2: 0.002,
   4: 0.0011,
   5: 0.0042,
-  6: 0.0021,
   7: 0.0098,
 };
 
@@ -135,9 +133,6 @@ ${look?.haze ?? ''}
 #elif BIOME == 4
   c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
-#elif BIOME == 6
-  c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
-  c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
 #elif BIOME == 7
   c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
 #else
@@ -174,12 +169,6 @@ ${look?.heaven ?? ''}
   vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
   c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
   float b = fbm(vec3(d.x * 2.6 + uTime * .01, d.y * 15., 6.)); c = mix(c, vec3(.95, .50, .38), smoothstep(.48, .80, b) * exp(-up * 6.) * .5);
-#elif BIOME == 6
-  c += stars(d) * smoothstep(.18, .6, up) * .7; c = disc(c, d, normalize(vec3(.52, .34, -.78)), .12, vec3(1., .72, .78), .6, vec3(-.9, .2, .2)); c += vec3(1., .74, .50) * smoothstep(.9988, .9994, s) * 9.;
-  // Five lines of music cross the sky, with notes that drift along them.
-  float along = atan(d.x, -d.z), lift = (d.y - .40 - .07 * sin(along * 2. + uTime * .05)) / .030, near = abs(lift - floor(lift + .5)), aa = .045, on = step(-2.4, lift) * step(lift, 2.4); c += vec3(1., .66, .72) * smoothstep(.035 + aa, .035, near) * on * .34;
-  float beatn = along * 9. - uTime * .06, slot = floor(beatn); vec3 h = hash33(vec3(mod(slot, 56.), 2., 7.)); float line = floor(h.x * 5.) * .5 * 2. - 2.; vec2 q = vec2((beatn - slot - .5) / 9. / .030 * .9, lift - line); q.y -= q.x * .35; float head = smoothstep(1.05, .85, length(q * vec2(1.5, 2.2))), tail = smoothstep(.11, .05, abs(q.x - .60)) * step(0., q.y + .2) * step(q.y, 3.); if (h.y > .42) c += vec3(1., .80, .74) * max(head, tail) * .8;
-  float b = fbm(vec3(d.x * 2.4 + uTime * .008, d.y * 13., 3.)); c = mix(c, vec3(1., .46, .42), smoothstep(.46, .80, b) * exp(-up * 5.) * .5);
 #elif BIOME == 7
   if (d.y > .02){ // the surface, seen from underneath
     vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
@@ -221,7 +210,6 @@ ${FOREST_FLOOR}
 ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
-${SONG_FLOOR}
 ${REEF_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
@@ -267,8 +255,6 @@ void main(){
   c = slopes(p, n, rd, h0, light, close, dist);
 #elif BIOME == 5
   c = grotto(p, n, rd, h0, close, dist);
-#elif BIOME == 6
-  c = tuned(p, n, rd, h0, light, close, dist);
 #elif BIOME == 7
   c = seaground(p, n, rd, h0, light, close, dist);
 #else

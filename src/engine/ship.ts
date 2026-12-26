@@ -95,7 +95,7 @@ const SHADE = {
   fragmentShader: `varying vec4 vPaint; varying vec3 vP; uniform float uFire, uSunPower;
 void main(){
   vec3 n = normalize(cross(dFdx(vP), dFdy(vP))), v = normalize(cameraPosition - vP), l = normalize(-vP); if (dot(n, v) < 0.) n = -n;
-  float day = max(dot(n, l), 0.), rim = pow(1. - max(dot(n, v), 0.), 3.), spec = pow(max(dot(n, normalize(l + v)), 0.), 40.);
+  float day = max(dot(n, l), 0.), rim = pow(1. - min(max(dot(n, v), 0.), 1.), 3.), spec = pow(max(dot(n, normalize(l + v)), 0.), 40.);
   vec3 c = vPaint.rgb * (day * vec3(1.5, 1.32, 1.1) * uSunPower + vec3(.10, .12, .17) + .05 * max(n.y, 0.)) + rim * vec3(.20, .27, .38) * .6 + spec * vec3(1., .9, .75) * .8;
   c = mix(c, vPaint.rgb * (1.1 + uFire * 4.), step(1., vPaint.a));
   gl_FragColor = vec4(c, 1.);

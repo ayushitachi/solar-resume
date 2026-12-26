@@ -49,6 +49,9 @@ It uses Three.js directly, with no UI framework, because nearly all the time goe
   frame of a landing then has nothing new to do.
 - **Each scene has its own resolution.** `Pace` lowers it only where a device falls behind.
 
+- **Broken pixels stay put.** One invalid number in a shader makes one bad pixel, and the glow pass can spread it into a black
+  screen. The glow and the final grade both skip such pixels. New shaders should still clamp anything that goes into `pow()`.
+
 Three.js stays at 0.160 because the globes use `WebGLMultipleRenderTargets`, which later versions replaced.
 
 Opening the page with `#still` stops the frame loop and exposes `window.solar`, which is handy for stepping through scenes in

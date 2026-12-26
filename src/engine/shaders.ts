@@ -2,7 +2,10 @@ import { Color } from 'three';
 
 // All GLSL used by the space scene. Colours are linear HDR; the final pass grades them.
 
+// Take care with powers. pow() of anything below zero is not a number, and values passed between vertices can land a hair
+// outside their range at the edges of a shape. So clamp first, and use square() where the sign can go either way.
 export const NOISE = /* glsl */ `
+float square(float x){ return x * x; }
 float hash13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 hash33(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
 float vnoise(vec3 p){
@@ -12,6 +15,21 @@ float vnoise(vec3 p){
 }
 float fbm(vec3 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++){ s += a * vnoise(p); p = p * 2.03 + 11.7; a *= .5; } return s; }
 `;
+
+// One broken pixel is enough to black out the screen, because the glow pass spreads it. This finds broken pixels by their
+// bits, because isnan() can be optimised away on some graphics cards. Anything of 4096 or more counts as broken too. Nothing
+// here is meant to be that bright, but blending with a broken pixel can come out that way.
+const BROKEN = /* glsl */ `
+bool broken(vec3 c){ return any(greaterThanEqual(floatBitsToUint(c) & 0x7fffffffu, uvec3(0x45800000u))); }
+`;
+/** The first step of the glow pass: keep what is bright, and leave out anything broken. */
+export const brightShader = /* glsl */ `
+varying vec2 vUv; uniform sampler2D tDiffuse; uniform float luminosityThreshold, smoothWidth;
+${BROKEN}
+void main(){
+  vec4 c = texture2D(tDiffuse, vUv); if (broken(c.rgb)) c = vec4(0.);
+  gl_FragColor = c * smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, dot(c.rgb, vec3(.299, .587, .114)));
+}`;
 
 // The sky is one function, so the black hole can bend exactly the same stars the background shows.
 export const SKY = /* glsl */ `
@@ -74,24 +92,24 @@ float streaks(float r, float phi, float seed){
 vec4 disc(vec3 p, vec3 v){
   float r = length(p.xz);
   if (r < IN || r > OUT) return vec4(0.);
-  float phi = atan(p.z, p.x), w = 1.5 * pow(r, -1.5);
+  float phi = atan(p.z, p.x), w = 1.5 * pow(max(r, 0.), -1.5);
   // Inner gas laps outer gas. Two overlapping copies are cross-faded so it never winds up into mush.
   const float T = 26.;
   float t1 = fract(uTime / T), t2 = fract(uTime / T + .5);
   float n = mix(streaks(r, phi + w * (t1 - .5) * T, 3.), streaks(r, phi + w * (t2 - .5) * T, 19.), abs(t1 * 2. - 1.));
   n = smoothstep(.22, .80, n);
   float k = (r - IN) / (OUT - IN);
-  float body = smoothstep(0., .035, k) * pow(1. - k, 1.35);
+  float body = smoothstep(0., .035, k) * pow(max(1. - k, 0.), 1.35);
   float dens = body * (.22 + 1.5 * n * n);
   // Gas moving toward us is brighter and bluer.
   vec3 vel = normalize(vec3(-p.z, 0., p.x)) * sqrt(.5 / (r - 1.)) * -1.;
   float g = 1. / (1. + dot(vel, v) * .82);
-  float boost = pow(g, 2.3);
+  float boost = pow(max(g, 0.), 2.3);
   vec3 col = mix(vec3(1., .70, .40), vec3(1., .30, .075), smoothstep(0., .50, k));
   col = mix(col, vec3(1., .95, .88), smoothstep(.10, 0., k) * .6);
   col = mix(col, col * vec3(.75, .95, 1.45), clamp((g - 1.) * .9, 0., .6));
-  float heat = mix(3.1, .42, pow(k, .40));
-  col += uSignal * exp(-pow((r - mix(OUT, IN, uSignal)) * 1.6, 2.)) * vec3(.4, .9, 1.4) * 6.;
+  float heat = mix(3.1, .42, pow(max(k, 0.), .40));
+  col += uSignal * exp(-square((r - mix(OUT, IN, uSignal)) * 1.6)) * vec3(.4, .9, 1.4) * 6.;
   return vec4(col * heat * boost * dens, clamp(dens * 1.5, 0., .97));
 }
 void main(){
@@ -149,8 +167,8 @@ void main(){
   vec3 col = mix(vec3(.55, .05, .004), vec3(1., .30, .035), smoothstep(.22, .58, heat));
   col = mix(col, vec3(1., .66, .24), smoothstep(.62, 1.05, heat));
   float mu = max(dot(normalize(vN), normalize(cameraPosition - vWorld)), 0.);
-  col *= .55 + .75 * pow(mu, .5);
-  col += vec3(1., .34, .06) * pow(1. - mu, 3.) * 1.3;
+  col *= .55 + .75 * pow(max(mu, 0.), .5);
+  col += vec3(1., .34, .06) * pow(max(1. - mu, 0.), 3.) * 1.3;
   float dim = .25 + .75 * clamp(uPower, 0., 1.6);
   gl_FragColor = vec4(col * (1.15 + heat * 1.35) * dim * (1. + uFlare * 1.6), 1.);
 }`,
@@ -211,7 +229,7 @@ varying vec3 vWorld; uniform vec3 uCentre, uRingN; uniform float uRadius, uPower
 void main(){
   vec3 rel = vWorld - uCentre; float r = length(rel) / uRadius; vec4 t; vec3 L = normalize(-uCentre), V = normalize(cameraPosition - vWorld);
   if (uFaint > 0.){
-    float g = exp(-pow((r - 1.95) * 90., 2.)) + .4 * exp(-pow((r - 1.78) * 120., 2.)) + .3 * exp(-pow((r - 1.66) * 120., 2.));
+    float g = exp(-square((r - 1.95) * 90.)) + .4 * exp(-square((r - 1.78) * 120.)) + .3 * exp(-square((r - 1.66) * 120.));
     t = vec4(vec3(.62, .72, .78), g * .5);
   } else {
     t = texture2D(uRing, vec2((r - 1.235) / 1.035, .5));
@@ -250,7 +268,7 @@ void main(){
 export const orbitShader = {
   vertexShader: /* glsl */ `attribute float aT; varying float vT; void main(){ vT = aT; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
   fragmentShader: /* glsl */ `varying float vT; uniform vec3 uColor; uniform float uAlpha;
-void main(){ gl_FragColor = vec4(uColor * (.10 + 1.0 * pow(1. - vT, 2.6)) * uAlpha, 1.); }`,
+void main(){ gl_FragColor = vec4(uColor * (.10 + 1.0 * pow(max(1. - vT, 0.), 2.6)) * uAlpha, 1.); }`,
 };
 
 export const sparkShader = {
@@ -295,9 +313,15 @@ export const gradeShader = {
     uGrain: { value: 1 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-  fragmentShader: /* glsl */ `
+  fragmentShader:
+    BROKEN +
+    /* glsl */ `
 varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec3 uFadeCol; uniform float uExposure, uTime, uWarp, uFade, uAspect, uGrain;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec3 scene(vec2 at){
+  vec3 c = texture2D(tDiffuse, at).rgb; if (!broken(c)) return c;
+  c = texture2D(tDiffuse, at + 4. / vec2(textureSize(tDiffuse, 0))).rgb; return broken(c) ? vec3(0.) : c; // borrow from nearby
+}
 vec3 aces(vec3 v){
   v = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * v;
   v = (v * (v + .0245786) - .000090537) / (v * (.983729 * v + .4329510) + .238081);
@@ -307,11 +331,11 @@ void main(){
   vec2 c = vUv - .5; float r2 = dot(c, c); vec3 col;
   if (uWarp > .01){
     col = vec3(0.); float j = h(gl_FragCoord.xy + fract(uTime) * 91.);
-    for (int i = 0; i < 10; i++){ float k = (float(i) + j) / 10.; col += texture2D(tDiffuse, .5 + c * (1. - k * uWarp * .22)).rgb; }
+    for (int i = 0; i < 10; i++){ float k = (float(i) + j) / 10.; col += scene(.5 + c * (1. - k * uWarp * .22)); }
     col /= 10.;
   } else {
     vec2 o = c * r2 * .010;
-    col = vec3(texture2D(tDiffuse, vUv + o).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - o).b);
+    col = vec3(scene(vUv + o).r, scene(vUv).g, scene(vUv - o).b);
   }
   col *= uExposure;
   col = aces(col * 1.12);

@@ -93,7 +93,7 @@ void paint(vec3 n, out vec3 c, out float glow, out float water){
   glow = clamp(shelf - .55, 0., 1.) * .30 * smoothstep(.55, .8, fbm7(n * 60.));
 }
 #elif KIND == 3
-float dunes(vec3 n){ vec3 q = n + (fbm7(n * 2.) - .5) * .7; float t = fract(dot(q, vec3(5., 13., 3.)) * 1.6 + fbm7(n * 5.) * 2.4); return t < .7 ? pow(t / .7, 1.6) : pow((1. - t) / .3, 1.2); }
+float dunes(vec3 n){ vec3 q = n + (fbm7(n * 2.) - .5) * .7; float t = fract(dot(q, vec3(5., 13., 3.)) * 1.6 + fbm7(n * 5.) * 2.4); return t < .7 ? pow(max(t / .7, 0.), 1.6) : pow(max((1. - t) / .3, 0.), 1.2); }
 float height(vec3 n){ float canyon = smoothstep(.09, .0, abs(fbm7(n * 2.3 + 14.) - .5)); return dunes(n) * .055 + ridged(n * 3.2 + 4.) * .42 - canyon * .55 + fbm7(n * 30.) * .06; }
 void paint(vec3 n, out vec3 c, out float glow, out float water){
   Site s = site(n, .9); float canyon = smoothstep(.085, .0, abs(fbm7(n * 2.3 + 14.) - .5)), d = dunes(n), f = fbm7(n * 9.), r = ridged(n * 3.2 + 4.);
@@ -114,7 +114,7 @@ void paint(vec3 n, out vec3 c, out float glow, out float water){
   c = mix(c, c * vec3(1.05, 1.02, .98) + .05, inC); float lake = smoothstep(.60, .66, fbm7(n * 3.3 + 70.)) * (1. - r); c = mix(c, vec3(.03, .12, .20), lake);
   c *= 1. - .35 * smoothstep(.020, .004, abs(s.d));
   glow = clamp(crack * .30 * inC + fine * .10 * inC, 0., 1.); water = clamp(lake + crack * .4, 0., 1.);
-  float cap = 0.; for (int i = 0; i < uCount; i++) cap += exp(-pow(acos(clamp(dot(n, uPlace[i].xyz), -1., 1.)) / .035, 2.)); glow = max(glow, cap);
+  float cap = 0.; for (int i = 0; i < uCount; i++) cap += exp(-square(acos(clamp(dot(n, uPlace[i].xyz), -1., 1.)) / .035)); glow = max(glow, cap);
 }
 #else
 float height(vec3 n){ Site s = site(n, 1.1); float wild = fbm7(n * 2.6 + 77.) - .655; return max(shore(s.d), shore(-wild)) * (.15 + .6 * ridged(n * 6.)); }
@@ -255,11 +255,11 @@ void main(){
   vec3 glow = uGlowCol * map.a * map.a * uGlowAmt * mix(uDayGlow, 1., dark) * (1. - c * .75) * beat;
   vec3 dusk = mix(vec3(1.), vec3(1.25, .55, .28), smoothstep(.28, .0, geo) * uAtmoAmt * .8);
   vec3 o = col * lit * sunCol * dusk + col * (vec3(.014, .018, .030) + uFill * vec3(.16, .20, .30) * (.35 + .65 * max(dot(G, V), 0.))) + glow;
-  float rim = pow(1. - max(dot(G, V), 0.), 3.2); o += uAtmo * rim * smoothstep(-.28, .55, geo) * uAtmoAmt * 1.5 * uPower;
+  float rim = pow(1. - min(max(dot(G, V), 0.), 1.), 3.2); o += uAtmo * rim * smoothstep(-.28, .55, geo) * uAtmoAmt * 1.5 * uPower;
   // The place under the pointer lights up, with a ring spreading out from it.
   for (int i = 0; i < uCount; i++){ float h = uSpot[i].w; if (h > .01){ float a = acos(clamp(dot(n, uSpot[i].xyz), -1., 1.)), w = fract(uTime * .45) * .42;
-    o += uGlowCol * h * (exp(-a * a * 26.) * .22 + exp(-pow((a - w) * 60., 2.)) * (1. - w / .42) * .9 + exp(-pow((a - .055) * 160., 2.)) * 1.2); } }
-  if (uHit > 0.){ float d = acos(clamp(dot(G, uHitDir), -1., 1.)), age = 1. - uHit; o += vec3(1., .46, .14) * exp(-pow((d - age * 1.5) * 11., 2.)) * uHit * 3.5 + vec3(1., .38, .08) * exp(-d * d * 60.) * uHit * uHit * 14.; }
+    o += uGlowCol * h * (exp(-a * a * 26.) * .22 + exp(-square((a - w) * 60.)) * (1. - w / .42) * .9 + exp(-square((a - .055) * 160.)) * 1.2); } }
+  if (uHit > 0.){ float d = acos(clamp(dot(G, uHitDir), -1., 1.)), age = 1. - uHit; o += vec3(1., .46, .14) * exp(-square((d - age * 1.5) * 11.)) * uHit * 3.5 + vec3(1., .38, .08) * exp(-d * d * 60.) * uHit * uHit * 14.; }
   gl_FragColor = vec4(o, 1.);
 }`,
 };

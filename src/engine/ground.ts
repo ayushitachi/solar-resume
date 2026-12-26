@@ -22,7 +22,7 @@ const LAND =
   /* glsl */ `
 uniform float uTime, uSeed; uniform vec3 uSunDir, uTintA; uniform vec4 uSpots[${MAX}]; uniform sampler2D uMoon;
 float ridge(float x){
-  float t = fract(x), a = pow(t / .66, 1.5), b = pow((1. - t) / .34, 1.2), k = .10, h = max(k - abs(a - b), 0.) / k;
+  float t = fract(x), a = pow(max(t / .66, 0.), 1.5), b = pow(max((1. - t) / .34, 0.), 1.2), k = .10, h = max(k - abs(a - b), 0.) / k;
   return min(a, b) - h * h * k * .25; // the crest is rounded a touch so it stays clean at any distance
 }
 float river(float z){ return -34. + sin(z * .021 + uSeed) * 16. + sin(z * .009) * 22.; }
@@ -30,7 +30,7 @@ float raw(vec2 p){
 #if BIOME == 0
   return smoothstep(9., 13., abs(p.x - river(p.y))) * 1.6 - 1.6;
 #elif BIOME == 1
-  return vnoise(vec3(p * .012, uSeed)) * 15. + vnoise(vec3(p * .042, uSeed + 4.)) * 4. + pow(vnoise(vec3(p * .0045, uSeed + 9.)), 2.) * smoothstep(90., 420., length(p + vec2(0., 80.))) * 130. - 4.;
+  return vnoise(vec3(p * .012, uSeed)) * 15. + vnoise(vec3(p * .042, uSeed + 4.)) * 4. + square(vnoise(vec3(p * .0045, uSeed + 9.))) * smoothstep(90., 420., length(p + vec2(0., 80.))) * 130. - 4.;
 #elif BIOME == 2
   float t = uTime; return sin(p.x * .11 + t * .8 + p.y * .05) * .55 + sin(p.y * .16 - t * 1.05 + p.x * .07) * .42 + sin(p.x * .31 + p.y * .23 + t * 1.6) * .16 + (vnoise(vec3(p * .22, t * .35)) - .5) * .8;
 #elif BIOME == 3
@@ -48,7 +48,7 @@ float raw(vec2 p){
   return far * (s * 150. - 22.) - .2;
 #else
   float w = vnoise(vec3(p * .055, 2.)) * 9. + vnoise(vec3(p * .19, 5.)) * 3., d = 1e3; for (int i = 0; i < COUNT; i++) d = min(d, distance(p, uSpots[i].xy));
-  float far = smoothstep(210., 420., length(p + vec2(0., 60.))) * pow(vnoise(vec3(p * .010, 3.)), 2.) * 74.;
+  float far = smoothstep(210., 420., length(p + vec2(0., 60.))) * square(vnoise(vec3(p * .010, 3.))) * 74.;
   return max(mix(5.5, -3.5, smoothstep(6., 21., d + w - 6.)), far - 7.) + (vnoise(vec3(p * .5, 1.)) - .5) * .9;
 #endif
 }
@@ -75,13 +75,13 @@ float land(vec2 p){ return landExact(p); }
 #endif
 vec3 stars(vec3 d){
   vec3 i = floor(d * 90.), h = hash33(i); if (h.x > .16) return vec3(0.);
-  float a = length(cross(d, normalize(i + .25 + .5 * hash33(i + 7.)))); return exp(-a * a * 1.6e6 / (1. + 2. * h.z)) * (.45 + 5. * pow(h.y, 10.)) * mix(vec3(1., .8, .6), vec3(.7, .85, 1.), h.z);
+  float a = length(cross(d, normalize(i + .25 + .5 * hash33(i + 7.)))); return exp(-a * a * 1.6e6 / (1. + 2. * h.z)) * (.45 + 5. * pow(max(h.y, 0.), 10.)) * mix(vec3(1., .8, .6), vec3(.7, .85, 1.), h.z);
 }
 vec3 disc(vec3 c0, vec3 d, vec3 dir, float size, vec3 tint, float veil, vec3 from){
   vec3 x = normalize(cross(vec3(0., 1., 0.), dir)), y = cross(dir, x); vec2 q = vec2(dot(d, x), dot(d, y)) / size; float r2 = dot(q, q);
   if (dot(d, dir) < 0. || r2 > 1.) return c0;
-  vec3 m = vec3(q, sqrt(1. - r2)), n = x * q.x + y * q.y - dir * m.z;
-  vec3 s = textureLod(uMoon, vec2(atan(m.x, m.z) / 6.2831853 + .5, asin(m.y) / 3.1415927 + .5), 0.).rgb * tint * smoothstep(-.05, .8, dot(n, normalize(from)));
+  vec3 m = vec3(q, sqrt(max(1. - r2, 0.))), n = x * q.x + y * q.y - dir * m.z;
+  vec3 s = textureLod(uMoon, vec2(atan(m.x, m.z) / 6.2831853 + .5, asin(clamp(m.y, -1., 1.)) / 3.1415927 + .5), 0.).rgb * tint * smoothstep(-.05, .8, dot(n, normalize(from)));
   return mix(c0, c0 * (1. - veil * .35) + s * veil, smoothstep(1., .97, r2));
 }
 // What the air looks like in a direction. Fog, water and glass all borrow from it.
@@ -89,22 +89,22 @@ vec3 haze(vec3 d){
   float up = max(d.y, 0.), s = max(dot(d, uSunDir), 0.); vec3 c;
 #if BIOME == 0
   c = mix(mix(vec3(.21, .150, .115), uTintA * vec3(.20, .19, .24), .35), vec3(.034, .056, .092), smoothstep(0., .17, up)); c = mix(c, vec3(.006, .012, .028), smoothstep(.10, .60, up));
-  c += vec3(1., .56, .28) * (pow(s, 9.) * .16 + pow(s, 60.) * .22) * mix(vec3(1.), uTintA, .3);
+  c += vec3(1., .56, .28) * (pow(max(s, 0.), 9.) * .16 + pow(max(s, 0.), 60.) * .22) * mix(vec3(1.), uTintA, .3);
 #elif BIOME == 1
   c = mix(vec3(.120, .125, .150) + uTintA * .075, vec3(.045, .060, .105), smoothstep(0., .26, up)); c = mix(c, vec3(.008, .011, .026), smoothstep(.15, .8, up));
-  c += mix(vec3(1., .85, .7), uTintA, .45) * (pow(s, 6.) * .24 + pow(s, 50.) * .4);
+  c += mix(vec3(1., .85, .7), uTintA, .45) * (pow(max(s, 0.), 6.) * .24 + pow(max(s, 0.), 50.) * .4);
 #elif BIOME == 2
   c = mix(vec3(.30, .40, .40), vec3(.040, .165, .250), smoothstep(0., .20, up)); c = mix(c, vec3(.006, .030, .075), smoothstep(.10, .75, up));
-  c += vec3(1., .66, .36) * (pow(s, 7.) * .26 + pow(s, 60.) * .7) * mix(vec3(1.), uTintA, .4);
+  c += vec3(1., .66, .36) * (pow(max(s, 0.), 7.) * .26 + pow(max(s, 0.), 60.) * .7) * mix(vec3(1.), uTintA, .4);
 #elif BIOME == 3
   c = mix(vec3(.80, .40, .185), vec3(.34, .165, .10), smoothstep(0., .22, up)); c = mix(c, vec3(.085, .052, .050), smoothstep(.12, .75, up));
-  c += vec3(1., .52, .20) * (pow(s, 5.) * .26 + pow(s, 40.) * .55); c *= mix(vec3(1.), uTintA * 1.25, .30);
+  c += vec3(1., .52, .20) * (pow(max(s, 0.), 5.) * .26 + pow(max(s, 0.), 40.) * .55); c *= mix(vec3(1.), uTintA * 1.25, .30);
 #elif BIOME == 4
   c = mix(vec3(.105, .155, .24), vec3(.018, .034, .078), smoothstep(0., .25, up)); c = mix(c, vec3(.004, .007, .020), smoothstep(.15, .7, up));
-  c += vec3(.75, .80, 1.) * (pow(s, 10.) * .10 + pow(s, 80.) * .12);
+  c += vec3(.75, .80, 1.) * (pow(max(s, 0.), 10.) * .10 + pow(max(s, 0.), 80.) * .12);
 #else
   c = mix(vec3(.60, .30, .205), vec3(.200, .125, .195), smoothstep(0., .20, up)); c = mix(c, vec3(.026, .032, .088), smoothstep(.10, .62, up));
-  c += vec3(1., .55, .30) * (pow(s, 6.) * .30 + pow(s, 60.) * .7);
+  c += vec3(1., .55, .30) * (pow(max(s, 0.), 6.) * .30 + pow(max(s, 0.), 60.) * .7);
 #endif
   return c;
 }
@@ -128,7 +128,7 @@ vec3 heavenIn(vec3 d, float steps){
   // Aurora: curtains of light, sampled at a few heights.
   vec3 au = vec3(0.); if (d.y > .02) for (float i = 0.; i < 14.; i += 14. / steps){ float y = .75 + i * .075; vec2 q = d.xz / (d.y + .10) * y; float w = vnoise(vec3(q * .55, uTime * .05)) * 3.2;
     float fold = 1. - abs(sin(q.x * .85 + q.y * .35 + w + uTime * .04)); if (fold < .35) continue; // too faint to see
-    float cur = pow(fold, 9.) * (.45 + vnoise(vec3(q * 5., uTime * .35))); au += cur * mix(vec3(.10, 1., .55), vec3(.42, .25, 1.), i / 13.) * exp(-i * .16); }
+    float cur = pow(max(fold, 0.), 9.) * (.45 + vnoise(vec3(q * 5., uTime * .35))); au += cur * mix(vec3(.10, 1., .55), vec3(.42, .25, 1.), i / 13.) * exp(-i * .16); }
   c += au * smoothstep(.02, .16, up) * .62 * 14. / steps;
 #elif BIOME == 5
   c += stars(d) * smoothstep(.2, .6, up) * .8; c += vec3(1., .66, .42) * smoothstep(.9990, .9994, s) * 12.;
@@ -141,7 +141,7 @@ vec3 heavenIn(vec3 d, float steps){
 }
 vec3 heaven(vec3 d){ return heavenIn(d, 14.); }
 vec3 veil(vec3 c, vec3 rd, float dist, float y){
-  float f = 1. - exp(-pow(dist * uFog, 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.));
+  float f = 1. - exp(-pow(max(dist * uFog, 0.), 1.25)) * mix(.80, 1., clamp(y * .055, 0., 1.));
   return mix(c, haze(normalize(vec3(rd.x, max(rd.y, 0.), rd.z))), clamp(f, 0., 1.));
 }
 `.replace('uniform float uTime, uSeed;', 'uniform float uTime, uSeed, uFog, uYaw;');
@@ -152,7 +152,7 @@ const FLOOR = {
     /* glsl */ `
 varying vec3 vW;
 void main(){ // The grid is a fan in front of the camera, so its points are densest where they are seen.
-  float deep = pow(position.y * .5 + .5, 1.9) * 1400. - 14.; vec2 q = vec2(position.x * (34. + max(deep, 0.) * 1.15), -deep); float c = cos(uYaw), s = sin(uYaw); vec2 p = vec2(q.x * c + q.y * s, -q.x * s + q.y * c) + cameraPosition.xz; float h = max(land(p), SEA); vW = vec3(p.x, h, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+  float deep = pow(max(position.y * .5 + .5, 0.), 1.9) * 1400. - 14.; vec2 q = vec2(position.x * (34. + max(deep, 0.) * 1.15), -deep); float c = cos(uYaw), s = sin(uYaw); vec2 p = vec2(q.x * c + q.y * s, -q.x * s + q.y * c) + cameraPosition.xz; float h = max(land(p), SEA); vW = vec3(p.x, h, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
   fragmentShader:
     LAND +
     /* glsl */ `
@@ -189,7 +189,7 @@ void main(){
     vec2 g = p / 12. + .5, cell = abs(fract(g) - .5) * 12.; float sx = 6. - cell.x, sz = 6. - cell.y, road = max(smoothstep(2.0, 1.7, sx), smoothstep(2.0, 1.7, sz));
     float aa = .04 + dist * .0016;
     c = mix(vec3(.030, .026, .024), vec3(.012, .012, .014), road); c += uTintA * .035 * (1. - road) * vnoise(vec3(p * .5, 1.));
-    float puddle = smoothstep(.35, .75, vnoise(vec3(p * .16, 4.))) * road; c += haze(reflect(rd, vec3(0., 1., 0.))) * (.10 + .45 * puddle) * pow(1. - abs(rd.y), 2.);
+    float puddle = smoothstep(.35, .75, vnoise(vec3(p * .16, 4.))) * road; c += haze(reflect(rd, vec3(0., 1., 0.))) * (.10 + .45 * puddle) * square(1. - abs(rd.y));
     float k = smoothstep(2., 1.4, sx), id = floor(g.x + .5), a = p.y * (mod(id, 2.) < 1. ? 1. : -1.) + uTime * (9. + 6. * hash13(vec3(id, 1., 2.))), lane = smoothstep(.16 + aa, 0., abs(sx - .75));
     float car = smoothstep(.955, .99, vnoise(vec3(a * .55, id * 7., 0.)) * .5 + .52); c += lane * car * k * mix(vec3(1., .16, .05), vec3(1., .86, .62), step(0., fract(g.x) - .5)) * 5.;
     float k2 = smoothstep(2., 1.4, sz), id2 = floor(g.y + .5), a2 = p.x * (mod(id2, 2.) < 1. ? 1. : -1.) + uTime * (8. + 6. * hash13(vec3(id2, 5., 2.))), lane2 = smoothstep(.16 + aa, 0., abs(sz - .75));
@@ -205,7 +205,7 @@ void main(){
   c = c * (light * vec3(1., .86, .72) * 4.2 + haze(vec3(0., 1., 0.)) * 3. + haze(vec3(0., .05, -1.)) * .8 * n.y); float beat = .55 + .45 * sin(uTime * .9 - length(p) * .10);
   c += pow(uTintA, vec3(1.4)) * (crack * 1.1 * beat + fine * .14); for (int i = 0; i < COUNT; i++){ float d = distance(p, uSpots[i].xy); c += uTintA * uTintA * .55 / (1. + d * d * .030); }
 #elif BIOME == 2
-  float nf = close; n = normalize(n + vec3(vnoise(vec3(p * 1.6, uTime)) - .5, 0., vnoise(vec3(p * 1.6, uTime + 9.)) - .5) * (.10 + .28 * nf)); float fr = .03 + .97 * pow(1. - max(dot(n, -rd), 0.), 5.);
+  float nf = close; n = normalize(n + vec3(vnoise(vec3(p * 1.6, uTime)) - .5, 0., vnoise(vec3(p * 1.6, uTime + 9.)) - .5) * (.10 + .28 * nf)); float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 5.);
   vec3 deep = mix(vec3(.004, .055, .075), vec3(.015, .20, .21), smoothstep(-.9, 1.1, h0)); c = mix(deep, mirror(rd, n), clamp(fr, 0., 1.));
   c += vec3(1., .76, .48) * pow(max(dot(reflect(rd, n), uSunDir), 0.), 260.) * 4. + uTintA * vec3(.10, .26, .24) * smoothstep(.55, 1.5, h0) * .5;
   for (int i = 0; i < COUNT; i++){ float d = distance(p, uSpots[i].xy), w = sin(d * 1.1 - uTime * 3.) * exp(-d * .10); c += uTintA * (max(w, 0.) * .16 + .55 * exp(-d * d * .018)); }
@@ -221,14 +221,14 @@ void main(){
   #else
   { float z = p.y, x = 18. + (vnoise(vec3(z * .05, 1., 1.)) - .5) * 34. + (vnoise(vec3(z * .31, 2., 1.)) - .5) * 6.; d = abs(p.x - x) * .8; s = -z; float gap = smoothstep(1.6 + dist * .003, .4, d); c *= 1. - .93 * gap; } // the ground itself has split
   #endif
-  float w = .10 + dist * .0022, f = fract((s - uTime * 17.) / 31.), pulse = pow(f, 9.) + pow(f, 2.5) * .10; vec3 beam = STYLE == 2 ? vec3(1., .32, .10) : vec3(.35, .85, 1.);
+  float w = .10 + dist * .0022, f = fract((s - uTime * 17.) / 31.), pulse = pow(max(f, 0.), 9.) + pow(max(f, 0.), 2.5) * .10; vec3 beam = STYLE == 2 ? vec3(1., .32, .10) : vec3(.35, .85, 1.);
   c += beam * (exp(-d * d / (w * w)) * (pulse * 13. + .10) + exp(-d * .55) * pulse * .55);
 #elif BIOME == 4
   float mount = smoothstep(.0, 2.5, h0), snow = smoothstep(.42, .72, n.y + (vnoise(vec3(p * .12, 3.)) - .5) * .3);
   vec3 rock = mix(vec3(.060, .068, .085), vec3(.70, .79, .92), snow), moon = vec3(.55, .68, .95), au = vec3(.12, .75, .45) * (.12 + .10 * sin(uTime * .3 + p.x * .01));
   vec3 hill = rock * (light * moon * 1.5 + max(dot(n, normalize(vec3(-.4, .6, .7))), 0.) * moon * .20 + au * .55 + vec3(.012, .018, .035));
   vec2 k = split(p * .052 + vnoise(vec3(p * .06, 2.)) * .7), j = split(p * .19 + 4.); float crack = smoothstep(.030, 0., k.y - k.x), fine = smoothstep(.028, 0., j.y - j.x) * .5, dustSnow = smoothstep(.52, .74, fbm(vec3(p * .045, 8.)));
-  if (mount < 1.){ vec3 rn = normalize(vec3((vnoise(vec3(p * .7, 1.)) - .5) * .035, 1., (vnoise(vec3(p * .7, 6.)) - .5) * .035)); vec3 ice = vec3(.006, .028, .050) + mirror(rd, rn) * (.22 + .75 * pow(1. - abs(rd.y), 4.)); ice += vec3(.20, .52, .66) * (crack * .55 + fine * .16) * (.35 + close);
+  if (mount < 1.){ vec3 rn = normalize(vec3((vnoise(vec3(p * .7, 1.)) - .5) * .035, 1., (vnoise(vec3(p * .7, 6.)) - .5) * .035)); vec3 ice = vec3(.006, .028, .050) + mirror(rd, rn) * (.22 + .75 * pow(max(1. - abs(rd.y), 0.), 4.)); ice += vec3(.20, .52, .66) * (crack * .55 + fine * .16) * (.35 + close);
   ice = mix(ice, vec3(.30, .40, .54) * .42 + au * .3, dustSnow * .75); for (int i = 0; i < COUNT; i++){ float d = distance(p, uSpots[i].xy); ice += uTintA * uTintA * (.60 / (1. + d * d * .045)) * (.5 + crack * 3.); }
   c = mix(ice, hill, mount); } else c = hill;
 #else
@@ -236,7 +236,7 @@ void main(){
     float f = vnoise(vec3(p * .35, 2.)) * .6 + vnoise(vec3(p * 3., 2.)) * .4, wet = smoothstep(1.2, -.6, h0); vec3 rock = mix(vec3(.13, .085, .080), vec3(.46, .30, .25), f); rock = mix(rock, vec3(.10, .14, .075), smoothstep(.72, .92, n.y) * smoothstep(1.4, 3., h0) * .8);
     c = rock * (1. - .6 * wet) * (light * vec3(1., .62, .42) * 4.6 + vec3(.20, .15, .19) * (.4 + .6 * n.y));
   } else {
-    vec3 w = normalize(vec3((vnoise(vec3(p * vec2(.35, .8), uTime * .5)) - .5) * .13, 1., (vnoise(vec3(p * vec2(.5, 1.1), uTime * .6 + 5.)) - .5) * .13)); float fr = .06 + .94 * pow(1. - max(dot(w, -rd), 0.), 4.);
+    vec3 w = normalize(vec3((vnoise(vec3(p * vec2(.35, .8), uTime * .5)) - .5) * .13, 1., (vnoise(vec3(p * vec2(.5, 1.1), uTime * .6 + 5.)) - .5) * .13)); float fr = .06 + .94 * pow(1. - min(max(dot(w, -rd), 0.), 1.), 4.);
     c = mix(vec3(.018, .055, .070), mirror(rd, w), fr); c += vec3(1., .60, .36) * pow(max(dot(reflect(rd, w), uSunDir), 0.), 240.) * 8.;
     float foam = smoothstep(-2.4, -.8, h0) * smoothstep(.45, .8, vnoise(vec3(p * .9, uTime * .4)) + .35 * sin(h0 * 5. + uTime * 1.4)); c += foam * vec3(.55, .42, .38) * .6;
     for (int i = 0; i < COUNT; i++){ vec2 q = p - uSpots[i].xy; vec2 v = normalize(cameraPosition.xz - uSpots[i].xy); float al = dot(q, v), ac = abs(dot(q, vec2(-v.y, v.x))); if (al > 0.) c += uSpots[i].w * vec3(1., .72, .46) * exp(-ac * ac * .5) * exp(-al * .025) * (.25 + vnoise(vec3(p * vec2(.6, 2.), uTime))) * .5; }
@@ -296,26 +296,26 @@ void main(){
   vec2 g = uv / vec2(.62, 1.0), id = floor(g), f = fract(g); float r = hash13(vec3(id, floor(vS.w * 997. + .5))), fade = clamp(1.15 - dist * .0070, 0., 1.);
   float on = step(.66 - .24 * vS.w, r) * step(.10, f.x) * step(f.x, .90) * step(.22, f.y) * step(f.y, .80); float flick = .85 + .15 * step(.03, fract(r * 91. + uTime * .06));
   vec3 lampCol = mix(vec3(1., .58, .26), vec3(1., .82, .60), fract(r * 7.)); lampCol = mix(lampCol, vec3(.55, .80, 1.), step(.90, fract(r * 13.)));
-  float avg = .24 * (.34 + .24 * vS.w); c = vec3(.016, .017, .022) + haze(reflect(rd, n)) * (.10 + .5 * pow(side, 3.));
+  float avg = .24 * (.34 + .24 * vS.w); c = vec3(.016, .017, .022) + haze(reflect(rd, n)) * (.10 + .5 * pow(max(side, 0.), 3.));
   if (!roof) c += lampCol * mix(vTint, vec3(1.), .80) * mix(avg, on * flick * (.35 + 1.5 * fract(r * 31.)), fade) * (.75 + .25 * mark);
   float top = vS.y * (.5 - vP.y); float edge = smoothstep(.55, .15, top) * (1. - float(roof)); c += mix(vTint, vec3(1., .8, .5), .15) * edge * (.10 + mark * 4.);
   if (mark > .5 && !roof){ vec2 q = abs(vP.xz) * 2.; float corner = smoothstep(.93, .97, max(min(q.x, q.y), 0.)); c += mix(vTint, vec3(1., .8, .5), .15) * corner * 1.1; float band = smoothstep(.985, 1., sin(vW.y * .42 - uTime * 1.2)); c += mix(vTint, vec3(1.), .3) * band * 1.2; }
   c += vec3(1., .10, .04) * float(roof) * step(.80, vS.w) * exp(-dot(vP.xz, vP.xz) * 60.) * pow(.5 + .5 * sin(uTime * 2.2 + vS.w * 50.), 8.) * 2.5;
 #elif THING == 1
   // A crystal: light bends through it and collects at the edges.
-  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fn, rd) > 0.) fn = -fn; float fr = .05 + .95 * pow(1. - max(dot(fn, -rd), 0.), 4.), y = vP.y; vec3 in1 = refract(rd, fn, 1. / 1.45), t2 = pow(vTint, vec3(1.35)) + .03;
+  vec3 fn = normalize(cross(dFdx(vW), dFdy(vW))); if (dot(fn, rd) > 0.) fn = -fn; float fr = .05 + .95 * pow(1. - min(max(dot(fn, -rd), 0.), 1.), 4.), y = vP.y; vec3 in1 = refract(rd, fn, 1. / 1.45), t2 = pow(vTint, vec3(1.35)) + .03;
   vec3 back = haze(normalize(vec3(in1.x, abs(in1.y) + .05, in1.z))); float veins = pow(vnoise(vW * vec3(.7, .35, .7) + fn * 2.), 3.); float big = step(.97, vS.w);
   c = back * mix(vec3(1.), vTint, .75) * .75 + t2 * (.10 + .55 * smoothstep(.75, 0., y) + veins * 1.6) * (.45 + big * .9) + t2 * big * .5 * pow(.5 + .5 * sin(uTime * 1.1 - y * 7.), 6.);
-  c = mix(c, haze(reflect(rd, fn)) * 1.4, fr); c += vec3(1., .92, .85) * (pow(max(dot(reflect(rd, fn), uSunDir), 0.), 40.) * 3.5 + pow(max(dot(fn, uSunDir), 0.), 2.) * .22);
+  c = mix(c, haze(reflect(rd, fn)) * 1.4, fr); c += vec3(1., .92, .85) * (pow(max(dot(reflect(rd, fn), uSunDir), 0.), 40.) * 3.5 + square(max(dot(fn, uSunDir), 0.)) * .22);
   vec3 b = fwidth(fn); c += mix(vTint, vec3(1.), .5) * smoothstep(.05, .5, length(b)) * .5;
 #elif THING == 2
   // A drop: the whole sky, upside down, inside it.
-  float fr = .03 + .97 * pow(1. - max(dot(n, -rd), 0.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = heaven(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
+  float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = heaven(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
   c = mix(inside * mix(vec3(1.), vTint, .35) * .95 + vTint * vec3(.02, .06, .07), heaven(normalize(r)), fr); float big = step(2., vS.x), core = pow(max(dot(n, -rd), 0.), 26.);
   c += vTint * big * core * (.9 + .5 * sin(uTime * 2.4 + vS.w * 9.)); c += vec3(1., .9, .8) * pow(max(dot(reflect(rd, n), uSunDir), 0.), 180.) * 8.;
 #elif THING == 3
   // A standing slab with a strip of light near its top.
-  c = vec3(.030, .021, .018) * (.6 + vnoise(vW * 1.4)) + haze(vec3(0., .1, -1.)) * max(dot(n, uSunDir), 0.) * .5; c += haze(normalize(vec3(rd.x, .1, rd.z))) * pow(side, 4.) * .6;
+  c = vec3(.030, .021, .018) * (.6 + vnoise(vW * 1.4)) + haze(vec3(0., .1, -1.)) * max(dot(n, uSunDir), 0.) * .5; c += haze(normalize(vec3(rd.x, .1, rd.z))) * pow(max(side, 0.), 4.) * .6;
   float y = vS.y * (.5 - vP.y), beat = pow(.5 + .5 * sin(uTime * 3.4 - vS.w * 1.4), 6.); c += vTint * smoothstep(.10, .02, abs(y - 1.6)) * (2. + 10. * beat);
 #else
   // A lighthouse: painted stone under a burning lamp.
@@ -813,7 +813,7 @@ export class Ground {
           vertexShader:
             'varying float vX; varying vec3 vN, vV; void main(){ vX = position.x / 150.; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
           fragmentShader:
-            'varying float vX; varying vec3 vN, vV; uniform vec3 uC; void main(){ float a = pow(abs(dot(vN, vV)), 1.6) * pow(1. - vX, 2.2) / (.25 + vX * 3.); gl_FragColor = vec4(uC * vec3(1., .85, .65) * a * .34, 1.); }',
+            'varying float vX; varying vec3 vN, vV; uniform vec3 uC; void main(){ float a = pow(abs(dot(vN, vV)), 1.6) * pow(max(1. - vX, 0.), 2.2) / (.25 + vX * 3.); gl_FragColor = vec4(uC * vec3(1., .85, .65) * a * .34, 1.); }',
         }),
       );
       const h = s.top - 4;
@@ -843,7 +843,7 @@ export class Ground {
           vertexShader:
             LAND +
             `attribute float aEnd; varying float vA; void main(){ vec3 s = position; float sp = 10. + 16. * s.y; vec2 p = vec2(mod(s.x * 130. + uTime * sp, 130.) - aEnd * (.5 + s.y * 1.3) - 62. + cameraPosition.x, cameraPosition.z - 12. - s.z * 120.);
-  float y = land(p) + .15 + pow(s.y, 3.) * 5. + sin(uTime * 2. + s.x * 60.) * .2; vA = (1. - s.y * .8) * (1. - aEnd); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, y, p.y, 1.); }`,
+  float y = land(p) + .15 + pow(max(s.y, 0.), 3.) * 5. + sin(uTime * 2. + s.x * 60.) * .2; vA = (1. - s.y * .8) * (1. - aEnd); gl_Position = projectionMatrix * viewMatrix * vec4(p.x, y, p.y, 1.); }`,
           fragmentShader: `varying float vA; void main(){ gl_FragColor = vec4((BIOME == 3 ? vec3(1., .55, .25) : vec3(.55, .75, 1.) * .5) * vA * .30, 1.); }`,
         },
         { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },

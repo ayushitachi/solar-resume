@@ -222,6 +222,7 @@ const composer = new EffectComposer(
 );
 const scenePass = new RenderPass(scene, camera);
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.62, 0.78, 0.92);
+bloom.materialHighPassFilter.fragmentShader = GL.brightShader;
 const grade = new ShaderPass(
   new THREE.ShaderMaterial({ ...GL.gradeShader, uniforms: THREE.UniformsUtils.clone(GL.gradeShader.uniforms) }),
 );

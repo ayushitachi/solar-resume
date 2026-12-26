@@ -47,12 +47,12 @@ export class Inside {
 void main(){
   vec2 p = vUv * vec2(uAspect, 1.) - vec2(0., uUp); float r = length(p) + 1e-4, a = atan(p.y, p.x) + .10 * sin(uTime * .07) + .25 / (r + .35), z = .55 / r + uTime * .16; vec2 c = vec2(cos(a), sin(a));
   float broad = vnoise(vec3(c * 2.2, z * .7)), fine = vnoise(vec3(c * 17., z * .55)), hair = vnoise(vec3(c * 60., z * .35));
-  float planes = pow(fine, 3.) * 1.6 + pow(hair, 5.) * 2.4;
+  float planes = pow(max(fine, 0.), 3.) * 1.6 + pow(max(hair, 0.), 5.) * 2.4;
   float rings = pow(.5 + .5 * sin(z * 9. + broad * 3.), 22.);
-  float wave = exp(-pow((r - uRing * 2.4) * 5., 2.)) * step(.001, uRing) * (1. - uRing);
+  float wave = exp(-square((r - uRing * 2.4) * 5.)) * step(.001, uRing) * (1. - uRing);
   vec3 warm = vec3(1., .55, .22), cold = vec3(.20, .42, .85), col = mix(cold, warm, smoothstep(.15, .85, broad + .25 * sin(a * 3.)));
   vec3 o = col * (planes * .34 + rings * .16) * smoothstep(.10, .75, r) * (.35 + .65 * broad) + uTint * wave * (.25 + planes);
-  o += vec3(1., .82, .58) * (exp(-pow((r - .115) * 42., 2.)) * 1.5 + exp(-r * 9.) * .16); // the rim of the way in
+  o += vec3(1., .82, .58) * (exp(-square((r - .115) * 42.)) * 1.5 + exp(-r * 9.) * .16); // the rim of the way in
   float w = smoothstep(.112, .100, r); vec3 st = vec3(pow(vnoise(vec3(p * 260., 1.)), 26.) * 9.) + vec3(.05, .09, .16) * vnoise(vec3(p * 14., 3.)); o = mix(o, st, w); // our own sky, small, behind you
   gl_FragColor = vec4(o, 1.);
 }`,

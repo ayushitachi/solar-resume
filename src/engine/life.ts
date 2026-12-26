@@ -487,7 +487,7 @@ void main(){
 #elif WEAVE == 3
   if (role == 2) a = mix(a, vec3(.03, .025, .02), step(.75, fract(vP.y * 9.)) * step(.5, fract(atan(vP.x, vP.z) * 3.5))); // a patterned cloak
 #endif
-  float sun = max(dot(n, uSunDir), 0.), side = pow(1. - abs(dot(n, rd)), 3.), under = .55 + .45 * n.y;
+  float sun = max(dot(n, uSunDir), 0.), side = pow(max(1. - abs(dot(n, rd)), 0.), 3.), under = .55 + .45 * n.y;
   vec3 c = a * (SUNLIGHT * sun + haze(vec3(0., 1., 0.)) * 2.2 * under + haze(normalize(vec3(rd.x, .12, rd.z))) * .5 + FILL * (.5 + .5 * max(dot(n, -rd), 0.)));
   c += haze(normalize(vec3(-rd.x, .1, -rd.z)) ) * side * .5 + SUNLIGHT * .16 * side * max(dot(rd, uSunDir), 0.) * (.3 + a);
   if (role == 6){ float f = vnoise(vP * 48.); c = mix(vTint * .45, mix(vTint, vec3(1.), .25), f) * (haze(vec3(0., 1., 0.)) * 1.6 + SUNLIGHT * .28 * (sun + .35) + vec3(dot(FILL, vec3(.6))) + .16) * (.7 + .3 * n.y); if (vnoise(vP * 62. + vId * 9.) < .34 + .25 * side) discard; }

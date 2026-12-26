@@ -133,8 +133,8 @@ float grainy(vec3 p){ return vnoise(p * 2.3) * .5 + vnoise(p * 6.1 + 7.) * .3 + 
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN); int kind = int(vK.x + .5); bool fresh = vK.y > .5;
   float near = exp(-dist * .035), g = grainy(vP), e = .035; vec3 a = vTint, slope = (vec3(grainy(vP + vec3(e, 0., 0.)), grainy(vP + vec3(0., e, 0.)), grainy(vP + vec3(0., 0., e))) - g) / e;
-  float bump = kind == 0 ? .30 : kind == 1 ? .12 : .03, shine = 0.;
-  if (kind == 0){ a *= .55 + .9 * g; float vein = smoothstep(.05, 0., abs(vnoise(vP * 1.7 + 9.) - .5)); a = fresh ? a * 1.25 + .04 * vein : a * (1. - .35 * vein); }
+  float bump = kind == 0 ? .11 : kind == 1 ? .12 : .03, shine = 0.;
+  if (kind == 0){ a *= .74 + .52 * g; float vein = smoothstep(.05, 0., abs(vnoise(vP * 1.7 + 9.) - .5)); a = fresh ? a * 1.25 + .04 * vein : a * (1. - .35 * vein); }
   else if (kind == 1){ float ring = .5 + .5 * sin(length(vP.xz) * 46. + g * 5.); a = fresh ? a * 1.9 * (.72 + .28 * ring) : a * (.6 + .8 * vnoise(vP * vec3(14., 1.6, 14.))); }
   else if (kind == 2){ vec3 q = abs(fract(vP * 1.35 + .5) - .5); float seam = smoothstep(.02, .0, min(min(q.x, q.y), q.z)); a = fresh ? mix(vec3(.30), a, .3) : mix(a * (.7 + .6 * g), vec3(.25, .11, .05), smoothstep(.56, .7, g)) * (1. - .5 * seam); shine = .5; }
   else if (kind == 3){ a *= fresh ? 1.5 : .8 + .5 * g; shine = .9; }
@@ -144,11 +144,11 @@ void main(){
 #ifdef SCULPTED
   float sun = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist); a = mix(a, DUST, clamp(max(n.y, 0.) * .45 * g, 0., .5) * (fresh ? 0. : 1.)); c = a * (SUNC * sun + ambient(n) * mix(.5, 1., smoothstep(0., .8, vW.y - land(vW.xz))));
 #else
-  float sun = max(dot(n, uSunDir), 0.); c = a * (SUNLIGHT * sun + haze(vec3(0., 1., 0.)) * 2.2 * (.55 + .45 * n.y) + haze(normalize(vec3(rd.x, .12, rd.z))) * .5 + FILL * (.5 + .5 * max(dot(n, -rd), 0.)));
+  float sun = max(dot(n, uSunDir), 0.); c = a * (SUNLIGHT * sun + haze(vec3(0., 1., 0.)) * 3.2 * (.6 + .4 * n.y) + haze(normalize(vec3(rd.x, .12, rd.z))) * .5 + 1.7 * FILL * (.5 + .5 * max(dot(n, -rd), 0.)));
 #endif
   c += back * shine * (.18 + .8 * fres); if (kind == 3) c += vTint * (.10 + .5 * fres + .35 * pow(max(dot(n, -rd), 0.), 6.));
   // A new cut glows where the blade went through, and cools.
-  if (fresh){ float t = max(uTime - vK.z, 0.), hot = exp(-t * 1.5); c += mix(vec3(1., .10, .035), vec3(1., .62, .34), hot) * hot * (.5 + 1.6 * g) * 2.6; }
+  if (fresh){ float t = max(uTime - vK.z, 0.), hot = exp(-t * 1.5); c += mix(vec3(1., .10, .035), vec3(1., .42, .16), hot * hot) * hot * (.3 + 1.3 * g) * 1.15; }
   c = c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, 60.) : vec3(0.); gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`;
 
@@ -459,7 +459,7 @@ export class Loose {
       if (p.held >= 0 && hub) {
         // Drawn in, then carried round in a ring.
         const go = (this.ground.uniforms.uTime.value as number) * 1.15 + p.held * 2.39996,
-          ring = 3.4 + (p.held % 5) * 0.75 + wide * 0.6;
+          ring = 2.5 + (p.held % 5) * 0.55 + wide * 0.7;
         a.set(
           hub.x + Math.cos(go) * ring,
           hub.y + Math.sin(p.held * 1.7 + go * 0.6) * 1.1 + (p.held % 3) * 0.5,

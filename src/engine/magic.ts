@@ -36,7 +36,7 @@ varying vec2 vQ; varying float vK, vT, vAge; ${SAFE}
 void main(){ vec4 c = vec4(0.); float x = vQ.x, y = vQ.y, ends = max(1. - x * x, 0.), die = smoothstep(1., .55, vT);
   if (vK < .5){ float front = .86 - x * x * 1.25, f = front - y, wide = .04 + .95 * ends * ends; float body = smoothstep(0., .03, f) * smoothstep(wide, 0., f), edge = exp(-abs(f - .025) * 46.) * ends;
     float tear = vnoise(vec3(x * 26., y * 2.2, vAge * 9.)); c = vec4(vec3(1., .06, .05) * body * body * (.4 + 1.3 * tear) + vec3(1., .90, .86) * edge * 7., body * .82 * (.35 + .65 * tear)) * die; }
-  else if (vK < 1.5){ float w = ends * ends * (1. - vT) + .001, d = abs(y) / w, core = smoothstep(.16, .05, d) * step(.01, w), glow = exp(-d * d * 7.); c = vec4(vec3(1., .93, .90) * core * 7. + vec3(1., .08, .06) * glow * 1.5, smoothstep(.9, .3, d) * .7) * smoothstep(1., .5, vT); }
+  else if (vK < 1.5){ float w = ends * ends * mix(1., .4, vT) + .001, d = abs(y) / w, core = smoothstep(.16, .05, d) * step(.01, w), glow = exp(-d * d * 7.); c = vec4(vec3(1., .93, .90) * core * 7. + vec3(1., .08, .06) * glow * 1.5, smoothstep(.9, .3, d) * .7) * smoothstep(1., .5, vT); }
   else if (vK < 2.5){ float w = ends + .001, d = abs(y + (vnoise(vec3(x * 14., 1., 1.)) - .5) * .3) / w, hot = exp(-vAge * .8); c = vec4(mix(vec3(1., .10, .03), vec3(1., .74, .46), hot) * exp(-d * d * 22.) * (5. * hot + .5), smoothstep(.55, .15, d) * .85) * die; }
   else { float d = abs(y) * (1.6 - x * .5), lick = vnoise(vec3(x * 5. + vAge * 26., y * 3., vAge * 8.)), tail = smoothstep(-1., .55, x) * smoothstep(1., .86, x), a = tail * smoothstep(.55 + .4 * lick, .05, d / max(1.05 - x, .1) * .6); c = vec4(mix(vec3(1., .16, .02), vec3(1., .80, .42), a * a) * a * 5., a * .4); }
   gl_FragColor = safe(c); }`,
@@ -51,17 +51,17 @@ export enum Mote {
 }
 const MOTE = {
   vertex: /* glsl */ `
-uniform float uPx; uniform vec4 uHub; attribute vec4 aV, aC; attribute vec2 aK; varying vec4 vC; varying float vK, vT, vS;
+uniform float uPx; uniform vec2 uGateOn; uniform vec4 uHub; attribute vec4 aV, aC; attribute vec2 aK; varying vec4 vC; varying float vK, vT, vS;
 void main(){ float age = max(uTime - aK.x, 0.), t = age / max(aV.w, .01), kind = floor(aK.y); vK = kind; vT = t; vS = fract(aK.y) * 60.; vec3 p = position; float size = aC.w;
   if (kind == 2.){ float k = pow(max(1. - t, 0.), 1.4), a = (1. - k) * 3.4; vec3 q = p - uHub.xyz; q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz; p = uHub.xyz + q * k; size *= .35 + k; }
   else { float drag = kind == 0. ? .9 : kind == 1. ? 1.9 : 2.6; p += aV.xyz * (1. - exp(-drag * age)) / drag; p.y += kind == 0. ? -5. * age * age : kind == 1. ? .22 * age : 1.7 * age; size *= kind == 0. ? 1. - t * .6 : 1. + t * (kind == 1. ? 2.6 : 1.4); }
   vec4 m = viewMatrix * vec4(p, 1.); float px = uPx * projectionMatrix[1][1] * size * 2. / max(-m.z, .2); gl_Position = t < 1. && -m.z > .4 ? projectionMatrix * m : vec4(0., 0., -9., 1.); gl_PointSize = clamp(px, 1.5, 190.);
-  vec3 rd = normalize(p - cameraPosition); vC = vec4(kind == 1. ? mix(haze(normalize(vec3(rd.x, .12, rd.z))) * .85, aC.rgb * (haze(vec3(0., 1., 0.)) * 2.4 + .02), .55) : aC.rgb, 1.); vC *= min(1., px / 1.5); if (kind == 1.) vC *= smoothstep(1.2, 5., -m.z); }`,
+  vec3 rd = normalize(p - cameraPosition); vC = vec4(kind == 1. ? mix(haze(normalize(vec3(rd.x, .12, rd.z))) * .85, aC.rgb * (haze(vec3(0., 1., 0.)) * 2.4 + .02), .55) : aC.rgb, 1.); vC *= min(1., px / 1.5); if (kind == 1.) { vC *= smoothstep(1.2, 5., -m.z); vC.rgb *= mix(vec3(1.), vec3(.42, .07, .06), step(.001, uGateOn.x) * uGateOn.y); } }`,
   fragment: /* glsl */ `
 varying vec4 vC; varying float vK, vT, vS; ${SAFE}
 void main(){ vec2 q = gl_PointCoord * 2. - 1.; float d = length(q); if (d > 1.) discard; vec4 c;
-  if (vK == 0. || vK == 2.) c = vec4(vC.rgb * exp(-d * d * 6.) * (vK == 0. ? 1. - vT * vT : smoothstep(0., .2, vT) * smoothstep(1., .9, vT)), 0.);
-  else { float n = vnoise(vec3(q * 1.7 + vS, vT * 2.)) * .65 + vnoise(vec3(q * 4.1 - vS, vT * 3.)) * .35, a = smoothstep(1., .1, d + (n - .5) * .9); if (vK == 1.) { a *= .42 * smoothstep(0., .06, vT) * (1. - vT) * (1. - vT) * vC.a; c = vec4(vC.rgb * a, a); }
+  int k = int(vK + .5); if (k == 0 || k == 2) c = vec4(vC.rgb * exp(-d * d * 6.) * (k == 0 ? 1. - vT * vT : smoothstep(0., .2, vT) * smoothstep(1., .9, vT)), 0.);
+  else { float n = vnoise(vec3(q * 1.7 + vS, vT * 2.)) * .65 + vnoise(vec3(q * 4.1 - vS, vT * 3.)) * .35, a = smoothstep(1., .1, d + (n - .5) * .9); if (k == 1) { a *= .42 * smoothstep(0., .06, vT) * (1. - vT) * (1. - vT) * vC.a; c = vec4(vC.rgb * a, a); }
     else { float heat = clamp(1.25 - vT * 1.7 - d * .5 + (n - .5), 0., 1.); a *= smoothstep(1., .5, vT); vec3 f = mix(vec3(.03, .02, .02), vec3(1., .20, .03) * 2.4, smoothstep(0., .45, heat)); f = mix(f, vec3(1., .72, .34) * 4.2, smoothstep(.45, 1., heat)); c = vec4(f, 1.) * a * .8; } }
   gl_FragColor = safe(c); }`,
 };
@@ -79,18 +79,18 @@ const SEAL = {
   vertex: /* glsl */ `
 attribute vec4 iS; attribute vec2 iK; varying vec2 vQ; varying float vK, vT, vAge, vR; varying vec3 vW;
 void main(){ float age = max(uTime - iS.w, 0.), t = age / max(iK.y, .01), grow = iK.x < .5 ? 1. - pow(max(1. - t, 0.), 3.) : iK.x > 2.5 ? 1. : smoothstep(0., .7, age); float R = iS.z * grow; vec2 p = iS.xy + position.xz * R; vQ = position.xz; vK = iK.x; vT = t; vAge = age; vR = R;
-  float h = max(land(p), SEA); vW = vec3(p.x, h + .10, p.y); vW += normalize(cameraPosition - vW) * min(.35, distance(cameraPosition, vW) * .02); gl_Position = t < 1. ? projectionMatrix * viewMatrix * vec4(vW, 1.) : vec4(0., 0., -9., 1.); }`,
+  float h = max(land(p), SEA); vW = vec3(p.x, h + .10, p.y); float off = distance(cameraPosition, vW); vec3 at = vW + normalize(cameraPosition - vW) * min(2.4, off * .015 + max(off - 12., 0.) * .06); gl_Position = t < 1. ? projectionMatrix * viewMatrix * vec4(at, 1.) : vec4(0., 0., -9., 1.); }`,
   fragment: /* glsl */ `
 varying vec2 vQ; varying float vK, vT, vAge, vR; varying vec3 vW; ${SAFE}
 float hoop(float r, float at, float w){ return smoothstep(w, w * .3, abs(r - at)); }
 void main(){ float r = length(vQ), a = atan(vQ.y, vQ.x), m = r * vR; vec4 c = vec4(0.); if (r > 1.) discard;
   if (vK < .5){ float n = vnoise(vec3(vQ * 7., vAge * 3.)), k = smoothstep(.62, .96, r) * smoothstep(1., .95, r); c = vec4(haze(vec3(0., .1, -1.)) * 1.2 + vec3(.55, .75, 1.) * 1.4 * smoothstep(.9, .97, r), .55) * k * (.4 + n) * pow(max(1. - vT, 0.), 1.5); }
-  else if (vK < 1.5){ float arm = sin(a * 5. + log(max(r, .02)) * 7. + vAge * 6.) * .5 + .5, n = vnoise(vec3(vQ * 9., vAge)), e = smoothstep(1., .4, r) * smoothstep(.02, .15, r), live = smoothstep(0., .4, vAge) * smoothstep(1., .9, vT); c = vec4(mix(vec3(.24, .16, 1.), vec3(.65, .85, 1.), arm) * pow(arm, 5.) * (.25 + .9 * n) * 1.3, .42 * (.5 + .5 * arm)) * e * live; }
+  else if (vK < 1.5){ float arm = sin(a * 5. + log(max(r, .02)) * 7. + vAge * 6.) * .5 + .5, n = vnoise(vec3(vQ * 9., vAge)), e = smoothstep(1., .4, r) * smoothstep(.02, .15, r), live = smoothstep(0., .4, vAge) * smoothstep(1., .9, vT); c = vec4(mix(vec3(.16, .10, .85), vec3(.42, .50, 1.), pow(arm, 14.)) * pow(arm, 9.) * n * 1.1, .5) * e * live; }
   else if (vK < 2.5){ float w = .055 + .0022 * length(vW - cameraPosition), live = smoothstep(1., .93, vT); vec2 spin = vec2(vAge * .22, -vAge * .15);
     float ink = 0.; for (int i = 0; i < 4; i++){ float at = i == 0 ? 6.2 : i == 1 ? 7.9 : i == 2 ? 17. : 19.6; ink = max(ink, hoop(m, at, w)); }
     // Marks written round the circle, a stroke at a time.
     for (int i = 0; i < 2; i++){ float mid = i == 0 ? 7.05 : 18.3, many = i == 0 ? 26. : 44., u = (a / 6.28318 + .5) * many + (i == 0 ? spin.x : spin.y) * 4., id = floor(u); vec2 q = vec2((fract(u) - .5) * 6.28318 * mid / many, m - mid) / (i == 0 ? .52 : .85); vec3 h = hash33(vec3(id, float(i), 4.)), g = hash33(vec3(id, float(i), 9.)); float s = 9.; s = min(s, max(abs(q.x - (h.x - .5) * .7), abs(q.y) - .8)); s = min(s, max(abs(q.y - (h.y - .5) * 1.3), abs(q.x) - .62)); s = min(s, max(abs(q.x + q.y * (h.z * 2. - 1.)), abs(q.y - .2) - .45)); if (g.x > .4) s = min(s, max(abs(q.y - (g.y - .5) * 1.5), abs(q.x) - .45)); ink = max(ink, smoothstep(.12, .05, s)); }
-    float crack = abs(vnoise(vec3(vW.xz * .32, 2.)) - .5), vein = smoothstep(.022, .0, crack) * smoothstep(1., .5, r); ink = max(ink, vein * .55); float beat = .75 + .25 * sin(vAge * 7. - m * .5);
+    float crack = abs(vnoise(vec3(vW.xz * .32, 2.)) - .5), vein = smoothstep(.009, .0, crack) * smoothstep(1., .5, r); ink = max(ink, vein * .55); float beat = .75 + .25 * sin(vAge * 7. - m * .5);
     c = vec4(vec3(1., .055, .03) * ink * 2.6 * beat + vec3(.035, .003, .004), mix(.93, .4, ink) * smoothstep(1., .93, r)) * live; c.rgb += vec3(1., .10, .05) * hoop(r, .985, .012) * live * 2.5; }
   else { float n = vnoise(vec3(vQ * 6., 1.)) * .6 + vnoise(vec3(vQ * 15., 4.)) * .4, k = smoothstep(1., .25, r + (n - .5) * .7), hot = exp(-vAge * 1.1); c = vec4(vec3(1., .26, .05) * smoothstep(.55, .75, n) * hot * 3.4 + vec3(.012, .008, .007), .86) * k * smoothstep(1., .6, vT); }
   gl_FragColor = safe(c); }`,
@@ -103,22 +103,27 @@ void main(){ float age = max(uTime - vS.y, 0.), hot = exp(-age * 1.0), n = vnois
 };
 /** A small dark star: nothing in the middle, a thin bright ring, and light that circles it. */
 const STAR = {
-  vertex: /* glsl */ `uniform vec4 uHub; varying vec2 vQ; void main(){ vQ = position.xy * 3.; vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); gl_Position = uHub.w > .01 ? projectionMatrix * viewMatrix * vec4(uHub.xyz + vec3(0., 2.2, 0.) + (r * position.x + u * position.y) * uHub.w * 3., 1.) : vec4(0., 0., -9., 1.); }`,
+  vertex: /* glsl */ `uniform vec4 uHub; varying vec2 vQ; void main(){ vQ = position.xy * 3.; vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]); gl_Position = uHub.w > .01 ? projectionMatrix * viewMatrix * vec4(uHub.xyz + (r * position.x + u * position.y) * uHub.w * 3., 1.) : vec4(0., 0., -9., 1.); }`,
   fragment: /* glsl */ `varying vec2 vQ; ${SAFE}
 void main(){ float r = length(vQ), hole = smoothstep(1.02, .96, r), ring = exp(-square((r - 1.07) * 13.)); vec2 q = vec2(vQ.x * .96 + vQ.y * .28, vQ.y * .96 - vQ.x * .28); float e = length(q * vec2(1., 4.6)), a = atan(q.y * 4.6, q.x), n = vnoise(vec3(e * 5., a * 2. + 3., 2.)) * .5 + .5 * vnoise(vec3(cos(a - uTime * 4. / max(e, .5)) * 3., sin(a - uTime * 4. / max(e, .5)) * 3., e * 4.)), disc = smoothstep(1.25, 1.5, e) * smoothstep(2.9, 1.6, e) * (q.y < 0. ? 1. : 1. - hole); float side = 1. + .7 * q.x / max(r, .3);
-  vec3 c = vec3(.75, .82, 1.) * ring * 3.2 + mix(vec3(.28, .20, 1.), vec3(.9, .92, 1.), smoothstep(2.4, 1.3, e)) * disc * n * side * 2.6 + vec3(.2, .16, .8) * exp(-r * 1.5) * .5 * smoothstep(3., 1.5, r); gl_FragColor = safe(vec4(c, max(hole, disc * .5) * smoothstep(3., 2.6, r))); }`,
+  vec3 c = vec3(.75, .82, 1.) * ring * 2. + mix(vec3(.28, .20, 1.), vec3(.9, .92, 1.), smoothstep(2.4, 1.3, e)) * disc * n * side * 2.6 + vec3(.2, .16, .8) * exp(-r * 1.5) * .5 * smoothstep(3., 1.5, r) * (1. - hole); gl_FragColor = safe(vec4(c, max(hole, disc * .5) * smoothstep(3., 2.6, r))); }`,
 };
 const DOME = {
   vertex: /* glsl */ `uniform vec4 uGate; uniform vec2 uGateOn; varying vec3 vD; void main(){ vD = position; float R = uGate.w * smoothstep(0., .55, uGateOn.x); gl_Position = uGateOn.x > 0. ? projectionMatrix * viewMatrix * vec4(uGate.xyz + position * R, 1.) : vec4(0., 0., -9., 1.); }`,
   fragment: /* glsl */ `uniform vec4 uGate; uniform vec2 uGateOn; varying vec3 vD; ${SAFE}
 void main(){ vec3 d = normalize(vD); float up = max(d.y, 0.), n = vnoise(vec3(d.xz * 3.5 / (up + .35), uTime * .25)) * .6 + vnoise(vec3(d.xz * 9. / (up + .35), uTime * .4 + 5.)) * .4; vec3 c = mix(vec3(.42, .022, .014), vec3(.018, .002, .004), smoothstep(0., .42, up + (n - .5) * .25)); c += vec3(1., .10, .04) * smoothstep(.64, .80, n) * .22 * smoothstep(.75, .1, up); float a = .965 * smoothstep(0., .5, uGateOn.x) * uGateOn.y; gl_FragColor = safe(vec4(c * a, a)); }`,
 };
+/** While the gate is open the daylight fails, for everything that isn't light itself. */
+const DUSK = {
+  vertex: /* glsl */ `uniform vec2 uGateOn; void main(){ gl_Position = uGateOn.x > 0. ? vec4(position.xy, 0., 1.) : vec4(0., 0., -9., 1.); }`,
+  fragment: /* glsl */ `uniform vec2 uGateOn; void main(){ gl_FragColor = vec4(mix(vec3(1.), vec3(.62, .27, .25), smoothstep(0., .5, uGateOn.x) * uGateOn.y), 1.); }`,
+};
 /** The gate that stands over the seal: old dark timber under a roof with horns. */
 const GATE = {
   vertex: /* glsl */ `uniform vec4 uGate, uGateAt; uniform vec2 uGateOn; varying vec3 vN, vW, vP; void main(){ float c = cos(uGateAt.w), s = sin(uGateAt.w), up = smoothstep(.35, 1.5, uGateOn.x) * smoothstep(0., .8, uGateOn.y); mat3 R = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec3 q = position; q.y -= (1. - up) * 21.; vP = position; vN = R * normal; vW = uGateAt.xyz + R * q; gl_Position = up > 0. ? projectionMatrix * viewMatrix * vec4(vW, 1.) : vec4(0., 0., -9., 1.); }`,
   fragment: /* glsl */ `uniform vec4 uGateAt; varying vec3 vN, vW, vP;
 void main(){ vec3 rd = normalize(vW - cameraPosition), n = normalize(vN); float g = vnoise(vP * vec3(5., .7, 5.)) * .6 + vnoise(vP * 7.) * .4, below = max(-n.y, 0.), side = pow(max(1. + dot(n, rd), 0.), 3.); vec3 a = mix(vec3(.030, .020, .020), vec3(.15, .035, .028), g); float low = exp(-max(vW.y - uGateAt.y, 0.) * .16);
-  vec3 c = a * (vec3(1., .13, .08) * (.35 + 2.6 * low + 1.8 * below) + vec3(.22, .24, .30) * max(n.y, 0.)) + vec3(1., .12, .06) * side * .55 + vec3(1., .09, .04) * smoothstep(.70, .78, vnoise(vP * vec3(1.6, 2.6, 1.6) + 4.)) * .5; gl_FragColor = vec4(c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, 20.) : vec3(0.), 1.); }`,
+  vec3 c = 3.4 * a * (vec3(1., .13, .08) * (.35 + 2.6 * low + 1.8 * below) + vec3(.22, .24, .30) * max(n.y, 0.)) + vec3(1., .12, .06) * side * .55 + vec3(1., .09, .04) * smoothstep(.030, .0, abs(vnoise(vP * vec3(1.5, .45, 1.5) + 4.) - .5)) * (.5 + .5 * sin(uTime * 3. + vP.y)) * 1.5; gl_FragColor = vec4(c.r >= 0. && c.g >= 0. && c.b >= 0. ? min(c, 20.) : vec3(0.), 1.); }`,
 };
 function gate() {
   const p: number[] = [],
@@ -333,6 +338,14 @@ export class Magic {
       .setIndex(index);
 
     add(gate(), GATE, 0, { side: THREE.DoubleSide });
+    add(square, DUSK, 3.5, {
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.ZeroFactor,
+      blendDst: THREE.SrcColorFactor,
+    });
     add(new THREE.SphereGeometry(1, 40, 24), DOME, 4, { ...LIGHT, side: THREE.BackSide });
     add(s, SEAL, 5);
     add(this.scars, SCAR, 6);

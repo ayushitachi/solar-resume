@@ -12,7 +12,7 @@ export const REST: Record<Power, number> = { slash: 0.17, pull: 0.4, push: 1.1, 
 /** Moments that make a sound. */
 export type Cue = Power | 'cut' | 'release' | 'blast' | 'close';
 
-const SPEED = 95, // metres a second, for a blade
+const SPEED = 74, // metres a second, for a blade
   RANGE = 78,
   PULL = 46, // how far away things are drawn from
   GATE = 40, // how far the gate's circle reaches
@@ -133,6 +133,10 @@ export class Powers {
     this.casting = 0.45;
     return way;
   }
+  /** How far off something is. Height counts for less, so that someone in the air can still pull from the ground. */
+  private off({ at }: Piece) {
+    return Math.hypot(at.x - this.me.x, at.z - this.me.z, (at.y - this.me.y) * 0.4);
+  }
   private near(at: THREE.Vector3, reach: number) {
     return this.realm.props.filter((p) => Math.hypot(p.x - at.x, p.z - at.z) < reach);
   }
@@ -198,8 +202,18 @@ export class Powers {
       });
       const v = way.clone().multiplyScalar(SPEED),
         life = RANGE / SPEED;
-      this.magic.blade(Blade.Moon, from, along.clone().multiplyScalar(half), way.clone().multiplyScalar(2.6), v, life);
-      this.magic.blade(Blade.Line, from.clone().addScaledVector(way, 1.4), along.clone().multiplyScalar(half * 0.93), UP.clone().multiplyScalar(0.3), v, life); // prettier-ignore
+      // Tipped back a little, so that its face can be seen from behind.
+      const face = p3.crossVectors(along, way).normalize();
+      if (face.y < 0 || (face.y < 0.3 && face.dot(side) < 0)) face.negate();
+      this.magic.blade(
+        Blade.Moon,
+        from,
+        along.clone().multiplyScalar(half * 1.1),
+        way.clone().multiplyScalar(2.2).addScaledVector(face, 1.7),
+        v,
+        life,
+      );
+      this.magic.blade(Blade.Line, from.clone().addScaledVector(way, 1.4), along.clone().multiplyScalar(half * 0.93), UP.clone().multiplyScalar(0.42), v, life); // prettier-ignore
       // The swing itself, close to the hand.
       this.magic.blade(Blade.Line, from.clone().addScaledVector(way, 1.2), along.clone().multiplyScalar(2.4), UP.clone().multiplyScalar(0.2), new THREE.Vector3(), 0.2); // prettier-ignore
     }
@@ -372,9 +386,8 @@ export class Powers {
     this.magic.circle.set(x, y, z, ride ? GATE * 1.4 : GATE);
     const gx = x + Math.sin(yaw) * far,
       gz = z + Math.cos(yaw) * far;
-    this.magic.stand.set(gx, Math.min(this.realm.height(gx, gz), y + 3) - 0.3, gz, yaw + Math.PI);
+    this.magic.stand.set(gx, Math.max(y - 9, Math.min(this.realm.height(gx, gz), y + 3) - 0.3), gz, yaw + Math.PI);
     this.magic.seal(Seal.Realm, x, z, this.magic.circle.w, OPEN + 0.6);
-    this.magic.seal(Seal.Shock, x, z, this.magic.circle.w, 1.1);
     this.jolt(0.45);
     this.awe = 0;
   }
@@ -392,14 +405,15 @@ export class Powers {
     }
     if (t < 1.35 || t > OPEN - 0.2) return;
     // Cuts from every side, more and more of them.
-    this.gateCuts += dt * (this.calm ? 7 : 16 + 16 * Math.min(1, (t - 1.35) / 2));
+    this.gateCuts += dt * (this.calm ? 7 : 26 + 30 * Math.min(1, (t - 1.35) / 2));
     for (; this.gateCuts > 1; this.gateCuts--) {
       const live = this.loose.pieces.filter(
           (p) => p.on && p.held < 0 && Math.hypot(p.at.x - circle.x, p.at.z - circle.z) < circle.w,
         ),
         prop = Math.random() < 0.25 ? this.near(this.me, circle.w)[0] : undefined,
-        a = Math.random() * 6.283,
-        far = 5 + Math.sqrt(Math.random()) * (circle.w - 9),
+        // Mostly where the visitor is looking.
+        a = this.ground.walker.yaw + (Math.random() + Math.random() + Math.random() - 1.5) * 2.1,
+        far = 7 + Math.sqrt(Math.random()) * (circle.w - 14),
         at = new THREE.Vector3(circle.x + Math.sin(a) * far, 0, circle.z + Math.cos(a) * far),
         big = live.filter((p) => p.r * p.size > 0.42);
       at.y = Math.max(this.realm.height(at.x, at.z), circle.y - 4) + 0.5 + Math.random() * 7;
@@ -421,7 +435,7 @@ export class Powers {
         this.magic.burst(Mote.Spark, 8, at, { spread: 8, up: 2, life: 0.4, size: 0.08, tint: [5, 0.8, 0.4] });
       }
       const long = (p ? 3 : 4) + Math.random() * 5;
-      this.magic.blade(Blade.Line, at, along.multiplyScalar(long), UP.clone().multiplyScalar(0.2 + Math.random() * 0.22), new THREE.Vector3(), 0.24 + Math.random() * 0.14); // prettier-ignore
+      this.magic.blade(Blade.Line, at, along.multiplyScalar(long), UP.clone().multiplyScalar(0.3 + Math.random() * 0.4), new THREE.Vector3(), 0.24 + Math.random() * 0.14); // prettier-ignore
       if (Math.random() < 0.5) this.onCue?.('cut', 0.7 + Math.random());
       const h = this.realm.height(at.x, at.z);
       if (Math.random() < 0.3) this.magic.burst(Mote.Dust, 5, p1.set(at.x, h, at.z), { spread: 3, up: 3, life: 1.1, size: 0.6, tint: [0.12, 0.02, 0.015] }); // prettier-ignore
@@ -466,7 +480,12 @@ export class Powers {
     });
     this.storm(dt);
 
-    hub.set(this.me.x, this.me.y + 2.4, this.me.z, hub.w + ((this.pulling ? 0.55 : 0) - hub.w) * Math.min(1, dt * 7));
+    hub.set(
+      this.me.x + Math.sin(walker.yaw) * 3.6,
+      this.me.y + 4.1,
+      this.me.z + Math.cos(walker.yaw) * 3.6,
+      hub.w + ((this.pulling ? 0.55 : 0) - hub.w) * Math.min(1, dt * 7),
+    );
     if (this.pulling) {
       this.pulledFor += dt;
       this.casting = 0.2;
@@ -477,7 +496,7 @@ export class Powers {
       let held = 0;
       for (const p of this.loose.pieces) if (p.on && p.held >= 0) held++;
       for (const p of this.loose.pieces) {
-        if (!p.on || p.held >= 0 || held > 34 || p.at.distanceTo(this.me) > reach) continue;
+        if (!p.on || p.held >= 0 || held > 14 || this.off(p) > reach) continue;
         p.held = this.nextHeld++ % 40;
         this.loose.shove(p, p1.set(0, 3, 0));
         held++;

@@ -108,7 +108,7 @@ To add a world, extend `Realm`, give it a layout and the shape of its ground in 
 
 ## How the worlds should look
 
-[docs/ART.md](docs/ART.md) holds the art direction for all nine. Afrek and Shigoto follow it already.
+[docs/ART.md](docs/ART.md) holds the art direction for all nine. The worlds marked Done there follow it already.
 
 Its people, camels and tents are shapes described in code in `tools/sculpt/figures.mjs`, and each world lists its own in `tools/sculpt/worlds/`. After changing one, run
 `npm run sculpt -- explorer` to make that model again, or `npm run sculpt` for all of them, and commit what it writes.

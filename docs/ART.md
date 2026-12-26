@@ -1,7 +1,7 @@
 # Art direction
 
-One look for all nine worlds. Afrek wears it now. The other eight still have their first look, and their entries below are
-the plan for them.
+One look for all nine worlds. Those marked Done below wear it now. The others still have their first look, and their entries
+are the plan for them.
 
 ## The idea
 
@@ -38,7 +38,7 @@ Three rules decide most questions:
 | Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Done                                                      |
 | Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Done                                                      |
 | Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Done                                                      |
-| Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Rock and dry stone walls, terraces, the condor's feathers |
+| Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Done                                                      |
 | Kōrero  | Glow-worms, moonlight, three lamp beams     | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Done                                                      |
 | Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Done                                                      |
 | Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Done                                                      |

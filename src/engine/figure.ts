@@ -58,6 +58,7 @@ export const fetchModels = (names: string[]) =>
       return asked.get(n)!;
     }),
   );
+/** A model that has been fetched, or the plainer one if that is all there is. */
 export const shape = (name: string) =>
   shapes.get(name) ?? shapes.get(`${name}-light`) ?? shapes.get(name.replace('-light', ''))!;
 
@@ -140,7 +141,7 @@ void pose(float bone, inout vec3 p, inout vec3 n, vec4 q, vec4 m, vec2 rise){
   float v = q.y, g = smoothstep(.02, .3, v), t = uTime + m.w * 41., stride = .85 + .42 * v, wave = 6.28318 * q.x; vec3 shift = vec3(.022 * g * sin(wave), .012 * g * cos(wave * 2.), 0.);
   if (bone > 2.5 && bone < 10.5){
     float i = mod(bone - 3., 4.), fore = step(i, 1.5), side = mod(i, 2.) < .5 ? 1. : -1., own = (side > 0. ? 0. : .5) + fore * .13; vec3 f = tread(q.x + own, stride, .64, .085) * g; float z = fore > .5 ? .3 : -.33, up = fore > .5 ? rise.x : rise.y;
-    vec3 hip = vec3(0., .78, z), knee = vec3(0., .415, z + (fore > .5 ? .012 : -.012)); vec2 bend = reach(vec2(.07 + f.y + up - .775, f.x), .366, .347, fore > .5 ? 1. : -1.);
+    vec3 hip = vec3(0., .78, z), knee = vec3(0., .415, z + (fore > .5 ? .012 : -.012)); vec2 bend = reach(vec2(.07 + f.y + up - .775, f.x + 1e-5), .366, .347, fore > .5 ? 1. : -1.);
     if (bone < 6.5) hinge(p, n, hip, bend.x * smoothstep(.86, .70, p.y)); else { vec3 k = knee, dummy = vec3(0.); hinge(k, dummy, hip, bend.x); hinge(p, n, knee, bend.y); if (p.y < .16) p.yz += vec2(0.); p += k - knee; }
     p.x += shift.x * smoothstep(.1, .8, p.y); return;
   }
@@ -194,6 +195,9 @@ void main(){
   vec2 u = vP.xy * WEAVE + vP.z * WEAVE * vec2(.7, .3); vec4 d = texture2D(uDetail, u), d2 = texture2D(uDetail, vP.zy * 1.3 + vP.x * .7); float cloth = rest + la.x, near = exp(-dist * .05);
   n = normalize(n + (vec3(d.b - .5, d.a - .5, d.b - d.a) * (cloth * .9 + la.y * .4 + la.w * .25)) * near * ROUGH);
   vec3 a = vTint * rest + vTrim * la.x + vec3(.045, .040, .038) * la.y + METAL * la.z + SKIN * la.w; a *= .74 + .52 * mix(d.g, .5, .35); a *= .80 + .40 * d2.r;
+#ifdef FINISH
+  FINISH(a, n, vP, la, rest, dist); // what a world adds to its own cloth and stone
+#endif
   // Dust settles on whatever faces up, and climbs from the hem.
   float dust = clamp(smoothstep(.42, .0, vP.y + (d2.r - .5) * .22) * .62 + max(n.y, 0.) * .22 * d2.r, 0., .8) * DUSTY; a = mix(a, DUST, dust * (1. - lb.x));
   float open = clamp(vOpen, 0., 1.), lit = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist), graze = pow(max(1. + dot(n, rd), 0.), 4.);

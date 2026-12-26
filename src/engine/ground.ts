@@ -11,7 +11,7 @@ import { DESERT, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
-import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
+import { mountain, Peaks, PEAKS, rings } from './peaks';
 import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
 import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
 import { plates, Song, SONG, SONG_FLOOR } from './song';
@@ -29,7 +29,6 @@ const SUN: Record<number, Triple> = {
   0: [0.55, 0.1, -0.83],
   1: [0.46, 0.44, -0.77],
   2: [0.3, 0.2, -0.93],
-  4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
   6: [-0.34, 0.16, -0.93],
   7: [0.3, 0.92, -0.25],
@@ -39,7 +38,6 @@ const FOG: Record<number, number> = {
   0: 0.0052,
   1: 0.0062,
   2: 0.002,
-  4: 0.0011,
   5: 0.0042,
   6: 0.0021,
   7: 0.0098,
@@ -133,9 +131,6 @@ ${look?.haze ?? ''}
 #elif BIOME == 2
   c = mix(mix(vec3(.13, .30, .40), vec3(.92, .40, .22), smoothstep(-.7, 1., dot(d, uSunDir))), vec3(.105, .225, .37), smoothstep(0., .24, up)); c = mix(c, vec3(.016, .060, .185), smoothstep(.12, .75, up));
   c += vec3(1., .62, .34) * (pow(s, 7.) * .13 + pow(s, 50.) * .5);
-#elif BIOME == 4
-  c = mix(vec3(.50, .64, .84), vec3(.16, .34, .70), smoothstep(0., .22, up)); c = mix(c, vec3(.022, .085, .32), smoothstep(.12, .80, up));
-  c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
 #elif BIOME == 6
   c = mix(vec3(.78, .25, .27), vec3(.34, .085, .27), smoothstep(0., .20, up)); c = mix(c, vec3(.040, .022, .120), smoothstep(.12, .70, up)); c = mix(c, c * vec3(.42, .50, .95), .5 - .5 * dot(d, uSunDir));
   c += vec3(1., .58, .36) * (pow(s, 6.) * .09 + pow(s, 50.) * .45);
@@ -165,12 +160,6 @@ ${look?.heaven ?? ''}
   float glow = .5 + .5 * dot(far, normalize(uSunDir.xz)), light = smoothstep(.35, .75, puff + (up - pile * .5) * 1.1); c = mix(c, mix(vec3(.13, .16, .29), mix(vec3(.62, .40, .44), vec3(1.15, .60, .34), glow), light), body * .86);
   float thin = vnoise(vec3(d.xz / (up + .14) * vec2(.7, 1.9) + uTime * .008, 3.)) * .6 + vnoise(vec3(d.xz / (up + .14) * vec2(1.9, 5.), 8.)) * .4; c = mix(c, vec3(.95, .52, .42), smoothstep(.52, .82, thin) * smoothstep(.10, .34, up) * .42 * (1. - body));
   c += vec3(1., .80, .52) * smoothstep(.9991, .9995, s) * 14. * (1. - body); c = disc(c, d, normalize(vec3(-.55, .40, -.70)), .13, vec3(.85, .92, 1.), .42 * (1. - body), vec3(.8, .1, -.2));
-#elif BIOME == 4
-  c += stars(d) * smoothstep(.45, .95, up) * .5; c = disc(c, d, normalize(vec3(-.42, .36, -.80)), .10, vec3(1.), .34, vec3(.8, .3, -.1));
-  vec2 q = d.xz / (up + .10); float wisp = vnoise(vec3(q * vec2(.5, 1.7) + uTime * .006, 3.)) * .6 + vnoise(vec3(q * vec2(1.6, 4.6), 8.)) * .4; c = mix(c, vec3(.96, .95, .95), smoothstep(.55, .85, wisp) * smoothstep(.06, .24, up) * .5);
-  // A rainbow stands opposite the sun, as Andean flags remember it.
-  float bow = (acos(clamp(dot(d, -uSunDir), -1., 1.)) - .70) / .075; if (bow > 0. && bow < 1.) c += (.5 + .5 * cos(6.283 * (vec3(0., .33, .67) + (1. - bow) * .78 + .02))) * smoothstep(0., .2, bow) * smoothstep(1., .8, bow) * .16 * smoothstep(-.02, .08, d.y);
-  c += vec3(1., .88, .66) * smoothstep(.9992, .9996, s) * 14.;
 #elif BIOME == 5
   c = mix(vec3(.20, .15, .27), vec3(.030, .045, .125), smoothstep(.1, .8, up)); c += stars(d) * smoothstep(.2, .6, up) * .8; c += vec3(1., .66, .42) * smoothstep(.9990, .9994, s) * 12.;
   // Seen from the ground, the world's own rings are an arch across the sky.
@@ -210,11 +199,7 @@ const FLOOR = {
   vertexShader: /* glsl */ `
 varying vec3 vW;
 void main(){ // The grid is a fan in front of the camera, so its points are densest where they are seen.
-#if BIOME == 4
-  vec2 p = ringed(position.xy); float h = position.y < 156. && distance(p, vec2(152., -38.)) > 62. ? steps(position.y) : max(land(p), cloudTop(p));
-#else
   float deep = pow(max(position.y * .5 + .5, 0.), 1.9) * 1400. - 14.; vec2 q = vec2(position.x * (34. + max(deep, 0.) * FAN), -deep); float c = cos(uYaw), s = sin(uYaw); vec2 p = vec2(q.x * c + q.y * s, -q.x * s + q.y * c) + cameraPosition.xz; float h = max(land(p), SEA);
-#endif
   vW = vec3(p.x, h, p.y); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
   fragmentShader: /* glsl */ `
 varying vec3 vW;
@@ -226,7 +211,6 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
 ${FOREST_FLOOR}
 ${SEA_FLOOR}
-${PEAKS_FLOOR}
 ${CAVE_FLOOR}
 ${SONG_FLOOR}
 ${REEF_FLOOR}
@@ -243,9 +227,6 @@ void main(){
   if (close > .03) n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
 #elif BIOME != 0 && BIOME != 2
   n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
-#endif
-#if BIOME == 4
-  vec2 way = p - vec2(0., -120.); float ring = length(way) + bend(way); if (ring < 156. && distance(p, vec2(152., -38.)) > 62.){ h0 = vW.y; n = wall(ring) > .5 ? vec3(way / length(way), .2) .xzy : vec3((vnoise(vec3(p * .6, 1.)) - .5) * .16, 1., (vnoise(vec3(p * .6, 6.)) - .5) * .16); }
 #endif
   n = normalize(n); float light = max(dot(n, uSunDir), 0.);
 #if BIOME != 0 && BIOME != 2 && BIOME != 5 && BIOME != 7
@@ -271,8 +252,6 @@ void main(){
   c = forestFloor(p, n, rd, h0, light, close, dist);
 #elif BIOME == 2
   c = swell(p, n, rd, h0, close, dist);
-#elif BIOME == 4
-  c = slopes(p, n, rd, h0, light, close, dist);
 #elif BIOME == 5
   c = grotto(p, n, rd, h0, close, dist);
 #elif BIOME == 6

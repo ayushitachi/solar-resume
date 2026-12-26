@@ -225,6 +225,8 @@ export interface Cast {
   /** What people look like: one shape for all, or sculpted figures shared out between them. */
   model?: THREE.BufferGeometry;
   models?: string[];
+  /** Settings for the shader of those figures. */
+  defines?: Record<string, string | number>;
   robes: string[];
   trims: string[];
   /** Where the ones who have something to say stand. up: at this height, not on the ground. */
@@ -331,7 +333,7 @@ export class Crowd {
         const k = i % shared.length;
         p.cast = [k, shared[k].push(looks[i]) - 1];
       });
-      this.figures = cast.models.map((m, k) => new Figures(ground, LAND, m, shared[k]));
+      this.figures = cast.models.map((m, k) => new Figures(ground, LAND, m, shared[k], { defines: cast.defines }));
     } else this.troupe = new Troupe(ground, LAND, cast.model!, 2.5, looks);
     if (cast.herd) {
       const { at, size, hides, model } = cast.herd,

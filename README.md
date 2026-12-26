@@ -21,41 +21,44 @@ npm run format
 
 ## How it is put together
 
-| Path                                                                            | What it holds                                                                    |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `index.html`                                                                    | The page and the full resume                                                     |
-| `src/content/`                                                                  | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`) |
-| `src/engine/boot.ts`                                                            | Runs first. Handles the resume, and loads the 3D part separately                 |
-| `src/engine/main.ts`                                                            | Scene, camera, travel, panels, controls and the frame loop                       |
-| `src/engine/physics.ts`                                                         | Gravity. Planets, comets and the ship all move by it                             |
-| `src/engine/worlds.ts`                                                          | Paints the globes on the graphics card                                           |
-| `src/engine/ground.ts`                                                          | The landscapes, with their people and animals in `life.ts`                       |
-| `src/engine/realm.ts`                                                           | What every landscape has in common                                               |
-| `src/engine/city.ts`, `forest.ts`, `sea.ts`, `desert.ts`, `peaks.ts`, `cave.ts` | The six landscapes of the first system                                           |
-| `src/engine/song.ts`, `reef.ts`, `reel.ts`                                      | The three landscapes of the second system                                        |
-| `src/engine/ride.ts`                                                            | What a ride is. `worm.ts`, `sail.ts` and `flyer.ts` hold the rides themselves    |
-| `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                             |
-| `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                       |
-| `src/engine/figure.ts`                                                          | Sculpted people and animals, and how they walk, ride and sit                     |
-| `src/engine/look.ts`, `looks/`                                                  | The new look: what a world can set, and one file for each world                  |
-| `src/engine/rug.ts`                                                             | A floor that is fine up close and keeps still as the camera moves                |
-| `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                  |
-| `src/engine/quality.ts`                                                         | How much to draw on this device                                                  |
-| `tools/sculpt/`                                                                 | Makes the models in `public/models/`                                             |
-| `src/engine/trailmap.ts`                                                        | The small round map in the corner                                                |
-| `src/engine/models.ts`                                                          | Shapes that people, animals and houses are built from                            |
-| `src/engine/ship.ts`                                                            | The ship and its autopilot                                                       |
-| `src/engine/inside.ts`                                                          | What is inside the black hole: its story, strings and beings                     |
-| `src/engine/deep.ts`                                                            | How the inside of the black hole looks                                           |
-| `src/engine/log.ts`                                                             | The discovery log and its stamps                                                 |
-| `src/engine/sound.ts`                                                           | Music and effects                                                                |
-| `src/engine/timeline.ts`                                                        | The living timeline: the date, its slider and its words                          |
-| `src/engine/beyond.ts`                                                          | The look of the second system, through the black hole                            |
-| `src/engine/visitors.ts`                                                        | Visitor stars, and the form to leave one                                         |
-| `src/engine/rare.ts`                                                            | Rare events: a supernova, a whale and a lost signal                              |
-| `server/`                                                                       | Keeps visitor stars, and lets their owner approve them                           |
-| `src/engine/jobs.ts`                                                            | Spreads heavy work over many frames                                              |
-| `src/engine/pace.ts`                                                            | Picks a drawing resolution the device can keep up with                           |
+| Path                                                                            | What it holds                                                                               |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `index.html`                                                                    | The page and the full resume                                                                |
+| `src/content/`                                                                  | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`)            |
+| `src/engine/boot.ts`                                                            | Runs first. Handles the resume, and loads the 3D part separately                            |
+| `src/engine/main.ts`                                                            | Scene, camera, travel, panels, controls and the frame loop                                  |
+| `src/engine/physics.ts`                                                         | Gravity. Planets, comets and the ship all move by it                                        |
+| `src/engine/worlds.ts`                                                          | Paints the globes on the graphics card                                                      |
+| `src/engine/ground.ts`                                                          | The landscapes, with their people and animals in `life.ts`                                  |
+| `src/engine/realm.ts`                                                           | What every landscape has in common                                                          |
+| `src/engine/city.ts`, `forest.ts`, `sea.ts`, `desert.ts`, `peaks.ts`, `cave.ts` | The six landscapes of the first system                                                      |
+| `src/engine/song.ts`, `reef.ts`, `reel.ts`                                      | The three landscapes of the second system                                                   |
+| `src/engine/ride.ts`                                                            | What a ride is. `worm.ts`, `sail.ts` and `flyer.ts` hold the rides themselves               |
+| `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                                        |
+| `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                                  |
+| `src/engine/figure.ts`                                                          | Sculpted people and animals, and how they walk, ride and sit                                |
+| `src/engine/look.ts`, `looks/`                                                  | The new look: what a world can set, and one file for each world                             |
+| `src/engine/rug.ts`                                                             | A floor that is fine up close and keeps still as the camera moves                           |
+| `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                             |
+| `src/engine/quality.ts`                                                         | How much to draw on this device                                                             |
+| `tools/sculpt/`                                                                 | Makes the models in `public/models/`                                                        |
+| `src/engine/trailmap.ts`                                                        | The small round map in the corner                                                           |
+| `src/engine/models.ts`                                                          | Shapes that people, animals and houses are built from                                       |
+| `src/engine/powers.ts`                                                          | The visitor's powers, with `powerbar.ts` for the buttons and `spellsound.ts` for the sounds |
+| `src/engine/magic.ts`                                                           | How powers look: blades, scars, fire, seals and the gate                                    |
+| `src/engine/loose.ts`, `solid.ts`                                               | Loose things on the ground, how they move, and how a shape is cut in two                    |
+| `src/engine/ship.ts`                                                            | The ship and its autopilot                                                                  |
+| `src/engine/inside.ts`                                                          | What is inside the black hole: its story, strings and beings                                |
+| `src/engine/deep.ts`                                                            | How the inside of the black hole looks                                                      |
+| `src/engine/log.ts`                                                             | The discovery log and its stamps                                                            |
+| `src/engine/sound.ts`                                                           | Music and effects                                                                           |
+| `src/engine/timeline.ts`                                                        | The living timeline: the date, its slider and its words                                     |
+| `src/engine/beyond.ts`                                                          | The look of the second system, through the black hole                                       |
+| `src/engine/visitors.ts`                                                        | Visitor stars, and the form to leave one                                                    |
+| `src/engine/rare.ts`                                                            | Rare events: a supernova, a whale and a lost signal                                         |
+| `server/`                                                                       | Keeps visitor stars, and lets their owner approve them                                      |
+| `src/engine/jobs.ts`                                                            | Spreads heavy work over many frames                                                         |
+| `src/engine/pace.ts`                                                            | Picks a drawing resolution the device can keep up with                                      |
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
 
@@ -83,7 +86,23 @@ Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around.
 click on the ground goes there. On a phone, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
 
-To add one, extend `Realm`, give it a layout and the shape of its ground in GLSL, and add it to the lists by world number in
+## Powers
+
+They work on every world, on foot and on a ride. The buttons are in the lower right corner.
+
+| Power | Key                        | What it does                                                          |
+| ----- | -------------------------- | --------------------------------------------------------------------- |
+| Slash | F, or a right click to aim | Cuts whatever is in the way. Four in a row end in a triple cut        |
+| Pull  | Hold G                     | Draws things in to circle a small dark star. Let go to throw them     |
+| Push  | R                          | Sends everything nearby flying                                        |
+| Fire  | T                          | An arrow that bursts where it lands                                   |
+| Gate  | X                          | Opens a gate, and everything loose inside its circle is cut to pieces |
+
+What lies about on a world, and how hard things fall there, is in `SCENES` in `loose.ts`. Every piece is a real solid, so a cut
+goes where the blade went. To let powers take apart something that belongs to a world, add it to `props` on its `Realm`, as
+`desert.ts` does with its piles of stones. People only step back: no power touches them. Landmarks keep a burn for a moment.
+
+To add a world, extend `Realm`, give it a layout and the shape of its ground in GLSL, and add it to the lists by world number in
 `ground.ts` and `life.ts`.
 
 ## How the worlds should look
@@ -125,6 +144,15 @@ To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in 
 `pull()` in `src/engine/ship.ts` uses the Paczyński–Wiita formula, `GM / (r - rs)²`, with a sideways drag close in. At 80 units
 from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
 to the secret inside once the discovery log is full.
+
+## Gravity and light in space
+
+- **Moons** fall toward their world and the Sun at once, in `physics.ts`. Each world has a `hold` on its moons that is stronger than
+  its pull on the planets, so that they can circle close by. Raise the Sun's gravity and it steals some of them.
+- **Tides** pull a comet apart inside the Roche limit, 2.44 times a world's radius. The pieces then move by gravity alone.
+- **Eclipses** are worked out from the real positions and sizes, with soft edges because the Sun is wide.
+- **Stars** take their colour from their temperature by Planck's law. A heavier Sun burns hotter and whiter, and it lights the worlds
+  in that colour. The change is larger than in nature, so that it can be seen.
 
 ## Inside the black hole
 

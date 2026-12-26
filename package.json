@@ -13,6 +13,7 @@
     "deploy": "npm run build && wrangler deploy",
     "lint": "eslint .",
     "typecheck": "tsc",
+    "sculpt": "node tools/sculpt/make.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {

@@ -1,6 +1,7 @@
 // The visitor on foot or on whatever carries them: where they are, the camera behind them, and the keys, mouse and touches that move them.
 import * as THREE from 'three';
 import { explorer, Pose, Shades, Troupe } from './crowd';
+import { Act, Figures } from './figure';
 import type { Ground } from './ground';
 import type { Realm } from './realm';
 import { C } from './models';
@@ -44,7 +45,15 @@ export class Walker {
   private lift = 0;
   private stick = { id: -1, x: 0, y: 0, from: [0, 0] };
   private look = { id: -1, x: 0, y: 0, moved: 0 };
-  private body: Troupe;
+  private body?: Troupe;
+  /** The sculpted visitor, on a world that has the new look. */
+  private figure?: Figures;
+  private planted = 0;
+  /** Speeds for things that ease toward their goal like a weight on a spring. */
+  private drift = { x: 0, y: 0, z: 0, yaw: 0, back: 0 };
+  private seen = new THREE.Vector3(NaN);
+  private bank = 0;
+  private hurry = 0;
   private shade: Shades;
   private pad: HTMLElement;
   private eye = new THREE.Vector3();
@@ -55,7 +64,12 @@ export class Walker {
     private realm: Realm,
     LAND: string,
   ) {
-    this.body = new Troupe(ground, LAND, explorer(), SIZE, [{ tint: C('#e9e4da'), trim: C('#e8923c') }]);
+    if (ground.fine)
+      this.figure = new Figures(ground, LAND, 'explorer', [{ tint: C('#b5ad9f'), trim: C('#c4662a') }], {
+        near: 90,
+        defines: { WEAVE: '9.', ROUGH: '.7', DUSTY: '.75' },
+      });
+    else this.body = new Troupe(ground, LAND, explorer(), SIZE, [{ tint: C('#e9e4da'), trim: C('#e8923c') }]);
     this.shade = new Shades(ground, 1);
     this.pad = document.getElementById('stick')!;
     this.riding = !!realm.ride;
@@ -73,6 +87,7 @@ export class Walker {
     if (this.carried) this.realm.ride!.put(p.x, p.z, this.turn);
     this.lift = this.carried ? this.realm.ride!.seat.y : this.at.y;
     this.back = 0; // found afresh on the next frame
+    this.seen.set(NaN, NaN, NaN);
     this.speed = this.gait = 0;
     this.goal = null;
     this.roaming = false;
@@ -233,8 +248,11 @@ export class Walker {
       lean = Math.max(-1, Math.min(1, off * 1.6)) * Math.min(1, this.speed / ride.pace);
       this.turn += lean * ride.agile * dt;
     } else {
-      this.speed += (want - this.speed) * Math.min(1, dt * (want > this.speed ? 5 : 9));
-      this.turn += near(this.turn, way) * Math.min(1, dt * 11);
+      const soft = !!this.figure;
+      if (soft) want *= want > WALK ? 0.84 : 0.8; // a body with weight, in light gravity
+      this.speed +=
+        (want - this.speed) * Math.min(1, dt * (soft ? (want > this.speed ? 2.6 : 4.6) : want > this.speed ? 5 : 9));
+      this.turn += near(this.turn, way) * Math.min(1, dt * (soft ? 6.5 - 2.5 * Math.min(1, this.speed / RUN) : 11));
     }
     if (this.speed < 0.05) this.speed = 0;
     if (this.speed) {
@@ -280,14 +298,19 @@ export class Walker {
     const feet = ride ? ride.seat : this.at;
     this.gait += ((ride ? 0 : Math.min(1, this.speed / WALK) * (0.85 + run * 0.35)) - this.gait) * Math.min(1, dt * 9);
     this.stride += (this.speed * dt * (2.1 - run * 0.65)) / (SIZE * 0.5);
-    this.body.set(0, feet.x, feet.y, feet.z, this.turn, this.stride, this.gait, Pose.Idle, SIZE);
-    this.body.send();
-    this.shade.set(0, feet.x, feet.y, feet.z, ride ? 0 : 0.85);
+    if (this.figure) this.tread(feet, !!ride);
+    this.body?.set(0, feet.x, feet.y, feet.z, this.turn, this.stride, this.gait, Pose.Idle, SIZE);
+    this.body?.send();
+    this.shade.set(0, feet.x, feet.y, feet.z, ride || this.ground.shadows ? 0 : 0.85);
     this.shade.send();
     this.realm.crowd.guest.copy(feet);
     this.realm.crowd.room = ride && !ride.flies ? ride.room + 5 : 0;
     (this.ground.uniforms.uGuest.value as THREE.Vector3).set(feet.x, feet.z, this.realm.crowd.room);
 
+    if (this.figure) {
+      this.follow(dt, feet, ride, run, { drop, tall, side, calm });
+      return;
+    }
     // The camera swings round behind by itself, unless someone is looking around.
     this.idle += dt;
     if (this.idle > 1.4 && this.speed > 1) {
@@ -331,6 +354,148 @@ export class Walker {
     c.fov = tall ? 62 : 52 + (calm ? 0 : run * 5);
     c.position.copy(this.eye);
     c.position.y += drop * 58;
+    c.lookAt(this.aim.x, this.aim.y - drop * 26, this.aim.z);
+    c.setViewOffset(
+      innerWidth,
+      innerHeight,
+      tall ? 0 : side * innerWidth,
+      tall ? side * -1.2 * innerHeight : 0,
+      innerWidth,
+      innerHeight,
+    );
+    c.updateMatrixWorld();
+    const u = this.ground.uniforms;
+    u.uYaw.value = Math.atan2(c.position.x - this.aim.x, c.position.z - this.aim.z);
+    // Mist gathers at the far side of the world, where one edge meets the other.
+    const r = Math.hypot(this.at.x, this.at.z),
+      k = Math.min(1, Math.max(0, (r - this.realm.rim + 62) / 58));
+    u.uFog.value = this.ground.mist + k * k * 0.075;
+  }
+
+  /** Show the visitor, and press their boots into the sand each time one comes down. */
+  private tread(feet: THREE.Vector3, riding: boolean) {
+    const f = this.figure!;
+    f.set(0, feet.x, feet.y, feet.z, this.turn, riding ? Act.Ride : Act.Idle, SIZE, riding ? 0 : 1);
+    f.send();
+    if (riding) return;
+    const [phase, v] = f.step(0),
+      stride = 0.48 + 0.42 * v,
+      share = Math.min(0.62, 0.66 / stride),
+      down = (phase < 0.12 ? 1 : 0) + (phase >= 0.5 && phase < 0.62 ? 2 : 0);
+    if (down && down !== this.planted && v > 0.25) {
+      const side = down === 1 ? 1 : -1,
+        ahead = (stride * share * (0.5 - (phase % 0.5) / share) + 0.02) * SIZE,
+        sin = Math.sin(this.turn),
+        cos = Math.cos(this.turn);
+      this.ground.prints?.foot(
+        feet.x + sin * ahead + cos * side * 0.057 * SIZE,
+        feet.z + cos * ahead - sin * side * 0.057 * SIZE,
+        this.turn,
+        SIZE,
+        0.8 + Math.min(0.7, v * 0.12),
+      );
+    }
+    this.planted = down;
+  }
+
+  /**
+   * The camera for the new look. Everything eases like a weight on a spring, so it never starts or stops at once: it hangs
+   * back as the visitor sets off, looks a little ahead of them, leans into turns and glides over bumps.
+   */
+  private follow(
+    dt: number,
+    feet: THREE.Vector3,
+    ride: Realm['ride'] | null,
+    run: number,
+    { drop, tall, side, calm }: { drop: number; tall: boolean; side: number; calm: boolean },
+  ) {
+    const { drift, seen } = this,
+      fresh = Number.isNaN(seen.x),
+      spring = (from: number, to: number, key: keyof typeof drift, time: number) => {
+        // A spring that never overshoots, and gives the same answer at any frame rate.
+        const w = 2 / time,
+          x = w * dt,
+          e = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x),
+          gap = from - to,
+          t = (drift[key] + w * gap) * dt;
+        drift[key] = (drift[key] - w * t) * e;
+        return to + (gap + t) * e;
+      };
+    this.idle += dt;
+    this.hurry += (run - this.hurry) * Math.min(1, dt * 1.8);
+    if (this.idle > 1.6 && this.speed > 1) {
+      const off = near(this.yaw, this.turn);
+      if (Math.abs(off) < 2.4) this.yaw = spring(this.yaw, this.yaw + off, 'yaw', ride ? 0.95 : 1.25);
+      this.pitch += ((ride ? 0.2 : 0.11) - this.pitch) * Math.min(1, dt * 0.6);
+    } else {
+      this.yaw += drift.yaw * dt; // let a turn run out, not stop dead
+      drift.yaw *= Math.max(0, 1 - dt * 6);
+    }
+    const lead = ride ? 0 : Math.min(1.1, this.speed * 0.07),
+      x = feet.x + Math.sin(this.turn) * lead,
+      z = feet.z + Math.cos(this.turn) * lead;
+    if (fresh || Math.hypot(x - seen.x, z - seen.z) > 30) {
+      if (fresh) seen.set(x, feet.y, z);
+      else seen.set(x, seen.y, z); // round the far side of the world
+      drift.x = drift.z = 0;
+      if (fresh) drift.y = drift.yaw = drift.back = 0;
+    }
+    seen.set(
+      spring(seen.x, x, 'x', ride ? 0.12 : 0.2),
+      spring(seen.y, feet.y, 'y', ride ? 0.55 : 0.34),
+      spring(seen.z, z, 'z', ride ? 0.12 : 0.2),
+    );
+    const far = (ride ? ride.back : 7.4) * (tall ? 1.22 : 1) + this.hurry * (ride ? 6 : 1.8),
+      cos = Math.cos(this.pitch),
+      dir = new THREE.Vector3(-Math.sin(this.yaw) * cos, Math.sin(this.pitch), -Math.cos(this.yaw) * cos),
+      aside = ride ? 0 : tall ? 0 : 0.85,
+      head = new THREE.Vector3(
+        seen.x - Math.cos(this.yaw) * aside,
+        seen.y + SIZE * (ride ? 1.05 : 0.9),
+        seen.z + Math.sin(this.yaw) * aside,
+      );
+    let clear = far;
+    for (let d = 1.2; d <= far; d += 0.4)
+      if (this.realm.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.45)) {
+        clear = Math.max(1.8, d - 0.6);
+        break;
+      }
+    if (!this.back) this.back = clear;
+    this.back = spring(this.back, clear, 'back', clear < this.back - 0.5 ? 0.22 : 0.8);
+    const eye = this.eye.copy(head).addScaledVector(dir, this.back);
+    // Stay above the sand, looking at a stretch of it so that the camera rises before it has to.
+    let low = -1e9;
+    for (const [a, b] of [
+      [0, 0],
+      [1.6, 0],
+      [-1.6, 0],
+      [0, 1.6],
+      [0, -1.6],
+    ])
+      low = Math.max(low, this.realm.height(eye.x + a, eye.z + b));
+    for (const t of [0.35, 0.65]) {
+      const h = this.realm.height(head.x + (eye.x - head.x) * t, head.z + (eye.z - head.z) * t) + (ride ? 1.2 : 0.5);
+      low = Math.max(low, Math.min(low + 4, head.y + (h - head.y) / t) - (ride ? 2.2 : 0.9));
+    }
+    const least = low + (ride ? 2.2 : 0.9),
+      over = eye.y - least,
+      soft = 1.6;
+    eye.y = over > soft ? eye.y : least + soft * Math.exp(Math.min(0, over - soft) / soft); // eases up to the limit
+    this.aim.copy(head).addScaledVector(dir, -16);
+    this.aim.y += ride ? 0.6 : 0.35;
+    const c = this.ground.camera,
+      t = this.ground.uniforms.uTime.value as number,
+      live = calm ? 0 : 1,
+      turning = near(this.yaw, this.turn),
+      lean = Math.max(-1, Math.min(1, turning)) * Math.min(1, this.speed / (ride?.pace ?? RUN)) * -0.045 * live;
+    this.bank += (lean - this.bank) * Math.min(1, dt * 1.6);
+    c.fov = (tall ? 60 : 47) + live * this.hurry * 6;
+    c.position.copy(eye);
+    // Held by hand, just barely.
+    const shake = live * (0.012 + 0.03 * this.hurry * (ride ? 1.6 : 0.6));
+    c.position.x += Math.sin(t * 0.71) * shake;
+    c.position.y += (Math.sin(t * 0.93 + 1) + 0.4 * Math.sin(t * 2.3)) * shake + drop * 58;
+    c.up.set(Math.sin(this.bank) * -Math.cos(this.yaw), Math.cos(this.bank), Math.sin(this.bank) * Math.sin(this.yaw));
     c.lookAt(this.aim.x, this.aim.y - drop * 26, this.aim.z);
     c.setViewOffset(
       innerWidth,

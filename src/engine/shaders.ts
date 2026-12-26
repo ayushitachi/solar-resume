@@ -311,12 +311,15 @@ export const gradeShader = {
     uFadeCol: { value: new Color(0) },
     uAspect: { value: 1.6 },
     uGrain: { value: 1 },
+    /** How dark the corners go, and how far the new look's contrast and cool shadows are taken. */
+    uCorner: { value: 0.62 },
+    uPunch: { value: 0 },
   },
   vertexShader: /* glsl */ `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
   fragmentShader:
     BROKEN +
     /* glsl */ `
-varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec3 uFadeCol; uniform float uExposure, uTime, uWarp, uFade, uAspect, uGrain;
+varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec3 uFadeCol; uniform float uExposure, uTime, uWarp, uFade, uAspect, uGrain, uCorner, uPunch;
 float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 scene(vec2 at){
   vec3 c = texture2D(tDiffuse, at).rgb; if (!broken(c)) return c;
@@ -341,8 +344,9 @@ void main(){
   col = aces(col * 1.12);
   float l = dot(col, vec3(.2126, .7152, .0722));
   col = mix(col, col * mix(vec3(.90, .98, 1.10), vec3(1.05, 1., .93), smoothstep(.0, .55, l)), .8);
+  vec3 deep = col * col * (3. - 2. * col); col = mix(col, mix(col, deep, .42), uPunch); col += uPunch * vec3(-.004, .001, .010) * (1. - smoothstep(0., .22, l));
   vec2 a = c * vec2(min(uAspect, 1.7) / 1.3, 1.);
-  col *= 1. - smoothstep(.22, 1.05, dot(a, a) * 1.9) * .62;
+  col *= 1. - smoothstep(.22, 1.05, dot(a, a) * 1.9) * uCorner;
   col = pow(max(col, 0.), vec3(1. / 2.2));
   col += (h(gl_FragCoord.xy + fract(uTime * 7.) * 313.) - .5) * .032 * uGrain;
   col = mix(col, uFadeCol, uFade);

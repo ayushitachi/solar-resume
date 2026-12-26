@@ -6,7 +6,6 @@ import type { Ground } from './ground';
 import {
   ant,
   BODY,
-  beast,
   bird,
   boat,
   box,
@@ -16,7 +15,6 @@ import {
   LIGHT,
   type Piece,
   person,
-  rod,
   train,
   tree,
   V,
@@ -143,7 +141,7 @@ const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: numbe
   ['(sunlight() * .9 * lit(vW.xz))', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
   ['vec3(3.2, 2.1, 1.35)', 'vec3(.26, .27, .30)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
-  ['vec3(.65, .78, 1.0)', 'vec3(.30, .30, .36)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
+  ['vec3(2.5, 2.05, 1.5)', 'vec3(.17, .19, .25)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
   ['vec3(3.2, 1.9, 1.2)', 'vec3(.13, .10, .11)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 3],
 ];
 
@@ -211,14 +209,7 @@ export class Life {
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
     this.many = ground.high ? 1 : 0.45;
     if (ground.realm) ground.realm.furnish(this);
-    else [this.city, this.heights, this.shore][Math.max(0, ground.biome - 3)].call(this, folk);
-    if (ground.shards) {
-      // small crystals give way too
-      const { aA, aB } = ground.shards.geometry.attributes;
-      for (let i = 0; i < aA.count; i++)
-        if (aB.getW(i) < 0.97 && this.inTheWay({ at: [aA.getX(i), aA.getZ(i)], size: aB.getX(i) * 1.6 }))
-          aB.setXYZ(i, 1e-3, 1e-3, 1e-3);
-    }
+    else [this.city, this.shore][ground.biome && 1].call(this, folk);
     this.finish();
   }
   n(k: number) {
@@ -343,6 +334,10 @@ export class Life {
     this.cords.push(...p);
     for (let i = 1; i <= beads; i++) each(at(i / (beads + 1)), i);
   }
+  /** A string that hangs straight down. */
+  hang(from: THREE.Vector3, long: number) {
+    this.cords.push(from.clone(), from.clone().setY(from.y - long));
+  }
   private finish() {
     this.motes(2);
     if (this.cords.length) {
@@ -418,52 +413,6 @@ export class Life {
   }
   dress(robes: string[], trims: string[]): Dress {
     return { tint: C(this.pick(robes)), trim: C(this.pick(trims)) };
-  }
-  /** People on foot between random points of a region, clear of the landmarks. */
-  private walkers(
-    count: number,
-    [x0, x1, z0, z1]: number[],
-    size: number,
-    looks: () => Dress,
-    lampShare = 0.5,
-    speed = 1.5,
-  ) {
-    const out: Being[] = [],
-      R = this.R,
-      S = this.ground.spots;
-    for (let i = 0, tries = 0; i < this.n(count) && tries < 4000; tries++) {
-      const a = [x0 + R() * (x1 - x0), z0 + R() * (z1 - z0)],
-        turn = R() * 6.283,
-        far = 18 + R() * 40,
-        b = [a[0] + Math.sin(turn) * far, a[1] + Math.cos(turn) * far * 0.6];
-      if (
-        S.some((s) => {
-          const dx = b[0] - a[0],
-            dz = b[1] - a[1],
-            t = Math.max(0, Math.min(1, ((s.x - a[0]) * dx + (s.z - a[1]) * dz) / (dx * dx + dz * dz)));
-          return Math.hypot(a[0] + dx * t - s.x, a[1] + dz * t - s.z) < 7;
-        })
-      )
-        continue;
-      const pair = R() < 0.4 ? 2 : 1,
-        ph = R(),
-        v = speed * (0.8 + R() * 0.4);
-      for (let k = 0; k < pair; k++) {
-        const h = size * (0.86 + R() * 0.26),
-          o = k * size * 0.42;
-        out.push({
-          at: [a[0] + o, a[1]],
-          to: [b[0] + o, b[1]],
-          speed: v,
-          phase: ph,
-          size: h,
-          ...looks(),
-          lamp: R() < lampShare ? { o: [0.17 * h, 0.42 * h, 0.2 * h], size: h * 0.8 } : null,
-        });
-      }
-      i++;
-    }
-    return out;
   }
   birds(count: number, x: number, z: number, r: number, y: number, size: number, tint: THREE.Color) {
     this.add(
@@ -647,106 +596,6 @@ export class Life {
     this.add(person('shigoto'), out);
     this.birds(12, 20, -95, 40, town ? 34 : 62, 1.5, C('#e8e2da'));
     this.motes(0, town ? 200 : 420);
-  }
-
-  // Yachay. What is learned is tied into cords that hang between the crystals, and runners carry it on.
-  private heights(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      S = g.spots,
-      looks = () =>
-        this.dress(['#3a2c44', '#5a2430', '#274a52', '#6a4a2c'], ['#b03a5a', '#2f7f8a', '#d0702c', '#6a3f8f']),
-      out = this.walkers(34, [-20, 70, -104, -20], 2.4, looks, 0.7, 1.2),
-      herd: Being[] = [],
-      homes: Being[] = [],
-      posts: Being[] = [];
-    folk.forEach((f, i) => {
-      const k = f.at ?? i % S.length,
-        s = S[k],
-        v = k + 1,
-        side = g.views[v].eye.x > s.x ? -1 : 1;
-      this.speaker(
-        i,
-        s.x + side * (5.5 + (i > 1 ? -11 * 0 + 3 : 0)),
-        -0.2,
-        s.z + 8.5 + (i > 1 ? 2.5 : 0),
-        2.6,
-        v,
-        out,
-        looks(),
-      );
-    });
-    const knots = ['#ffb45e', '#ff6f7f', '#7fe0ff', '#b9ff9a', '#d9a0ff'].map(C),
-      post = (x: number, z: number, h: number) => {
-        posts.push({ at: [x, z], y: -0.3, size: 1, turn: 0, tint: C('#4a3426') });
-        return V(x, h, z);
-      },
-      H = 9.5;
-    const strings: [XZ, XZ][] = [
-      [
-        [S[0].x - 15, S[0].z + 5],
-        [S[0].x + 12, S[0].z + 9],
-      ],
-      [
-        [S[0].x + 12, S[0].z + 9],
-        [S[1].x + 1, S[1].z + 12],
-      ],
-      [
-        [S[1].x + 1, S[1].z + 12],
-        [S[1].x + 24, S[1].z + 6],
-      ],
-    ];
-    for (const [a, b] of strings)
-      this.cord(post(...a, H), post(...b, H), 1.3, 13, (p, i) => {
-        // each hanging cord holds a different record
-        const len = 2 + R() * 3.4;
-        this.cords.push(p.clone(), p.clone().setY(p.y - len));
-        const c = knots[i % knots.length];
-        for (let k = 0.7 + R() * 0.5; k < len; k += 0.45 + R() * 0.8) this.light(p.x, p.y - k, p.z, 0.95, c);
-      });
-    for (let i = 0; i < 3; i++)
-      out.push({
-        at: i % 2 ? [90, -50 - i * 9] : [-50, -44 - i * 9],
-        to: i % 2 ? [-50, -44 - i * 9] : [90, -50 - i * 9],
-        phase: i * 0.4,
-        speed: 8,
-        size: 2.4,
-        ...looks(),
-        lamp: { o: [0.4, 1.7, 0.4], size: 5 },
-      }); // the runners
-    for (let k = 0; k < this.n(16); k++) {
-      const line = k % 2,
-        a: XZ = line ? [74, -54] : [-26, -36],
-        b: XZ = line ? [-30, -84] : [70, -40];
-      herd.push({
-        at: a,
-        to: b,
-        phase: 0.3 + line * 0.3 - (k * 1.9) / 104,
-        speed: 1.2,
-        size: 2.0 + R() * 0.3,
-        tint: C(this.pick(['#d8cfc0', '#8a6a4e', '#f0e8dc', '#5a4638'])),
-        trim: C(this.pick(['#b03a5a', '#d0702c', '#2f7f8a'])),
-      });
-    }
-    for (let k = 0; k < 11; k++) {
-      const x = -28 + k * 9.5 + R() * 4,
-        z = -104 - R() * 22;
-      homes.push({
-        at: [x, z],
-        y: -0.2,
-        size: 4 + R() * 1.6,
-        turn: (R() - 0.5) * 0.6,
-        tint: C('#4c4a4e'),
-        trim: C('#8a6a3c'),
-      });
-    }
-    this.fire(S[0].x + 9.5, S[0].z + 11.5, -0.1, 4.2);
-    this.add(build([rod(V(), V(0, H + 0.3, 0), 0.16, 0.1, 7), BODY]), posts);
-    this.add(house(0.7), homes);
-    this.add(beast({ leg: 0.5, long: 0.34, neck: 0.52, lean: 0.16, ears: 0.12, wool: 0.045, pack: true }), herd);
-    this.add(person('yachay'), out);
-    this.birds(3, 24, -96, 40, 30, 3.4, C('#1c1a22'));
-    this.motes(3, 500);
   }
 
   // Kōrero. Boats come home to the lights, there is a fire on the shore, and someone is always telling a story.

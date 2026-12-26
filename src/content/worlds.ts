@@ -472,11 +472,12 @@ export const WORLDS: World[] = [
   },
   {
     key: 'yachay',
+    open: true,
     name: 'Yachay',
     topic: 'Education',
     word: 'Quechua: to learn, to know',
     color: '#b9d6ff',
-    lead: 'The coldest, quietest world, and the first one I lived on.',
+    lead: 'A mountain above the clouds, in four great steps. Each step is a year of study, and work began on the third.',
     custom: {
       word: 'Khipu',
       means: 'Quechua: a knot, and the knotted cords that kept records',

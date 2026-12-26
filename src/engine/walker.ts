@@ -84,13 +84,14 @@ export class Walker {
   private clear(p: { x: number; z: number }): boolean {
     const { solids, bounds, ride } = this.realm;
     if (!this.carried) return solids.clear(p, 0.7);
-    const a = solids.clear(p, ride!.room);
+    const a = !ride!.flies && solids.clear(p, ride!.room);
     return bounds.clear(p, ride!.room) || a;
   }
   /** Get on or off, where that can be done. Returns whether anything changed. */
   mount(on: boolean): boolean {
     const { ride } = this.realm;
     if (!ride?.leave || on === this.riding) return false;
+    if (!on && this.realm.wet(ride.seat.x, ride.seat.z)) return false;
     this.riding = on;
     this.halt();
     this.goal = null;
@@ -108,6 +109,8 @@ export class Walker {
         };
       this.clear(p);
       this.at.set(p.x, this.realm.height(p.x, p.z), p.z);
+      this.lift = this.at.y;
+      this.back = 0;
     }
     return true;
   }
@@ -234,7 +237,8 @@ export class Walker {
         p = { x: from.x + Math.sin(this.turn) * v, z: from.z + Math.cos(this.turn) * v };
       ride?.pull?.(p, dt);
       this.clear(p);
-      const no = (x: number, z: number) => (ride ? ride.blocked(x, z) : this.realm.wet(x, z));
+      const no = (x: number, z: number) =>
+        ride ? ride.blocked(x, z) : this.realm.wet(x, z) && !((this.realm.floor?.(x, z, this.at.y) ?? 0) > 6);
       if (no(p.x, p.z)) {
         // Slide along the shore if one direction is still open.
         if (!no(p.x, from.z)) p.z = from.z;
@@ -259,7 +263,9 @@ export class Walker {
         this.onRound?.();
       }
     }
-    const y = this.realm.height(this.at.x, this.at.z);
+    const y = ride
+      ? this.at.y
+      : (this.realm.floor?.(this.at.x, this.at.z, this.at.y) ?? this.realm.height(this.at.x, this.at.z));
     this.at.y += (y - this.at.y) * Math.min(1, dt * 16);
     const run = ride
       ? Math.max(0, (this.speed - ride.pace) / (ride.rush - ride.pace))
@@ -273,7 +279,7 @@ export class Walker {
     this.shade.set(0, feet.x, feet.y, feet.z, ride ? 0 : 0.85);
     this.shade.send();
     this.realm.crowd.guest.copy(feet);
-    this.realm.crowd.room = ride ? ride.room + 5 : 0;
+    this.realm.crowd.room = ride && !ride.flies ? ride.room + 5 : 0;
     (this.ground.uniforms.uGuest.value as THREE.Vector3).set(feet.x, feet.z, this.realm.crowd.room);
 
     // The camera swings round behind by itself, unless someone is looking around.
@@ -294,8 +300,9 @@ export class Walker {
         feet.z + Math.sin(this.yaw) * aside,
       );
     let clear = far;
+    const things = ride?.flies ? this.realm.bounds : this.realm.solids;
     for (let d = 1.2; d <= far; d += 0.4)
-      if (this.realm.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {
+      if (things.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {
         clear = Math.max(1.6, d - 0.6);
         break;
       }

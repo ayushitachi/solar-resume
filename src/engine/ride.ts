@@ -30,6 +30,8 @@ export abstract class Ride {
   readonly aside: number = 0;
   /** The visitor can also get off and walk. */
   readonly leave: boolean = false;
+  /** It passes over people, so they need not step aside. */
+  readonly flies: boolean = false;
   /** How far in front of a landmark it stops. */
   abstract readonly stop: number;
   /** Where the visitor is on it. */

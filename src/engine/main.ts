@@ -1517,7 +1517,8 @@ function unfold() {
 /** Get on or off whatever carries the visitor here. */
 function swap() {
   const me = walker();
-  if (!me || !me.mount(!me.riding)) return;
+  if (!me || !underfoot().realm!.ride?.leave) return;
+  if (!me.mount(!me.riding)) return say('There is nowhere to land here.', 3000);
   showMount();
   if (foot.reading) tuck();
 }

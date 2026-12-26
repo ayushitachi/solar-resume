@@ -120,6 +120,8 @@ export abstract class Realm {
       k = j * MAP + i;
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + MAP] * (1 - a) + h[k + MAP + 1] * a) * b;
   }
+  /** The same, for a visitor at height y. A bridge only holds someone who is up on it. */
+  floor?(x: number, z: number, y: number): number;
   /** Where people's feet are, which is not the ground on a deck or in a boat. */
   stand(x: number, z: number): number {
     return this.height(x, z);

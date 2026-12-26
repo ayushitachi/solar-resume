@@ -227,7 +227,7 @@ export interface Cast {
   /** Where the ones who have something to say stand. up: at this height, not on the ground. */
   speakers: (XZ & { face: number; up?: number })[];
   people: Resident[];
-  herd?: { model: THREE.BufferGeometry; hides: string[]; size: number; at: XZ[] };
+  herd?: { model: THREE.BufferGeometry; hides: string[]; size: number; at: XZ[]; roam?: number };
 }
 
 interface Soul extends XZ {
@@ -261,6 +261,8 @@ export class Crowd {
   private beasts?: Troupe;
   private shades: Shades;
   private clock = 20;
+  /** How far animals wander. */
+  private roam: number;
 
   constructor(
     private ground: Ground,
@@ -312,6 +314,7 @@ export class Crowd {
       this.souls.push(p);
       dress();
     }
+    this.roam = cast.herd?.roam ?? 26;
     this.troupe = new Troupe(ground, LAND, cast.model, 2.5, looks);
     if (cast.herd) {
       const { at, size, hides, model } = cast.herd,
@@ -416,7 +419,7 @@ export class Crowd {
       if (p.early < 0) {
         p.early = 1 + R();
         const a = R() * 6.283,
-          r = 8 + R() * 26;
+          r = this.roam * (0.3 + R());
         p.to = { x: p.home.x + Math.cos(a) * r, z: p.home.z + Math.sin(a) * r, face: p.turn, pose: Pose.Idle };
         p.stuck = 0;
       }

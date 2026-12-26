@@ -29,6 +29,9 @@ npm run format
 | `src/engine/main.ts`                                                            | Scene, camera, travel, panels, controls and the frame loop                       |
 | `src/engine/physics.ts`                                                         | Gravity. Planets, comets and the ship all move by it                             |
 | `src/engine/worlds.ts`                                                          | Paints the globes on the graphics card                                           |
+| `src/engine/star.ts`                                                            | Both stars: surface, spots, arches of gas and the glow around them               |
+| `src/engine/moons.ts`                                                           | How moons look, and the shadows that moons and worlds cast on each other         |
+| `src/engine/field.ts`                                                           | The sheet that shows gravity while a comet is thrown or the Sun's pull changes   |
 | `src/engine/ground.ts`                                                          | The landscapes, with their people and animals in `life.ts`                       |
 | `src/engine/realm.ts`                                                           | What every landscape has in common                                               |
 | `src/engine/city.ts`, `forest.ts`, `sea.ts`, `desert.ts`, `peaks.ts`, `cave.ts` | The six landscapes of the first system                                           |
@@ -125,6 +128,15 @@ To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in 
 `pull()` in `src/engine/ship.ts` uses the Paczyński–Wiita formula, `GM / (r - rs)²`, with a sideways drag close in. At 80 units
 from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
 to the secret inside once the discovery log is full.
+
+## Gravity and light in space
+
+- **Moons** fall toward their world and the Sun at once, in `physics.ts`. Each world has a `hold` on its moons that is stronger than
+  its pull on the planets, so that they can circle close by. Raise the Sun's gravity and it steals some of them.
+- **Tides** pull a comet apart inside the Roche limit, 2.44 times a world's radius. The pieces then move by gravity alone.
+- **Eclipses** are worked out from the real positions and sizes, with soft edges because the Sun is wide.
+- **Stars** take their colour from their temperature by Planck's law. A heavier Sun burns hotter and whiter, and it lights the worlds
+  in that colour. The change is larger than in nature, so that it can be seen.
 
 ## Inside the black hole
 

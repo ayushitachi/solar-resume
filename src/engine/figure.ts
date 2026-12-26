@@ -126,7 +126,7 @@ void pose(float bone, inout vec3 p, inout vec3 n, vec4 q, vec4 m, vec2 rise){
     swing += ride * mix(.30, .95, step(0., side)); bend += ride * mix(1.25, .35, step(0., side)); // one hand on the rail
     swing += aimed * mix(1.50, .55, step(0., side)); bend *= 1. - .8 * aimed; // the right arm points the way
     float tell = talk * smoothstep(-.2, .9, sin(t * .9)) * step(side, 0.); swing += tell * .55; bend += tell * (1.1 + .25 * sin(t * 3.7));
-    if (scull > .5){ vec2 to = vec2(-.085 + .015 * cos(OAR) * pull, .215 - .105 * sin(OAR) * pull), b = reach(to, .165, .175, -1.); swing = b.x; bend = b.y - b.x; p.x += (side * .022 + .095 * sin(OAR) * pull - side * .165) * smoothstep(.80, .47, p.y); }
+    if (scull > .5){ vec2 to = vec2(-.135 + .015 * cos(OAR) * pull, .215 - .105 * sin(OAR) * pull), b = reach(to, .165, .175, -1.); swing = b.x; bend = b.y - b.x; p.x += (side * .022 + .095 * sin(OAR) * pull - side * .165) * smoothstep(.80, .47, p.y); }
     vec3 e2 = e, dummy = vec3(0.); hinge(e2, dummy, a, swing); if (bone < 10.5) hinge(p, n, a, swing); else { hinge(p, n, e, swing + bend); p += e2 - e; }
   }
   if (bone == 2.){ vec3 c = vec3(0., .845, 0.); p -= c; spinY(p, n, m.z - twist * .8 + still * .16 * sin(t * .31) * sin(t * .17)); p += c; hinge(p, n, c, lean * .55 + .03 * still * sin(t * .5)); }

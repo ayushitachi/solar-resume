@@ -5,8 +5,8 @@ import type { Folk, View } from '../types';
 import type { Ground } from './ground';
 import type { Realm, XZ } from './realm';
 import { BEING } from './life';
-import { Act, type Cloth, Figures } from './figure';
-import { ball, BODY, box, build, C, DARK, lathe, LIGHT, LIMB, type Piece, rod, SKIN, TRIM, V } from './models';
+import { Act, type Cloth, Figures, Rig } from './figure';
+import { ball, BODY, box, build, C, DARK, lathe, LIGHT, LIMB, type Piece, rod, TRIM, V } from './models';
 
 const ARM = 7; // swings from the shoulder
 const DAY = 170; // seconds from one morning to the next
@@ -24,46 +24,6 @@ function limbs(hand: number): Piece[] {
     [rod(V(s * 0.125, 0.72, 0), V(s * 0.17, 0.47, 0.05), 0.043, 0.034, 7), ARM, -s],
     [ball(0.036, 0.042, 0.036, s * 0.172, 0.445, 0.058, 6), hand, -s],
   ]);
-}
-/** Someone who lives in the forest: a belted wool coat, a knitted hat with a bobble, and a scarf. */
-export function villager() {
-  return build(
-    ...limbs(SKIN),
-    [
-      lathe([
-        [0, 0.3],
-        [0.15, 0.3],
-        [0.125, 0.5],
-        [0.135, 0.66],
-        [0.11, 0.76],
-        [0.045, 0.8],
-        [0, 0.8],
-      ]),
-      BODY,
-    ],
-    [
-      lathe([
-        [0.131, 0.47],
-        [0.139, 0.49],
-        [0.131, 0.515],
-      ]),
-      TRIM,
-    ],
-    [
-      lathe([
-        [0.09, 0.75],
-        [0.112, 0.79],
-        [0.085, 0.825],
-      ]),
-      TRIM,
-    ],
-    [box(0.05, 0.17, 0.03, 0.05, 0.7, 0.115), TRIM],
-    [ball(0.072, 0.082, 0.076, 0, 0.885, 0.01), SKIN],
-    [ball(0.0105, 0.014, 0.008, 0.029, 0.89, 0.084, 6), DARK],
-    [ball(0.0105, 0.014, 0.008, -0.029, 0.89, 0.084, 6), DARK],
-    [ball(0.082, 0.07, 0.086, 0, 0.935, 0), TRIM],
-    [ball(0.028, 0.028, 0.028, 0, 1.015, 0, 6), SKIN],
-  );
 }
 /** The visitor: a suit, a round helmet and a pack with a light on it. */
 export function explorer() {
@@ -230,7 +190,15 @@ export interface Cast {
   /** Where the ones who have something to say stand. up: at this height, not on the ground. */
   speakers: (XZ & { face: number; up?: number })[];
   people: Resident[];
-  herd?: { model: THREE.BufferGeometry; hides: string[]; size: number; at: XZ[]; roam?: number };
+  /** model: a shape, or the name of a sculpted one. */
+  herd?: {
+    model: THREE.BufferGeometry | string;
+    hides: string[];
+    trim?: string;
+    size: number;
+    at: XZ[];
+    roam?: number;
+  };
 }
 
 interface Soul extends XZ {
@@ -334,15 +302,20 @@ export class Crowd {
       this.figures = cast.models.map((m, k) => new Figures(ground, LAND, m, shared[k]));
     } else this.troupe = new Troupe(ground, LAND, cast.model!, 2.5, looks);
     if (cast.herd) {
-      const { at, size, hides, model } = cast.herd,
-        coats = at.map((a) => {
+      const { at, size, hides, model, trim } = cast.herd,
+        coats = at.map((a, i) => {
           const p = soul(a, size + R() * 0.7);
           p.speed = 2.2 + R();
           this.herd.push(p);
           const tint = C(pick(hides));
-          return { tint, trim: tint };
+          if (typeof model === 'string') {
+            p.cast = [this.figures.length, i];
+            p.speed *= 0.55; // a walk, and not a trot
+          }
+          return { tint, trim: trim ? C(trim) : tint };
         });
-      this.beasts = new Troupe(ground, LAND, model, 2.6, coats);
+      if (typeof model === 'string') this.figures.push(new Figures(ground, LAND, model, coats, { rig: Rig.Beast }));
+      else this.beasts = new Troupe(ground, LAND, model, 2.6, coats);
     }
     this.shades = new Shades(ground, this.souls.length + this.herd.length);
     ground.life.people = this.people;
@@ -480,7 +453,7 @@ export class Crowd {
         p.to = { x: p.x + Math.sin(a) * 14, z: p.z + Math.cos(a) * 14, face: a, pose: Pose.Idle };
         p.stuck = 0;
       }
-      step(p, i, this.beasts!, this.souls.length + i);
+      step(p, i, this.beasts, this.souls.length + i);
     });
     this.troupe?.send();
     for (const f of this.figures) f.send();

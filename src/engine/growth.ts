@@ -228,7 +228,7 @@ export class Growth {
       );
       mesh.frustumCulled = false;
       ground.scene.add(mesh);
-      if (cast) ground.shadows?.cast(mesh, i === 0 && ground.high ? true : as !== 'built');
+      if (cast) ground.shadows?.cast(mesh, undefined, i === 0 && ground.high ? true : as !== 'built');
       this.kinds.push({ geometry, buffers });
     });
   }

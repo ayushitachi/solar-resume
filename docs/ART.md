@@ -42,7 +42,7 @@ Three rules decide most questions:
 | Kōrero  | Glow-worms, and three lighthouse beams      | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Rock columns, beams in mist, still water with reflections |
 | Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Done                                                      |
 | Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Coral and weed shapes, drifting specks, the manta's skin  |
-| Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Moon dust and rock, sharp shadows, the dragon's wings     |
+| Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Done                                                      |
 
 ## Keeping it light
 

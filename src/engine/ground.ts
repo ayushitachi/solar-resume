@@ -12,7 +12,7 @@ import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
 import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
 import { mountain, Peaks, PEAKS, PEAKS_FLOOR, rings } from './peaks';
-import { cinema, Reel, REEL, REEL_FLOOR } from './reel';
+import { cinema, Reel, REEL } from './reel';
 import { Reef, REEF, REEF_FLOOR, seabed } from './reef';
 import { plates, Song, SONG } from './song';
 import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
@@ -33,7 +33,6 @@ const SUN: Record<number, Triple> = {
   4: [0.84, 0.44, 0.3],
   5: [0.28, 0.9, 0.3],
   7: [0.3, 0.92, -0.25],
-  8: [-0.75, 0.3, 0.45],
 };
 const FOG: Record<number, number> = {
   0: 0.0052,
@@ -42,7 +41,6 @@ const FOG: Record<number, number> = {
   4: 0.0011,
   5: 0.0042,
   7: 0.0098,
-  8: 0.0017,
 };
 
 /** What every shader on a world starts with. */
@@ -137,8 +135,6 @@ ${look?.haze ?? ''}
   c += vec3(1., .80, .52) * (pow(s, 7.) * .22 + pow(s, 60.) * .5);
 #elif BIOME == 7
   c = mix(vec3(.012, .115, .175), vec3(.030, .30, .36), smoothstep(-.1, .55, d.y)); c = mix(c, vec3(.10, .52, .54), smoothstep(.45, 1., up)); c += vec3(.10, .32, .30) * pow(s, 8.);
-#elif BIOME == 8
-  c = mix(vec3(.066, .070, .082), vec3(.010, .011, .016), smoothstep(0., .34, up)); c += vec3(.5, .55, .62) * pow(s, 12.) * .06;
 #else
   c = mix(vec3(.022, .085, .115), vec3(.010, .034, .062), smoothstep(0., .5, up)); // the air inside the cave
 #endif
@@ -177,10 +173,6 @@ ${look?.heaven ?? ''}
   if (d.y > .02){ // the surface, seen from underneath
     vec2 q = cameraPosition.xz + d.xz / d.y * (62. - min(cameraPosition.y, 58.)); float far = length(q - cameraPosition.xz), w = threads(q * .32), window = smoothstep(.52, .80, d.y); c = mix(c, mix(vec3(.055, .33, .38), vec3(.42, .92, .90), window * .8 + .10) + vec3(.6, .95, .9) * w * (.25 + window), exp(-far * .0085)); }
   c += vec3(.75, 1., .92) * pow(s, 90.) * 1.1;
-#elif BIOME == 8
-  c += stars(d) * smoothstep(.03, .30, up) * 1.1; c = disc(c, d, normalize(vec3(.10, .44, -.86)), .125, vec3(1., .98, .94), .9, uSunDir);
-  // A strip of film runs from one side of the sky to the other.
-  vec3 q = normalize(vec3(.30, .80, .52)); float across = dot(d, q) - .10, e = across / .085; vec3 t = normalize(cross(q, vec3(0., 0., 1.))), b = cross(q, t); float along = atan(dot(d, b), dot(d, t)) * 14. - uTime * .05; if (abs(e) < 1.){ float f = fract(along), id = mod(floor(along), 88.); vec3 h = hash33(vec3(id, 1., 5.)); float frame = smoothstep(.04, .07, f) * smoothstep(.96, .93, f) * smoothstep(.72, .69, abs(e)), hole = step(.80, abs(e)) * step(abs(e), .93) * step(.25, fract(f * 4.)) * step(fract(f * 4.), .75); vec3 shot = mix(vec3(.9, .62, .34), vec3(.40, .62, .95), h.x) * (.25 + .6 * vnoise(vec3(f * 3., e * 2., id + uTime * .2))); vec3 strip = vec3(.012, .011, .014) + shot * frame * .42 + vec3(.5) * hole * .35; c = mix(c, strip, .92 * smoothstep(.03, .16, up)); }
 #endif
   return c;
 }
@@ -219,7 +211,6 @@ ${SEA_FLOOR}
 ${PEAKS_FLOOR}
 ${CAVE_FLOOR}
 ${REEF_FLOOR}
-${REEL_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -267,7 +258,7 @@ void main(){
 #elif BIOME == 7
   c = seaground(p, n, rd, h0, light, close, dist);
 #else
-  c = plain(p, n, rd, h0, light, close, dist);
+  c = vec3(0.); // the rest have floors of their own
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
@@ -751,6 +742,7 @@ export class Ground {
 
   /** Draw what this frame needs before the picture itself: shadows, and marks in the sand. */
   before(renderer: THREE.WebGLRenderer, dt: number) {
+    this.realm.prepare?.(renderer);
     if (!this.shadows) return;
     const { x, y, z } = this.walker.at,
       e = this.camera.matrixWorld.elements,

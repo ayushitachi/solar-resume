@@ -58,7 +58,7 @@ export const fetchModels = (names: string[]) =>
       return asked.get(n)!;
     }),
   );
-const shape = (name: string) =>
+export const shape = (name: string) =>
   shapes.get(name) ?? shapes.get(`${name}-light`) ?? shapes.get(name.replace('-light', ''))!;
 
 // ---------------------------------------------------------------- how bodies move

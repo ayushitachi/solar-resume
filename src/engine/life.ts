@@ -271,7 +271,11 @@ export class Life {
     g.instanceCount = things.length;
     const m = new THREE.Mesh(
       g,
-      this.ground.material(beingFor(this.ground, this.LAND), { side: THREE.DoubleSide }, { ...this.defs, BEING: being }),
+      this.ground.material(
+        beingFor(this.ground, this.LAND),
+        { side: THREE.DoubleSide },
+        { ...this.defs, BEING: being },
+      ),
     );
     m.frustumCulled = false;
     this.ground.scene.add(m);

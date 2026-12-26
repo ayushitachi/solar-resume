@@ -70,8 +70,8 @@ vec3 shine(vec3 w, vec3 rd, vec2 slope, float rough, float dist){
   }
 #endif
   // Without a true reflection: the lights on the ground further along, pulled out into streaks.
-  vec2 along = normalize(r.xz + 1e-4); vec3 s = far * .8; float side = (texture2D(uDetail, w.xz * .9).r - .5) * .5; for (int i = 1; i < 6; i++){ float t = float(i * i) * .62; s += glowAt(w.xz + along * t + vec2(-along.y, along.x) * side, 1. + float(i) * .4) * (.46 / (1. + t * .10)) * smoothstep(.9, .1, r.y); }
-  return mix(s, c, uMirrored);
+  vec2 along = normalize(r.xz + 1e-4); vec3 s = far * .8; float side = (texture2D(uDetail, w.xz * .9).r - .5) * .5; for (int i = 1; i < 6; i++){ float t = float(i * i) * .62; vec3 g = min(glowAt(w.xz + along * t + vec2(-along.y, along.x) * side, .2 + float(i) * .4), vec3(2.2)); s += g * (.05 + g * .22) / (1. + t * .10) * smoothstep(.9, .1, r.y); }
+  return mix(mix(vec3(dot(s, vec3(.33))), s, .75) * .5, c, uMirrored);
 }
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz; float h0 = land(p), aa = .012 + dist * .0016 / max(abs(rd.y), .12), close = exp(-dist * .035), graze = 1. - max(-rd.y, 0.); vec3 c; vec2 slope = vec2(0.);
@@ -132,7 +132,7 @@ ${SMOG}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), g = n; if (dot(n, rd) > 0.) n = -n; int role = int(vRole + .5); float close = exp(-dist * .05);
 #ifdef KIT
-  if (dist < 3.4 && role != 9 && hash13(vec3(gl_FragCoord.xy, 7.)) > smoothstep(1.5, 3.4, dist)) discard; // nothing may stand right in front of the camera
+  if (dist < 2.3 && role != 9 && hash13(vec3(gl_FragCoord.xy, 7.)) > smoothstep(1.2, 2.3, dist)) discard; // nothing may stand right in front of the camera
 #endif
   vec3 k3 = abs(n); vec2 u = k3.y > .7 ? vW.xz : k3.x > k3.z ? vW.zy : vW.xy; vec4 d1 = texture2D(uDetail, u * .33 + vId), d2 = texture2D(uDetail, u * 1.7); vec3 a = vTint, glow = vec3(0.); float wet = .30, thin = 0., metal = 0.;
   if (role == 1) a = vec3(.42, .33, .23); else if (role == 2 || role == 8) a = vTrim; else if (role == 5) { a = vec3(.030, .029, .031); metal = .3; }

@@ -122,7 +122,13 @@ function visitor() {
       { d: ball([a[0] + s * 0.006, a[1] - 0.002, a[2]], [0.064, 0.062, 0.064]), bone: ARM[i], k: 0.026 },
       { d: limb(a, e, 0.059, 0.052, creases(0.0065, 30, 0.35, 0.95)), bone: ARM[i], k: 0.02 },
       {
-        d: limb(e, [mix(e[0], w[0], 0.8), mix(e[1], w[1], 0.8), mix(e[2], w[2], 0.8)], 0.051, 0.05, creases(0.006, 26, 0.1, 0.7)),
+        d: limb(
+          e,
+          [mix(e[0], w[0], 0.8), mix(e[1], w[1], 0.8), mix(e[2], w[2], 0.8)],
+          0.051,
+          0.05,
+          creases(0.006, 26, 0.1, 0.7),
+        ),
         bone: FORE[i],
         sway: (x, y) => coat(y, 0.6, 0.48, 0.15),
         k: 0.016,
@@ -160,14 +166,24 @@ function porter() {
     ...both((s, i, j) => [
       ...trousers(s, i, j, 1.06, 'dark'),
       {
-        d: limb([j.ankle[0], 0.2, j.ankle[2]], [j.ankle[0], 0.075, j.ankle[2]], 0.044, 0.036, (t, q) => 0.003 * sin(t * 40 + q)),
+        d: limb(
+          [j.ankle[0], 0.2, j.ankle[2]],
+          [j.ankle[0], 0.075, j.ankle[2]],
+          0.044,
+          0.036,
+          (t, q) => 0.003 * sin(t * 40 + q),
+        ),
         look: 'trim',
         bone: SHIN[i],
         k: 0.005,
       },
       ...boot(s, i, j.ankle, 'dark', 'dark'),
       { d: limb(j.shoulder, j.elbow, 0.05, 0.047, creases(0.0055, 30, 0.3, 0.9)), bone: ARM[i], k: 0.03 },
-      { d: limb(j.elbow, [j.wrist[0], j.wrist[1] + 0.03, j.wrist[2]], 0.045, 0.05, creases(0.005, 26, 0.1, 0.6)), bone: FORE[i], k: 0.012 },
+      {
+        d: limb(j.elbow, [j.wrist[0], j.wrist[1] + 0.03, j.wrist[2]], 0.045, 0.05, creases(0.005, 26, 0.1, 0.6)),
+        bone: FORE[i],
+        k: 0.012,
+      },
       ...hand(s, i, j.wrist, 'skin'),
     ]),
     // A short working coat, crossed in front, and the sash that shuts it.
@@ -185,17 +201,30 @@ function porter() {
       k: 0.012,
     },
     {
-      d: rough(ring([0, 0.555, 0.004], 0.092, 0.034, 0, 0.84), (x, y, z) => 0.0028 * sin((y + x * 0.15) * 190 + z * 12)),
+      d: rough(
+        ring([0, 0.555, 0.004], 0.092, 0.034, 0, 0.84),
+        (x, y, z) => 0.0028 * sin((y + x * 0.15) * 190 + z * 12),
+      ),
       look: 'trim',
       bone: HIPS,
       k: 0.004,
     },
     { d: slab([0, 0.56, -0.115], [0.05, 0.04, 0.02], 0.014), look: 'trim', bone: HIPS, k: 0.008 },
     ...both((s) => [
-      { d: limb([s * 0.02, 0.53, -0.125], [s * 0.05, 0.4, -0.13], 0.018, 0.022), look: 'trim', bone: HIPS, sway: 0.5, k: 0.006 },
+      {
+        d: limb([s * 0.02, 0.53, -0.125], [s * 0.05, 0.4, -0.13], 0.018, 0.022),
+        look: 'trim',
+        bone: HIPS,
+        sway: 0.5,
+        k: 0.006,
+      },
     ]),
     {
-      d: cut(rough(straw, (x, y, z) => -rows(x, y, z) * 1.0), (x, y, z) => Math.max(abs(x) - mix(0.1, 0.02, step(0.46, 0.84, y)), 0.02 - z), 0.012),
+      d: cut(
+        rough(straw, (x, y, z) => -rows(x, y, z) * 1.0),
+        (x, y, z) => Math.max(abs(x) - mix(0.1, 0.02, step(0.46, 0.84, y)), 0.02 - z),
+        0.012,
+      ),
       look: 'metal',
       bone: spine,
       sway: (x, y) => coat(y, 0.78, 0.46, 0.35),
@@ -216,7 +245,14 @@ function porter() {
       k: 0.002,
     },
     { d: ring([0, 0.952, 0], 0.199, 0.0095), look: 'dark', bone: HEAD, k: 0.002 },
-    ...both((s) => [{ d: limb([s * 0.064, 0.95, 0.012], [s * 0.022, 0.848, 0.034], 0.006, 0.006), look: 'trim', bone: HEAD, k: 0.002 }]),
+    ...both((s) => [
+      {
+        d: limb([s * 0.064, 0.95, 0.012], [s * 0.022, 0.848, 0.034], 0.006, 0.006),
+        look: 'trim',
+        bone: HEAD,
+        k: 0.002,
+      },
+    ]),
   ];
 }
 
@@ -240,10 +276,30 @@ function commuter() {
       ...(s > 0
         ? [
             { d: limb(j.shoulder, j.elbow, 0.05, 0.043, creases(0.0055, 32, 0.3, 0.9)), bone: ARM[i], k: 0.03 },
-            { d: limb(j.elbow, [j.wrist[0], j.wrist[1] + 0.012, j.wrist[2]], 0.042, 0.037, creases(0.005, 30, 0.1, 0.7)), bone: FORE[i], k: 0.012 },
+            {
+              d: limb(
+                j.elbow,
+                [j.wrist[0], j.wrist[1] + 0.012, j.wrist[2]],
+                0.042,
+                0.037,
+                creases(0.005, 30, 0.1, 0.7),
+              ),
+              bone: FORE[i],
+              k: 0.012,
+            },
             ...hand(s, i, j.wrist, 'skin'),
-            { d: slab([j.wrist[0] + 0.004, 0.325, j.wrist[2] + 0.02], [0.02, 0.062, 0.092], 0.012), look: 'dark', bone: FORE[i], k: 0.002 },
-            { d: ring([j.wrist[0] + 0.004, 0.395, j.wrist[2] + 0.02], 0.022, 0.006, Math.PI / 2), look: 'metal', bone: FORE[i], k: 0.002 },
+            {
+              d: slab([j.wrist[0] + 0.004, 0.325, j.wrist[2] + 0.02], [0.02, 0.062, 0.092], 0.012),
+              look: 'dark',
+              bone: FORE[i],
+              k: 0.002,
+            },
+            {
+              d: ring([j.wrist[0] + 0.004, 0.395, j.wrist[2] + 0.02], 0.022, 0.006, Math.PI / 2),
+              look: 'metal',
+              bone: FORE[i],
+              k: 0.002,
+            },
           ]
         : [
             { d: limb(j.shoulder, lift.e, 0.05, 0.043, creases(0.0055, 32, 0.4, 0.9)), bone: CHEST, k: 0.03 },
@@ -256,7 +312,8 @@ function commuter() {
         drape({
           top: 0.835,
           foot: 0.21,
-          wide: (h) => mix(0.148, 0.112, step(0, 0.5, h)) - 0.012 * exp(-(((h - 0.54) / 0.1) ** 2)) - 0.04 * step(0.86, 1, h),
+          wide: (h) =>
+            mix(0.148, 0.112, step(0, 0.5, h)) - 0.012 * exp(-(((h - 0.54) / 0.1) ** 2)) - 0.04 * step(0.86, 1, h),
           deep: (h) => mix(0.138, 0.086, step(0, 0.52, h)) - 0.012 * step(0.9, 1, h),
           fold: (h) => mix(0.017, 0.003, step(0, 0.6, h)),
           count: 8,
@@ -279,12 +336,21 @@ function commuter() {
       { d: ball([s * 0.026, 0.605, 0.082], [0.007, 0.007, 0.006]), look: 'dark', bone: CHEST, k: 0.001 },
     ]),
     {
-      d: rough(ring([0, 0.842, 0.004], 0.052, 0.026, 0.12, 1.08), (x, y, z) => 0.004 * sin((y + x * 0.35) * 170 + z * 30)),
+      d: rough(
+        ring([0, 0.842, 0.004], 0.052, 0.026, 0.12, 1.08),
+        (x, y, z) => 0.004 * sin((y + x * 0.35) * 170 + z * 30),
+      ),
       look: 'trim',
       bone: CHEST,
       k: 0.008,
     },
-    { d: limb([0.03, 0.82, 0.075], [0.044, 0.66, 0.098], 0.021, 0.024, (t, q) => 0.003 * sin(q * 3 + t * 8)), look: 'trim', bone: CHEST, sway: 0.35, k: 0.008 },
+    {
+      d: limb([0.03, 0.82, 0.075], [0.044, 0.66, 0.098], 0.021, 0.024, (t, q) => 0.003 * sin(q * 3 + t * 8)),
+      look: 'trim',
+      bone: CHEST,
+      sway: 0.35,
+      k: 0.008,
+    },
     ...face(),
     {
       d: rough(
@@ -327,18 +393,38 @@ function courier() {
       slack: 0.6,
     }),
     hood = rough(
-      join(0.05, ball([0, 0.925, -0.012], [0.08, 0.092, 0.092]), ball([0, 0.852, -0.01], [0.08, 0.05, 0.075]), limb([0, 0.985, 0.03], [0, 0.985, 0.078], 0.03, 0.02)),
+      join(
+        0.05,
+        ball([0, 0.925, -0.012], [0.08, 0.092, 0.092]),
+        ball([0, 0.852, -0.01], [0.08, 0.05, 0.075]),
+        limb([0, 0.985, 0.03], [0, 0.985, 0.078], 0.03, 0.02),
+      ),
       (x, y, z) => 0.0028 * sin(z * 85 + y * 50),
     );
   return [
     ...both((s, i, j) => [
       ...trousers(s, i, j, 0.94),
       ...wellies(s, i, j.ankle, 'trim'),
-      { d: limb(j.shoulder, j.elbow, 0.046, 0.041, creases(0.0055, 32, 0.3, 0.9)), look: 'dark', bone: ARM[i], k: 0.02 },
-      { d: limb(j.elbow, [j.wrist[0], j.wrist[1] + 0.012, j.wrist[2]], 0.04, 0.033, creases(0.005, 30, 0.1, 0.7)), look: 'dark', bone: FORE[i], k: 0.012 },
+      {
+        d: limb(j.shoulder, j.elbow, 0.046, 0.041, creases(0.0055, 32, 0.3, 0.9)),
+        look: 'dark',
+        bone: ARM[i],
+        k: 0.02,
+      },
+      {
+        d: limb(j.elbow, [j.wrist[0], j.wrist[1] + 0.012, j.wrist[2]], 0.04, 0.033, creases(0.005, 30, 0.1, 0.7)),
+        look: 'dark',
+        bone: FORE[i],
+        k: 0.012,
+      },
       ...hand(s, i, j.wrist, 'dark'),
     ]),
-    { d: join(0.06, ball([0, 0.53, 0], [0.1, 0.09, 0.08]), ball([0, 0.7, 0], [0.105, 0.13, 0.08])), look: 'dark', bone: spine, k: 0.02 },
+    {
+      d: join(0.06, ball([0, 0.53, 0], [0.1, 0.09, 0.08]), ball([0, 0.7, 0], [0.105, 0.13, 0.08])),
+      look: 'dark',
+      bone: spine,
+      k: 0.02,
+    },
     { d: cape, bone: spine, sway: (x, y) => coat(y, 0.8, 0.36, 0.8), k: 0.004 },
     {
       d: (x, y, z) => Math.max(cape(x, y, z) - 0.0025, abs(y - 0.425) - 0.012),
@@ -350,7 +436,11 @@ function courier() {
     ...face(),
     { d: ball([0, 0.878, 0.031], [0.045, 0.034, 0.05]), look: 'trim', bone: HEAD, k: 0.003 },
     {
-      d: cut(cut(hood, ball([0, 0.91, 0.02], [0.062, 0.078, 0.082]), 0.004), ball([0, 0.905, 0.115], [0.058, 0.078, 0.066]), 0.008),
+      d: cut(
+        cut(hood, ball([0, 0.91, 0.02], [0.062, 0.078, 0.082]), 0.004),
+        ball([0, 0.905, 0.115], [0.058, 0.078, 0.066]),
+        0.008,
+      ),
       bone: HEAD,
       k: 0.005,
     },
@@ -358,20 +448,22 @@ function courier() {
     { d: slab([0, 0.68, -0.205], [0.112, 0.128, 0.082], 0.016), look: 'trim', bone: CHEST, k: 0.003 },
     { d: slab([0, 0.785, -0.205], [0.116, 0.01, 0.086], 0.008), look: 'dark', bone: CHEST, k: 0.002 },
     { d: slab([0, 0.67, -0.29], [0.052, 0.018, 0.005], 0.003), look: 'light', bone: CHEST, k: 0.001 },
-    ...both((s) => [{ d: slab([s * 0.062, 0.76, 0.0], [0.013, 0.1, 0.095], 0.03), look: 'dark', bone: CHEST, k: 0.002 }]),
+    ...both((s) => [
+      { d: slab([s * 0.062, 0.76, 0.0], [0.013, 0.1, 0.095], 0.03), look: 'dark', bone: CHEST, k: 0.002 },
+    ]),
   ];
 }
 
 /** name: the shapes, the space they fill, the size of the smallest detail in the full and the light version, and what to add last. */
 export const models = {
   'shigoto-visitor': [visitor(), body, 0.0084, 0.0145, aerial],
-  'shigoto-porter': [porter(), { ...body, lo: [-0.29, -0.02, -0.28], hi: [0.29, 1.1, 0.28] }, 0.0112, 0.028],
+  'shigoto-porter': [porter(), { ...body, lo: [-0.29, -0.02, -0.28], hi: [0.29, 1.1, 0.28] }, 0.0112, 0.021],
   'shigoto-commuter': [
     commuter(),
     { ...body, lo: [-0.42, -0.02, -0.33], hi: [0.32, 1.3, 0.42] },
     0.0112,
-    0.028,
+    0.021,
     (m) => umbrella.forEach((part) => cord(m, ...part)),
   ],
-  'shigoto-courier': [courier(), { ...body, lo: [-0.27, -0.02, -0.32] }, 0.0112, 0.028],
+  'shigoto-courier': [courier(), { ...body, lo: [-0.27, -0.02, -0.32] }, 0.0112, 0.021],
 };

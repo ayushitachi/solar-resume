@@ -751,7 +751,7 @@ export class City extends Realm {
           this.fit.lantern(x + k * SPAN, y, z + s, 0.8, C('#ffb060'));
           life.hang(V(x + k * SPAN, y, z + s), 0.1);
           life.light(x + k * SPAN, y - 0.4, z + s, 1.3);
-          this.pools.push({ x: x + k * SPAN, z: z + s * 1.4, r: 6, color: C('#ff9a4a'), power: 1.6 });
+          this.pools.push({ x: x + k * SPAN, z: z + s * 1.4, r: 6, color: C('#ff9a4a'), power: 0.7 });
         }
       }
     }

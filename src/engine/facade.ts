@@ -48,13 +48,13 @@ float shape(vec2 s, float h){
 /** Shelves full of things, on a wall. */
 vec3 stock(vec2 w, vec3 wall, float high, float h, float light, float fine){
   vec2 cell = vec2(w.x * 4.2, w.y * 2.1), i = floor(cell), f = fract(cell); vec3 k = hash33(vec3(i, h * 50.)), kind = hash33(vec3(floor(i.x / 3.), i.y, h * 9.)); float item = fine * step(.10, f.x) * step(f.x, .88) * step(.08, f.y) * step(f.y, .35 + .5 * k.x) * step(w.y, high * .74) * step(.08, k.z);
-  vec3 c = mix(wall * (w.y < high * .74 ? .40 : 1.), (.08 + .75 * mix(k, kind, .7) * vec3(1., .72, .56)) * light, item); return mix(c, wall * 1.15, step(f.y, .07) * step(w.y, high * .76) * fine);
+  vec3 c = mix(wall * (w.y < high * .74 ? .40 : 1.), (.05 + .56 * mix(k, kind, .6) * vec3(1., .72, .56)) * light, item); return mix(c, wall * 1.15, step(f.y, .07) * step(w.y, high * .76) * fine);
 }
 /** Look into a room through a point q on its window. Everything is in metres: size of the room, R the way we look, z inward. */
 vec3 room(vec2 q, vec3 R, vec3 size, float h, vec3 lamp, bool shop, float fine){
   vec3 o = vec3(q, 0.), far = (vec3(R.x > 0. ? size.x : 0., R.y > 0. ? size.y : 0., size.z) - o) / (R + vec3(1e-5)); float t = min(min(far.x, far.y), far.z); vec3 p = o + R * t, c;
-  vec3 paint = mix(vec3(.52, .38, .26), vec3(.38, .40, .39), fract(h * 17.)), mid = p - vec3(size.x * .5, size.y * .86, size.z * .5); float light = 1. / (.55 + .20 * dot(mid, mid)), trade = fract(h * 37.); bool full = shop ? trade < .62 : fract(h * 29.) > .55;
-  if (t == far.y && R.y > 0.){ float tube = smoothstep(.16, .10, abs(p.x - size.x * .5)) * step(.6, fract(p.z * .62 + .2)); c = paint * .45 * light + (shop && trade > .62 ? 0. : tube * 3.2); }
+  vec3 paint = mix(vec3(.52, .38, .26), vec3(.38, .40, .39), fract(h * 17.)), mid = p - vec3(size.x * .5, size.y * .86, size.z * .5); float light = 1. / (.55 + .20 * dot(mid, mid)), trade = fract(h * 37.); bool full = shop ? trade < .42 : fract(h * 29.) > .55;
+  if (t == far.y && R.y > 0.){ float tube = smoothstep(.16, .10, abs(p.x - size.x * .5)) * step(.6, fract(p.z * .62 + .2)); c = paint * .45 * light + (shop && trade > .42 ? 0. : tube * 3.2); }
   else if (t == far.y) c = mix(vec3(.17, .10, .06), vec3(.15, .14, .14), step(.5, fract(h * 5.))) * light * (.8 + .4 * step(.5, fract(p.x * 2.)));
   else if (t == far.z){ c = paint * light; vec2 w = p.xy; if (full || (shop && w.y > 1.1)) c = stock(w * (full ? 1. : 1.7), c, size.y, h, light, fine);
     else { vec2 f = abs(w - vec2(size.x * (.3 + .4 * fract(h * 7.)), 1.75)); c = mix(c, vec3(.10, .13, .16) * light * 1.4, step(f.x, .42) * step(f.y, .30)); c *= 1. - .5 * step(max(f.x - .46, f.y - .34), 0.) * step(0., max(f.x - .42, f.y - .30)); } }
@@ -64,7 +64,7 @@ vec3 room(vec2 q, vec3 R, vec3 size, float h, vec3 lamp, bool shop, float fine){
     float t3 = size.z * .56 / max(R.z, .02); if (t3 < t){ // whoever serves, behind a counter, under small lamps
       vec2 s = q + R.xy * t3; float who = clamp(shape(s - vec2(size.x * (.3 + .4 * fract(h * 23.)), .12), .9), 0., 1.); c = mix(c, (.05 + .16 * hash33(vec3(h * 91., 1., 2.))) * vec3(1.1, .9, .8), who * .95);
       if (trade > .3){ float slat = .75 + .25 * step(.12, fract(s.x * 5.)); c = mix(c, vec3(.20, .105, .055) * slat * (.5 + .4 * s.y), step(s.y, 1.02)); c = mix(c, vec3(.75, .52, .32), smoothstep(.05, .03, abs(s.y - 1.04))); }
-      if (trade > .62){ vec2 l = vec2(abs(fract(s.x / .85) - .5) * .85, s.y - 2.34); float bulb = length(l * vec2(1., 1.2)); c += vec3(1., .62, .30) * (smoothstep(.17, .13, bulb) * 2.6 + .10 / (.10 + bulb * bulb * 3.)); } }
+      if (trade > .42){ vec2 l = vec2(abs(fract(s.x / .85) - .5) * .85, s.y - 2.34); float bulb = length(l * vec2(1., 1.2)); c += vec3(1., .62, .30) * (smoothstep(.17, .13, bulb) * 2.6 + .10 / (.10 + bulb * bulb * 3.)); } }
     float t2 = size.z * .26 / max(R.z, .02); if (t2 < t && fract(h * 61.) > .45){ vec2 s = q + R.xy * t2; float who = clamp(shape(s - vec2(size.x * (.22 + .56 * fract(h * 41.)), 0.), .9), 0., 1.); c = mix(c, (.03 + .14 * hash33(vec3(h * 71., 4., 2.))) * (.5 + .5 * smoothstep(.2, 1.6, s.y)), who * .96); }
   } else { float t2 = size.z * .42 / max(R.z, .02); if (t2 < t){ vec2 s = q + R.xy * t2; c *= 1. - .84 * clamp(shape(s - vec2(size.x * (.25 + .5 * fract(h * 41.)), 0.), fract(h * 61.)), 0., 1.); } }
   return c * lamp;

@@ -431,6 +431,11 @@ function cherry(seed: number, many: number, big = 0.03, twigs = 0) {
           [rod(from, mid, r, r * 0.8, twigs ? 4 : 6), BARK],
           [rod(mid, to, r * 0.8, r * 0.55, twigs ? 4 : 6), BARK],
         );
+      if (depth > 1 && !twigs)
+        out.push(
+          [ball(r * 0.8, r * 0.8, r * 0.8, mid.x, mid.y, mid.z, 7), BARK],
+          [ball(r * 0.62, r * 0.62, r * 0.62, to.x, to.y, to.z, 7), BARK],
+        );
       if (depth < 2) tips.push(mid, to);
       if (!depth) return;
       const n = depth > 2 ? 3 : 2 + Math.round(R());
@@ -585,7 +590,7 @@ export function arch(span: number, high: number) {
       lay = (g: THREE.BufferGeometry, drop: number, z = 0): THREE.BufferGeometry =>
         g.rotateZ(tilt).translate((p.x + q.x) / 2, (p.y + q.y) / 2 - drop, z),
       L = p.distanceTo(q);
-    for (let k = 0; k < 3; k++) out.push([lay(box(L / 3 - 0.035, 0.12, 5.2, (k - 1) * (L / 3)), 0.06), SKIN]);
+    for (let k = 0; k < 3; k++) out.push([lay(box(L / 3 - 0.07, 0.12, 5.2, (k - 1) * (L / 3)), 0.06), SKIN]);
     for (const s of [2.2, 0, -2.2]) out.push([lay(box(L + 0.05, 0.42, 0.28), 0.34, s), BODY]);
     for (const s of [2.5, -2.5]) {
       out.push([rod(V(p.x, p.y + 1.12, s), V(q.x, q.y + 1.12, s), 0.075, 0.075, 7), BODY]);

@@ -18,7 +18,7 @@ vec3 settling(){ return yearly(vec3(.120, .105, .050), vec3(.210, .110, .045), v
 /** Light from everywhere but the Sun. It falls through leaves from above and comes back dim from the ground. */
 vec3 ambient(vec3 n){
   float side = .5 + .5 * dot(normalize(n + vec3(0., .001, 0.)), normalize(vec3(uSunDir.x, 0., uSunDir.z)));
-  vec3 above = yearly(vec3(.640, .820, .690), vec3(.860, .740, .740), vec3(.330, .420, .610), vec3(.440, .545, .490)), below = yearly(vec3(.215, .255, .120), vec3(.450, .240, .110), vec3(.230, .275, .370), vec3(.130, .160, .075));
+  vec3 above = yearly(vec3(.850, 1.03, .800), vec3(1.05, .900, .860), vec3(.330, .420, .610), vec3(.440, .545, .490)), below = yearly(vec3(.280, .330, .155), vec3(.540, .290, .135), vec3(.230, .275, .370), vec3(.130, .160, .075));
   return mix(mix(below, above, smoothstep(-.8, .8, n.y)), yearly(vec3(.95, .92, .52), vec3(1.15, .80, .48), vec3(.46, .45, .54), vec3(.62, .60, .42)), side * side * .42);
 }
 /** How much of the Sun reaches a point that is up metres above the ground. */
@@ -85,7 +85,7 @@ void main(){
   float d = (1. - k.y) * 3.2 + (mid.r - .5) * .5, root = 0., split1 = 0.;
   if (k.y > .3){ root = smoothstep(.50, .34, d + (grain.r - .5) * .12); float ridge = texture2D(uDetail, vec2(k.z * .035, d * .9)).r; split1 = smoothstep(.055, .01, abs(ridge - .5)); a = mix(a, mix(vec3(.050, .036, .027), vec3(.170, .122, .086), ridge) * (.7 + .6 * grain.g), root * (1. - white * .4)); n.xz += (texture2D(uDetail, vec2(k.z * .05, d * 1.3)).ba - .5) * root * 1.4; a *= 1. - .45 * smoothstep(.30, .0, abs(d - .55)) * near; }
   float shore = smoothstep(.9, -.6, here.x); a *= 1. - .55 * shore; n = normalize(n);
-  float sun = sunOn(vW, n0, dist, 0.), under = 1. - .42 * k.x; vec3 c = a * (SUNC * max(dot(n, uSunDir), 0.) * sun * here.w + ambient(n) * under * (.62 + .38 * mix(lie, 1., white)) + lamps(vW, 0.));
+  float sun = sunOn(vW, n0, dist, 0.), under = 1. - .28 * k.x; vec3 c = a * (SUNC * max(dot(n, uSunDir), 0.) * sun * here.w + ambient(n) * under * (.62 + .38 * mix(lie, 1., white)) + lamps(vW, 0.));
   float graze = pow(1. - clamp(dot(n, -rd), 0., 1.), 4.); c += a * SUNC * .22 * pow(max(dot(rd, uSunDir), 0.), 4.) * sun; c += haze(normalize(vec3(rd.x, .12, rd.z))) * graze * (.05 + .5 * shore) * under;
   if (white > .3 && dist < 45.){ vec2 cell = p * 17.; vec3 h = hash33(vec3(floor(cell), 1.)); c += step(.982, h.x) * smoothstep(.42, .1, length(fract(cell) - .5)) * pow(max(dot(reflect(rd, normalize(n + (h - .5) * 1.1)), uSunDir), 0.), 18.) * exp(-dist * .07) * (sun + .08) * vec3(16., 18., 22.); }
   if (k.y > .02){ float run = fract((k.z - uTime * 9.) / 52.), pulse = pow(max(run, 0.), 9.); c += vec3(1., .43, .09) * (root * split1 * (.10 + 2.6 * pulse) + exp(-max(d, 0.) * 1.6) * pulse * .42 * (1. - root * .5)); }
@@ -111,7 +111,7 @@ export const look: Look = {
   models: ['taito-gatherer', 'taito-forester', 'taito-lampkeeper', 'taito-reindeer'],
   visitor: {
     model: 'taito-explorer',
-    cloth: { tint: C('#55653a'), trim: C('#d9942b') },
+    cloth: { tint: C('#75874c'), trim: C('#d9942b') },
     defines: { WEAVE: '9.', ROUGH: '.8', DUSTY: '.45' },
   },
   film: { corner: 0.36, grain: 0.5, punch: 0.9 },

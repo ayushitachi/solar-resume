@@ -51,7 +51,7 @@ void main(){
         vec4 d = texture2D(uDetail, u * vec2(.5, 6.)), f = texture2D(uDetail, u * vec2(.35, 1.6) + .3); float line = smoothstep(.66, .78, d.r) * .8, scar = smoothstep(.70, .80, f.r) + smoothstep(3.2, .2, vUp + (f.r - .5) * 3.); a = mix(vec3(.60, .565, .50) * (.8 + .35 * f.g), vec3(.20, .15, .12), line * .7); a = mix(a, vec3(.035, .03, .028), clamp(scar, 0., 1.) * .92); bump = (d.ba - .5) * .7 * near;
       } else if (kind > 3.5){ vec4 d = texture2D(uDetail, vec2(vU.x * 2., y * .10) + vR.w), f = texture2D(uDetail, vec2(vU.x * 5., y * .22) + vR.w); a = mix(vec3(.085, .055, .036), vec3(.30, .205, .130), d.r * .55 + f.g * .45) * (.8 + .4 * vR.w); a *= mix(vec3(1.), vec3(.8, .84, .9), big); a *= 1. - .6 * smoothstep(.70, .76, texture2D(uDetail, vec2(vU.x * 3., y * .05) + vR.w * 3.).r); bump = vec2(f.b - .5, (f.a - .5) * .2) * 1.2 * near; }
       else {
-        float thick = kind > 2.5 ? .42 : .55; u *= kind > 2.5 ? vec2(1., .6) : vec2(1., 1.2); k = plates(u, 1., thick); k1 = plates(u + vec2(e, 0.), 1., thick); k2 = plates(u + vec2(0., e), 1., thick); bump = vec2(k - k1, k - k2) * 1.5 * exp(-dist * .018); vec4 f = texture2D(uDetail, u * vec2(4., 2.6));
+        float thick = kind > 2.5 ? .42 : .55; u *= kind > 2.5 ? vec2(1., .6) : vec2(1., 1.2); k = plates(u, 1., thick); if (dist < 70.){ k1 = plates(u + vec2(e, 0.), 1., thick); k2 = plates(u + vec2(0., e), 1., thick); bump = vec2(k - k1, k - k2) * 1.5 * smoothstep(70., 20., dist); } vec4 f = texture2D(uDetail, u * vec2(4., 2.6));
         a = mix(vec3(.030, .022, .018), mix(vec3(.150, .105, .078), vec3(.215, .175, .145), big), k * (.55 + .6 * f.g)); bump += (f.ba - .5) * .5 * near;
         if (kind < .5) a = mix(a, vec3(.40, .165, .066) * (.40 + .75 * k), smoothstep(.22, .52, vUp / 34. + (big - .5) * .2)); // a pine turns copper as it climbs
         a = mix(a, vec3(.27, .30, .225) * (.55 + .6 * f.g), smoothstep(.60, .78, mid) * .55 * k); // lichen
@@ -66,10 +66,10 @@ void main(){
     else { float r = length(vU), ringed = .5 + .5 * sin(r * 34. + texture2D(uDetail, vU * .3).r * 9.); a = mix(vec3(.20, .135, .080), vec3(.42, .300, .185), ringed * .6 + .2) * (.7 + .4 * vR.w); a = mix(a, vec3(.06, .042, .032), smoothstep(.86, .95, r)); }
     n = normalize(n + side * bump.x + over * bump.y);
     float hold = role == 0. ? (vK.y > 3.5 ? .25 : 1.) : role == 6. ? 1.25 : role == 7. ? .85 : role == 2. ? .28 : .12, foot = role == 0. && vK.y < 3.5 ? smoothstep(vK.y > 2.5 ? 11. : 2.6, 0., vUp + (mid - .5) * 6.) * (.35 + .65 * smoothstep(.5, -.7, dot(n, normalize(vec3(uSunDir.x, 0., uSunDir.z))))) : 0.; // moss likes the foot of a tree, on the side away from the Sun
-    float moss = clamp(settled(n, mid, .35, .85) + foot * smoothstep(.25, .6, mid), 0., 1.) * hold; vec4 f = texture2D(uDetail, (abs(n.y) > .5 ? vW.xz : vec2(vW.x - vW.z, vW.y)) * 1.7); a = mix(a, blend(seasonsAt(vW.xz), vec3(.085, .125, .026), vec3(.120, .115, .030), vec3(.060, .078, .040), vec3(.115, .165, .035)) * (.55 + .9 * f.g), clamp(moss, 0., .94)); n = normalize(n + vec3(f.b - .5, 0., f.a - .5) * moss * .9 * near);
+    float moss = clamp(settled(n, mid, .35, .85) + foot * smoothstep(.25, .6, mid), 0., 1.) * hold; if (moss > .01){ vec4 f = texture2D(uDetail, (abs(n.y) > .5 ? vW.xz : vec2(vW.x - vW.z, vW.y)) * 1.7); a = mix(a, blend(seasonsAt(vW.xz), vec3(.085, .125, .026), vec3(.120, .115, .030), vec3(.060, .078, .040), vec3(.115, .165, .035)) * (.55 + .9 * f.g), clamp(moss, 0., .94)); n = normalize(n + vec3(f.b - .5, 0., f.a - .5) * moss * .9 * near); }
     float white = snow * smoothstep(.22, .50, n.y + (mid - .5) * .55 + .34 * dot(n.xz, WIND) * step(role, .5)); a = mix(a, vec3(.70, .77, .90), white);
     float s = sunOn(vW, n, dist, vUp), lit = max(dot(n, uSunDir), 0.) * s, foots = role == 0. ? mix(.45, 1., smoothstep(-.3, 2.2, vUp)) : 1.;
-    c = a * (SUNC * lit + ambient(n) * (.3 + .7 * open) * foots) + a * lamps(vW, vUp); vec3 r = reflect(rd, n); float graze = pow(max(1. + dot(n, rd), 0.), 4.); c += haze(normalize(vec3(r.x, abs(r.y) + .05, r.z))) * (graze * .22 + shine * .25) * open * foots;
+    c = a * (SUNC * lit + ambient(n) * (.3 + .7 * open) * foots) + (vUp < 14. ? a * lamps(vW, vUp) : vec3(0.)); vec3 r = reflect(rd, n); float graze = pow(max(1. + dot(n, rd), 0.), 4.); float glint = graze * .22 + shine * .25; if (glint > .004) c += haze(normalize(vec3(r.x, abs(r.y) + .05, r.z))) * glint * open * foots;
 #ifdef GIANTS
     if (role == 0. && vK.y > 2.5 && vK.y < 3.5){ float k = plates(vec2(vU.x, y * .16) * vec2(1., .6), 1., .42), rise = pow(.5 + .5 * sin(y * .16 - uTime * .8 + vK.w * 9.), 4.); c += vec3(1., .40, .07) * pow(max(1. - k, 0.), 8.) * rise * .42 * smoothstep(60., 6., vUp) * (1. - moss); } // sap rises in the splits
 #endif
@@ -119,6 +119,8 @@ export class Stand {
   private kinds: { geometry: THREE.InstancedBufferGeometry; buffers: THREE.InstancedBufferAttribute[] }[] = [];
   private data: Float32Array;
   private balls: THREE.Sphere[];
+  private away: Float32Array;
+  private order: Uint16Array;
   private near: number;
   private far: number;
   private then = new THREE.Vector3(1e9);
@@ -133,6 +135,8 @@ export class Stand {
     { span = 0.6, near = 90, far = 1e9, grows = false, fixed = false, shadow = true, defines = {} }: Making = {},
   ) {
     const n = list.length;
+    this.away = new Float32Array(n);
+    this.order = Uint16Array.from({ length: n }, (_, i) => i);
     this.near = near;
     this.far = far;
     this.shades = shadow && !!ground.shadows;
@@ -232,12 +236,14 @@ export class Stand {
           o += size;
         });
       };
-    for (let i = 0; i < balls.length; i++) {
-      const ball = balls[i],
-        away = Math.hypot(ball.center.x - eye.x, ball.center.z - eye.z);
-      if (away > this.far) continue;
+    // The nearest are drawn first, and hide most of what is behind them before any time is spent on it.
+    balls.forEach(({ center }, i) => (this.away[i] = Math.hypot(center.x - eye.x, center.z - eye.z)));
+    this.order.sort((a, b) => this.away[a] - this.away[b]);
+    for (const i of this.order) {
+      const away = this.away[i];
+      if (away > this.far) break;
       if (this.shades && away < 330) put(2, i);
-      if (away < ball.radius || view.intersectsSphere(ball)) put(away < close ? 0 : 1, i);
+      if (away < balls[i].radius || view.intersectsSphere(balls[i])) put(away < close ? 0 : 1, i);
     }
     kinds.forEach(({ geometry, buffers }, k) => {
       geometry.instanceCount = many[k];

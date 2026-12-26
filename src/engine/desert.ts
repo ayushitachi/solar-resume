@@ -254,8 +254,19 @@ export class Desert extends Realm {
       list.forEach(([x, z, h, turn], i) => f.set(i, x, -0.03 * h, z, turn, 0, h, 0));
       this.still.push(f);
       this.standing.push([f, list.map(([x, z, h, turn]) => [x, z, h, turn])]);
+      return f;
     };
-    fixed('cairn', 34, stones, { WEAVE: '1.7', ROUGH: '1.5' });
+    const piles = fixed('cairn', 34, stones, { WEAVE: '1.7', ROUGH: '1.5' });
+    stones.forEach(([x, z, h, turn, { tint }], i) =>
+      this.props.push({
+        x,
+        z,
+        r: h * 0.3,
+        h,
+        tint,
+        hide: (gone) => piles.set(i, x, this.height(x, z) - 0.04 * h, z, turn, 0, gone ? 0 : h, 0),
+      }),
+    );
     fixed(
       'tent',
       70,

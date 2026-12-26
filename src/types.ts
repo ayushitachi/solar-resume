@@ -32,10 +32,7 @@ export interface Place {
   folk: Folk[];
   title?: string;
   stats?: Stat[];
-  /** Left out on a shared coast, where the places are the landmarks. */
-  spots?: Spot[];
-  /** Fixed positions for the landmarks: x, z and the height of the top. */
-  at?: Triple[];
+  spots: Spot[];
   links?: Link[];
 }
 
@@ -49,8 +46,6 @@ export interface World {
   lead: string;
   custom?: { word: string; means: string; text: string };
   places?: Place[];
-  /** All the places stand on one coast. */
-  shared?: boolean;
   hero?: boolean;
   stats?: Stat[];
   links?: Link[];

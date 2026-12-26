@@ -26,7 +26,7 @@ export const WORLDS: World[] = [
     topic: 'Work',
     word: 'Japanese, 仕事: work',
     color: '#ffc27a',
-    lead: 'A world that never switches off. Two cities, one for each team I have built with.',
+    lead: 'A world that never switches off. One city on two sides of a river: the capital for one team I have built with, the harbour town for the other.',
     custom: {
       word: 'Otsukaresama',
       means: 'Japanese: thank you for your hard work',
@@ -135,26 +135,26 @@ export const WORLDS: World[] = [
     topic: 'Skills',
     word: 'Finnish: skill',
     color: '#8fe0c0',
-    lead: 'Skills grow like crystals here. Each country is one kind of craft.',
+    lead: 'One forest goes right round this world. Every giant tree in it is a skill, and each kind of craft has a season of its own. In Finland anyone may walk in any forest, so go where you like.',
     custom: {
       word: 'Talkoot',
       means: 'Finnish: neighbours working together, for no pay',
-      text: 'No one raises a crystal alone. A crowd gathers, works, eats together and goes home.',
+      text: 'No one tends a giant alone. A crowd gathers, works, eats together by the fire and goes home.',
     },
     places: [
       {
         key: 'interface',
         name: 'Interface',
-        kind: 'Country',
+        kind: 'Where it is summer',
         lat: 22,
         lon: -30,
         size: 0.46,
-        tint: '#6fd3ff',
+        tint: '#9be07a',
         folk: [
           {
             name: 'Aino',
             at: 2,
-            role: 'crystal keeper',
+            role: 'tree keeper',
             says: 'That one is TypeScript. It is stubborn while it grows, and then it holds everything up.',
           },
           {
@@ -164,7 +164,7 @@ export const WORLDS: World[] = [
             says: 'Ayush knows Angular from both sides: living in it, and moving a city out of it.',
           },
         ],
-        lead: 'Everything a person sees and touches.',
+        lead: 'Everything a person sees and touches. Follow the light along the roots: that is a page, passing every tree it needs on its way to someone’s screen.',
         spots: [
           {
             name: 'Next.js',
@@ -181,17 +181,17 @@ export const WORLDS: World[] = [
       {
         key: 'services',
         name: 'Services',
-        kind: 'Country',
+        kind: 'Where it is autumn',
         lat: 24,
         lon: 30,
         size: 0.42,
-        tint: '#ffc56b',
+        tint: '#ff9d4a',
         folk: [
           {
             name: 'Helmi',
             at: 0,
             role: 'night listener',
-            says: 'Put your ear to Node.js. Those are the live terminals in Droplet, still talking.',
+            says: 'Put your ear to the bark of Node.js. Those are the live terminals in Droplet, still talking.',
           },
           {
             name: 'Onni',
@@ -200,7 +200,7 @@ export const WORLDS: World[] = [
             says: 'Blog stories arrive from Strapi in every shape. GraphQL sends them on in one.',
           },
         ],
-        lead: 'What answers when the interface asks.',
+        lead: 'What answers when the interface asks. The light in these roots is a question, on its way to whoever knows the answer.',
         spots: [
           { name: 'Node.js', text: 'Runs the live terminals in Droplet.' },
           { name: 'Express' },
@@ -212,11 +212,11 @@ export const WORLDS: World[] = [
       {
         key: 'platform',
         name: 'Platform',
-        kind: 'Country',
+        kind: 'Where it is winter',
         lat: -24,
-        lon: -22,
+        lon: 32,
         size: 0.44,
-        tint: '#ff8f7a',
+        tint: '#a9c8ff',
         folk: [
           {
             name: 'Veikko',
@@ -228,10 +228,10 @@ export const WORLDS: World[] = [
             name: 'Lumi',
             at: 2,
             role: 'joiner',
-            says: 'Module Federation. Separate crystals, and you cannot see the seam.',
+            says: 'Module Federation. Separate trees above the snow, and one root below it.',
           },
         ],
-        lead: 'How the work gets built, split and shipped.',
+        lead: 'How the work gets built, split and shipped. Nothing here stops for the snow: the light in the roots is a release, going out.',
         spots: [
           { name: 'Docker', text: 'Isolates every Droplet workspace, and halved deployment failures at FeedAnts.' },
           { name: 'Kubernetes', text: 'Runs the Droplet workspaces.' },
@@ -243,16 +243,16 @@ export const WORLDS: World[] = [
       {
         key: 'measurement',
         name: 'Measurement',
-        kind: 'Country',
+        kind: 'Where it is spring',
         lat: -20,
-        lon: 36,
+        lon: -28,
         size: 0.34,
-        tint: '#b9e86f',
+        tint: '#e4f08a',
         folk: [
           {
             name: 'Taimi',
             role: 'counter',
-            says: 'Before the towers, clicks fell like snow and nobody counted them. Now each one leaves a mark.',
+            says: 'Clicks used to fall like petals, and nobody counted them. Now each one leaves a mark.',
           },
           {
             name: 'Ilmari',
@@ -260,7 +260,7 @@ export const WORLDS: World[] = [
             says: 'Ayush once found a crack inside the instrument itself. Ask on Afrek about the Fault Line.',
           },
         ],
-        lead: 'Knowing what happened, and why.',
+        lead: 'Knowing what happened, and why. The light in the roots is one click, and here it is counted before it is gone.',
         spots: [
           { name: 'Tag Manager', text: 'One half of the tracking architecture I designed from scratch.' },
           { name: 'Mixpanel', text: 'The other half. I know its SDK well enough to have found a bug in it.' },
@@ -395,11 +395,6 @@ export const WORLDS: World[] = [
           },
         ],
         lead: 'The ads were running with no way to see what they did. I designed the tracking from scratch. Each pulse is a click on its way through it.',
-        at: [
-          [15, -52, 15],
-          [38, -96, 21],
-          [17, -158, 33],
-        ],
         spots: [
           { name: 'Ad click', text: 'Every dollar starts here. Before this, the trail also ended here.' },
           { name: 'Tag Manager', text: 'Google Tag Manager catches the click and the campaign behind it.' },
@@ -473,7 +468,7 @@ export const WORLDS: World[] = [
     topic: 'Education',
     word: 'Quechua: to learn, to know',
     color: '#b9d6ff',
-    lead: 'The coldest, quietest world, and the first one I lived on.',
+    lead: 'A mountain above the clouds, in four great steps. Each step is a year of study, and work began on the third.',
     custom: {
       word: 'Khipu',
       means: 'Quechua: a knot, and the knotted cords that kept records',
@@ -511,13 +506,12 @@ export const WORLDS: World[] = [
     topic: 'Contact',
     word: 'Māori: to talk, a conversation',
     color: '#f2c9b8',
-    lead: 'Three lighthouses, always lit. Pick the one you like to talk through.',
+    lead: 'A still sea in a cave full of glow-worms, with three lighthouses, always lit. Pick the one you like to talk through.',
     custom: {
       word: 'Manaakitanga',
       means: 'Māori: hospitality, looking after your guests',
       text: 'There is a fire at the foot of every light, and a place kept beside it for whoever lands.',
     },
-    shared: true, // all three places stand on the same coast
     links: [
       ['Email Ayush', 'mailto:ayushc010@gmail.com'],
       ['LinkedIn', 'https://www.linkedin.com/in/ayush-choudhary-779a6b21b/'],
@@ -540,6 +534,7 @@ export const WORLDS: World[] = [
           },
         ],
         lead: 'The quickest way to reach me.',
+        spots: [{ name: 'The first light' }],
         links: [['Email Ayush', 'mailto:ayushc010@gmail.com']],
       },
       {
@@ -554,6 +549,7 @@ export const WORLDS: World[] = [
           { name: 'Tama', role: 'boat pilot', says: 'Most who land here come about work. You are welcome either way.' },
         ],
         lead: 'For work, and for people we both know.',
+        spots: [{ name: 'The blue light' }],
         links: [['Open LinkedIn', 'https://www.linkedin.com/in/ayush-choudhary-779a6b21b/']],
       },
       {
@@ -568,6 +564,7 @@ export const WORLDS: World[] = [
           { name: 'Maia', role: 'storyteller', says: 'Every story here is written in code. Read as many as you like.' },
         ],
         lead: 'Where the code is.',
+        spots: [{ name: 'The red light' }],
         links: [['Open GitHub', 'https://github.com/ayushitachi']],
       },
     ],

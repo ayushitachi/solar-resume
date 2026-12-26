@@ -21,33 +21,64 @@ npm run format
 
 ## How it is put together
 
-| Path                     | What it holds                                                                    |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| `index.html`             | The page and the full resume                                                     |
-| `src/content/`           | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`) |
-| `src/engine/boot.ts`     | Runs first. Handles the resume, and loads the 3D part separately                 |
-| `src/engine/main.ts`     | Scene, camera, travel, panels, controls and the frame loop                       |
-| `src/engine/physics.ts`  | Gravity. Planets, comets and the ship all move by it                             |
-| `src/engine/worlds.ts`   | Paints the globes on the graphics card                                           |
-| `src/engine/ground.ts`   | The landscapes, with their people and animals in `life.ts`                       |
-| `src/engine/ship.ts`     | The ship and its autopilot                                                       |
-| `src/engine/inside.ts`   | What is inside the black hole: its story, strings and beings                     |
-| `src/engine/deep.ts`     | How the inside of the black hole looks                                           |
-| `src/engine/log.ts`      | The discovery log and its stamps                                                 |
-| `src/engine/sound.ts`    | Music and effects                                                                |
-| `src/engine/timeline.ts` | The living timeline: the date, its slider and its words                          |
-| `src/engine/beyond.ts`   | The look of the second system, through the black hole                            |
-| `src/engine/visitors.ts` | Visitor stars, and the form to leave one                                         |
-| `src/engine/rare.ts`     | Rare events: a supernova, a whale and a lost signal                              |
-| `server/`                | Keeps visitor stars, and lets their owner approve them                           |
-| `src/engine/jobs.ts`     | Spreads heavy work over many frames                                              |
-| `src/engine/pace.ts`     | Picks a drawing resolution the device can keep up with                           |
+| Path                                                                            | What it holds                                                                    |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `index.html`                                                                    | The page and the full resume                                                     |
+| `src/content/`                                                                  | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`) |
+| `src/engine/boot.ts`                                                            | Runs first. Handles the resume, and loads the 3D part separately                 |
+| `src/engine/main.ts`                                                            | Scene, camera, travel, panels, controls and the frame loop                       |
+| `src/engine/physics.ts`                                                         | Gravity. Planets, comets and the ship all move by it                             |
+| `src/engine/worlds.ts`                                                          | Paints the globes on the graphics card                                           |
+| `src/engine/ground.ts`                                                          | The landscapes, with their people and animals in `life.ts`                       |
+| `src/engine/realm.ts`                                                           | What every landscape has in common                                               |
+| `src/engine/city.ts`, `forest.ts`, `sea.ts`, `desert.ts`, `peaks.ts`, `cave.ts` | The six landscapes of the first system                                           |
+| `src/engine/song.ts`, `reef.ts`, `reel.ts`                                      | The three landscapes of the second system                                        |
+| `src/engine/ride.ts`                                                            | What a ride is. `worm.ts`, `sail.ts` and `flyer.ts` hold the rides themselves    |
+| `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                             |
+| `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                       |
+| `src/engine/trailmap.ts`                                                        | The small round map in the corner                                                |
+| `src/engine/models.ts`                                                          | Shapes that people, animals and houses are built from                            |
+| `src/engine/ship.ts`                                                            | The ship and its autopilot                                                       |
+| `src/engine/inside.ts`                                                          | What is inside the black hole: its story, strings and beings                     |
+| `src/engine/deep.ts`                                                            | How the inside of the black hole looks                                           |
+| `src/engine/log.ts`                                                             | The discovery log and its stamps                                                 |
+| `src/engine/sound.ts`                                                           | Music and effects                                                                |
+| `src/engine/timeline.ts`                                                        | The living timeline: the date, its slider and its words                          |
+| `src/engine/beyond.ts`                                                          | The look of the second system, through the black hole                            |
+| `src/engine/visitors.ts`                                                        | Visitor stars, and the form to leave one                                         |
+| `src/engine/rare.ts`                                                            | Rare events: a supernova, a whale and a lost signal                              |
+| `server/`                                                                       | Keeps visitor stars, and lets their owner approve them                           |
+| `src/engine/jobs.ts`                                                            | Spreads heavy work over many frames                                              |
+| `src/engine/pace.ts`                                                            | Picks a drawing resolution the device can keep up with                           |
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
 
 Dates for the timeline are in `src/content/timeline.ts`, the second system's words are in `src/content/beyond.ts` and the
 hidden messages are in `src/content/events.ts`. A fact with an empty answer is
 left out of the page.
+
+## Exploring a world
+
+Every world is one open landscape, on both sides of the black hole, and each has its own way to get about.
+
+| World   | What it is                           | Ride                    |
+| ------- | ------------------------------------ | ----------------------- |
+| Shigoto | A city at night                      | A paper crane           |
+| Taito   | A forest with four seasons           | None, it is for walking |
+| Srishti | A sea that pours into an abyss       | A sailing ship          |
+| Afrek   | Dunes and pillars                    | A sand worm             |
+| Yachay  | A terraced mountain above the clouds | A condor                |
+| Kōrero  | A glow-worm cave                     | A rowing boat           |
+| Wimbo   | A plain that plays notes             | A spinning record       |
+| Taith   | A coral reef                         | A manta ray             |
+| Eiga    | An open-air cinema on a silver moon  | A dragon                |
+
+Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around. E gets on and off where that is possible. A
+click on the ground goes there. On a phone, drag on the left to move and on the right to look. The buttons for each place
+still go straight to it.
+
+To add one, extend `Realm`, give it a layout and the shape of its ground in GLSL, and add it to the lists by world number in
+`ground.ts` and `life.ts`.
 
 ## Visitor stars
 

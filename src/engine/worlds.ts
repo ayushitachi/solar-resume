@@ -78,18 +78,18 @@ void paint(vec3 n, out vec3 c, out float glow, out float water){
   c = mix(sea, c, land); water = 1. - land;
 }
 #elif KIND == 1
-float height(vec3 n){ vec3 a = cells(n * 5.5 + (fbm7(n * 4.) - .5) * .5), b = cells(n * 17.); return a.z * .55 + b.z * .20 + smoothstep(.10, 0., a.y - a.x) * -.35 + fbm7(n * 26.) * .10; }
+float lakes(vec3 n){ return smoothstep(.635, .665, fbm7(n * 4.2 + 21.)); }
+float height(vec3 n){ return (ridged(n * 3.4 + 2.) * .34 + fbm7(n * 34.) * .22 + vnoise(n * 95.) * .10) * (1. - lakes(n)); }
 void paint(vec3 n, out vec3 c, out float glow, out float water){
-  Site s = site(n, .75); vec3 a = cells(n * 5.5 + (fbm7(n * 4.) - .5) * .5), b = cells(n * 17.), d = cells(n * 48.);
-  float inC = shore(s.d), f = fbm7(n * 14.);
-  vec3 rock = mix(vec3(.055, .060, .075), vec3(.17, .175, .20), f) * (.7 + .7 * a.z);
-  vec3 gem = mix(s.tint * s.tint, vec3(1.), .10) * (.20 + .55 * a.z + .35 * b.z) * (.75 + .5 * f);
-  gem = mix(gem, vec3(.85, .92, 1.) * .8, smoothstep(.82, .98, b.z) * .7);
-  c = mix(rock, gem, inC);
-  float crack = smoothstep(.040, 0., a.y - a.x) + smoothstep(.05, 0., b.y - b.x) * .22 + smoothstep(.08, 0., d.y - d.x) * .10;
-  float border = smoothstep(.030, .010, s.gap) * inC;
-  glow = clamp(crack * (inC * .50 + .04) + border * .45 + smoothstep(.93, 1., d.z) * inC * .5, 0., 1.);
-  c *= 1. - .6 * smoothstep(.09, 0., a.y - a.x); water = inC * .35;
+  // Forest from pole to pole, and a season in each country.
+  Site s = site(n, .9); float inC = shore(s.d), f = fbm7(n * 16.), crowns = vnoise(n * 95.) * .6 + vnoise(n * 210.) * .4, lake = lakes(n);
+  vec3 wild = mix(vec3(.016, .050, .030), vec3(.060, .125, .050), f), leaf = s.tint * s.tint; float snow = smoothstep(.0, .12, s.tint.b - s.tint.g);
+  vec3 wood = mix(leaf * .22, leaf * .85, smoothstep(.25, .75, crowns * .6 + f * .4)); wood = mix(wood, mix(vec3(.10, .15, .20), vec3(.80, .86, .95), smoothstep(.30, .60, crowns * .4 + f * .6)), snow);
+  c = mix(wild, wood, smoothstep(.05, -.10, s.d)) * (.55 + .75 * crowns); c = mix(c, vec3(.80, .86, .94) * (.6 + .5 * f), smoothstep(.84, .95, abs(n.y) + (f - .5) * .25));
+  c = mix(c, vec3(.008, .040, .055), lake);
+  // Light runs along the roots between the giants.
+  vec3 k = cells(n * 9. + (fbm7(n * 6.) - .5) * .8); float root = smoothstep(.045, 0., k.y - k.x), giant = smoothstep(.13, .02, k.x);
+  glow = clamp((root * .42 * smoothstep(.35, .6, vnoise(n * 22.)) + giant * .9) * inC * (1. - lake), 0., 1.); water = lake;
 }
 #elif KIND == 2
 float ring(float a, float r, float w){ return smoothstep(w, 0., abs(a - r)); }

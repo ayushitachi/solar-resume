@@ -397,7 +397,7 @@ export class Crowd {
       p.gait += ((go ? 1 : 0) - p.gait) * Math.min(1, dt * 6);
       p.stride += (dt * p.speed * 2.5) / (p.size * 0.5);
       p.turn += Math.atan2(Math.sin(want - p.turn), Math.cos(want - p.turn)) * Math.min(1, dt * 5);
-      p.y = p.up ?? f.height(p.x, p.z);
+      p.y = p.up ?? f.stand(p.x, p.z);
       troupe.set(i, p.x, p.y, p.z, p.turn, p.stride, p.gait, pose, p.size);
       this.shades.set(shade, p.x, p.y, p.z, p.size * 0.3);
     };

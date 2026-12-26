@@ -232,6 +232,7 @@ export class Walker {
       const v = this.speed * dt,
         from = { x: this.at.x, z: this.at.z },
         p = { x: from.x + Math.sin(this.turn) * v, z: from.z + Math.cos(this.turn) * v };
+      ride?.pull?.(p, dt);
       this.clear(p);
       const no = (x: number, z: number) => (ride ? ride.blocked(x, z) : this.realm.wet(x, z));
       if (no(p.x, p.z)) {
@@ -286,7 +287,12 @@ export class Walker {
     const far = (ride ? ride.back : 8.6) * (tall ? 1.22 : 1) + run * (ride ? 5 : 1.6),
       cos = Math.cos(this.pitch),
       dir = new THREE.Vector3(-Math.sin(this.yaw) * cos, Math.sin(this.pitch), -Math.cos(this.yaw) * cos),
-      head = new THREE.Vector3(feet.x, this.lift + SIZE * 1.12, feet.z);
+      aside = ride?.aside ?? 0,
+      head = new THREE.Vector3(
+        feet.x - Math.cos(this.yaw) * aside,
+        this.lift + SIZE * 1.12,
+        feet.z + Math.sin(this.yaw) * aside,
+      );
     let clear = far;
     for (let d = 1.2; d <= far; d += 0.4)
       if (this.realm.solids.inside(head.x + dir.x * d, head.z + dir.z * d, 0.35)) {

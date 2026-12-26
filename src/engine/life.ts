@@ -5,7 +5,6 @@ import type { Folk, Triple, View } from '../types';
 import type { Ground } from './ground';
 import {
   ant,
-  ball,
   BODY,
   beast,
   bird,
@@ -14,9 +13,7 @@ import {
   build,
   C,
   house,
-  lathe,
   LIGHT,
-  lotus,
   type Piece,
   person,
   rod,
@@ -144,7 +141,7 @@ void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: number][] = [
   ['vec3(.30, .17, .09)', 'vec3(.80, .54, .34)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 0],
   ['(sunlight() * .9 * lit(vW.xz))', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
-  ['vec3(2.4, 1.6, 1.0)', 'vec3(.12, .15, .16)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
+  ['vec3(3.2, 2.1, 1.35)', 'vec3(.26, .27, .30)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],
   ['vec3(.65, .78, 1.0)', 'vec3(.30, .30, .36)', 'vec3(.46, .30, .22)', 'vec3(1., .62, .28)', 1],
   ['vec3(3.2, 1.9, 1.2)', 'vec3(.13, .10, .11)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 3],
@@ -214,7 +211,7 @@ export class Life {
     this.lamp = [C('#ffb45e'), C('#ffb866'), C('#ffbe5c'), C('#ff9a48'), C('#ffb968'), C('#ffae62')][ground.biome];
     this.many = ground.high ? 1 : 0.45;
     if (ground.realm) ground.realm.furnish(this);
-    else [this.city, this.sea, this.heights, this.shore][[0, 0, 1, 1, 2, 3][ground.biome]].call(this, folk);
+    else [this.city, this.heights, this.shore][Math.max(0, ground.biome - 3)].call(this, folk);
     if (ground.shards) {
       // small crystals give way too
       const { aA, aB } = ground.shards.geometry.attributes;
@@ -650,115 +647,6 @@ export class Life {
     this.add(person('shigoto'), out);
     this.birds(12, 20, -95, 40, town ? 34 : 62, 1.5, C('#e8e2da'));
     this.motes(0, town ? 200 : 420);
-  }
-
-  // Srishti. Everything floats: boats, lamps set down on the water, lotuses. And something very large lives below.
-  private sea(folk: Folk[]) {
-    const g = this.ground,
-      R = this.R,
-      S = g.spots,
-      boats: Being[] = [],
-      lamps: Being[] = [],
-      flowers: Being[] = [],
-      crew: Being[] = [],
-      robes = ['#b5472f', '#d08a2c', '#7c2f55', '#e6d8bd', '#2f6f78'],
-      looks = () => this.dress(robes, ['#f0c25a', '#e9e2d0', '#c23f4a']);
-    folk.forEach((f, i) => {
-      const k = f.at ?? i % S.length,
-        s = S[k],
-        side = g.views[k + 1].eye.x > s.x ? -1 : 1,
-        x = s.x + side * 6.5,
-        z = s.z + 5;
-      boats.push({
-        keep: true,
-        at: [x, z],
-        y: 0.1,
-        fixed: 1,
-        size: 4.2,
-        turn: side * -1.1,
-        tint: C('#5a2f1a'),
-        trim: C('#8a5230'),
-      });
-      this.speaker(i, x, 0.9, z, 2.7, k + 1, crew, looks());
-    });
-    for (let i = 0; i < this.n(20); i++) {
-      const x = R() * 130 - 40,
-        z = -26 - R() * 130,
-        t = R() * 6.283,
-        far = 60;
-      if (S.some((s) => Math.hypot(s.x - x, s.z - z) < 16)) continue;
-      boats.push({
-        at: [x, z],
-        to: [x + Math.sin(t) * far, z + Math.cos(t) * far * 0.5],
-        speed: 1.6 + R() * 1.4,
-        size: 4.4 + R() * 1.6,
-        y: -0.2,
-        tint: C(this.pick(['#5a2f1a', '#3d2a22', '#7a4524'])),
-        trim: C(this.pick(robes)),
-        lamp: { o: [0, 2.9, 3.6], size: 3.4 },
-      });
-    }
-    for (let i = 0; i < this.n(300); i++) {
-      const s = this.pick(S),
-        a = R() * 6.283,
-        r = i % 3 ? 9 + R() ** 0.6 * 30 : 20 + R() * 90,
-        x = s.x + Math.cos(a) * r,
-        z = s.z + Math.sin(a) * r * 0.8;
-      lamps.push({ at: [x, z], y: 0.02, size: 0.75, tint: C('#8a4a26'), lamp: { o: [0, 0.38, 0], size: 1.9 } });
-    }
-    for (let i = 0; i < this.n(110); i++) {
-      const s = this.pick(S),
-        a = R() * 6.283,
-        r = 7.5 + R() * 13;
-      flowers.push({
-        at: [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r],
-        y: 0.04,
-        size: 1.8 + R() * 1.5,
-        turn: R() * 6,
-        tint: C(this.pick(['#ff9fc0', '#ffd3df', '#f7f1ff'])),
-        trim: C('#1f5a3c'),
-      });
-    }
-    this.add(
-      boat(true),
-      boats.filter((b) => b.to),
-      2,
-    );
-    this.add(
-      boat(false),
-      boats.filter((b) => !b.to),
-    );
-    this.add(
-      build(
-        [
-          lathe(
-            [
-              [0, 0],
-              [0.3, 0.04],
-              [0.42, 0.2],
-              [0.34, 0.16],
-              [0, 0.1],
-            ],
-            10,
-          ),
-          BODY,
-        ],
-        [ball(0.07, 0.16, 0.07, 0, 0.32, 0, 7), LIGHT],
-      ),
-      lamps,
-    );
-    this.add(lotus(), flowers);
-    this.add(person('srishti'), crew);
-    this.add(
-      whale(),
-      [
-        { at: [-6, -128], to: [44, -150], way: 3, phase: 0.8, size: 15, y: 12, tint: C('#27424f') },
-        { at: [66, -78], to: [30, -122], way: 3, phase: 0.28, size: 10, y: 8.5, tint: C('#2d4a58') },
-        { at: [20, -190], to: [84, -176], way: 3, phase: 0.52, size: 18, y: 14, tint: C('#223a46') },
-      ],
-      3,
-    );
-    this.birds(26, 22, -84, 34, 17, 1.6, C('#f0ece4'));
   }
 
   // Yachay. What is learned is tied into cords that hang between the crystals, and runners carry it on.

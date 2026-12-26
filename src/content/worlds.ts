@@ -271,6 +271,7 @@ export const WORLDS: World[] = [
   },
   {
     key: 'srishti',
+    open: true,
     name: 'Srishti',
     topic: 'Projects',
     word: 'Sanskrit, सृष्टि: creation',

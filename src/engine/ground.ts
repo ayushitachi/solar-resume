@@ -9,6 +9,7 @@ import { Walker } from './walker';
 import { FOREST, FOREST_FLOOR, Forest, LEVEL, layout } from './forest';
 import { DESERT, DESERT_FLOOR, Desert, dunes } from './desert';
 import type { Layout, Realm } from './realm';
+import { Sea, SEA_FLOOR, SEA_GLSL, water } from './sea';
 
 const MAX = 7;
 const SUN: Triple[] = [
@@ -19,7 +20,7 @@ const SUN: Triple[] = [
   [0.42, 0.1, -0.9],
   [0.34, 0.075, -0.94],
 ];
-const FOG = [0.0052, 0.0062, 0.0034, 0.004, 0.0024, 0.0034];
+const FOG = [0.0052, 0.0062, 0.002, 0.004, 0.0024, 0.0034];
 
 const LAND =
   NOISE +
@@ -31,6 +32,7 @@ float ridge(float x){
 }
 ${FOREST}
 ${DESERT}
+${SEA_GLSL}
 float river(float z){ return -34. + sin(z * .021 + uSeed) * 16. + sin(z * .009) * 22.; }
 float raw(vec2 p){
 #if BIOME == 0
@@ -38,7 +40,7 @@ float raw(vec2 p){
 #elif BIOME == 1
   return woodland(p);
 #elif BIOME == 2
-  float t = uTime; return sin(p.x * .11 + t * .8 + p.y * .05) * .55 + sin(p.y * .16 - t * 1.05 + p.x * .07) * .42 + sin(p.x * .31 + p.y * .23 + t * 1.6) * .16 + (vnoise(vec3(p * .22, t * .35)) - .5) * .8;
+  return tide(p);
 #elif BIOME == 3
   return dunes(p);
 #elif BIOME == 4
@@ -94,8 +96,8 @@ vec3 haze(vec3 d){
   c = mix(c, yearly(vec3(.03, .17, .23), vec3(.13, .11, .24), vec3(.03, .06, .20), vec3(.07, .26, .50)), smoothstep(.18, .85, up));
   c += sunlight() * (pow(s, 5.) * .075 + pow(s, 40.) * .20) * yearly(vec3(1.3), vec3(1.2), vec3(.7), vec3(.7));
 #elif BIOME == 2
-  c = mix(vec3(.30, .40, .40), vec3(.040, .165, .250), smoothstep(0., .20, up)); c = mix(c, vec3(.006, .030, .075), smoothstep(.10, .75, up));
-  c += vec3(1., .66, .36) * (pow(max(s, 0.), 7.) * .26 + pow(max(s, 0.), 60.) * .7) * mix(vec3(1.), uTintA, .4);
+  c = mix(mix(vec3(.13, .30, .40), vec3(.92, .40, .22), smoothstep(-.7, 1., dot(d, uSunDir))), vec3(.105, .225, .37), smoothstep(0., .24, up)); c = mix(c, vec3(.016, .060, .185), smoothstep(.12, .75, up));
+  c += vec3(1., .62, .34) * (pow(s, 7.) * .13 + pow(s, 50.) * .5);
 #elif BIOME == 3
   c = mix(vec3(.80, .40, .185), vec3(.34, .165, .10), smoothstep(0., .22, up)); c = mix(c, vec3(.085, .052, .050), smoothstep(.12, .75, up));
   c += vec3(1., .52, .20) * (pow(max(s, 0.), 5.) * .26 + pow(max(s, 0.), 40.) * .55); c *= mix(vec3(1.), uTintA * 1.25, .30);
@@ -118,8 +120,11 @@ vec3 heavenIn(vec3 d, float steps){
   vec2 q = d.xz / (up + .16) * .8 + uTime * .004; float b = vnoise(vec3(q, 3.)) * .62 + vnoise(vec3(q * 2.7, 6.)) * .38; c = mix(c, haze(vec3(0., .02, -1.)) * 1.15 + sunlight() * .10, smoothstep(.50, .78, b) * smoothstep(.05, .30, up) * .55);
   c += sunlight() * smoothstep(.9988, .9994, s) * 3.;
 #elif BIOME == 2
-  float b = fbm(vec3(d.xz / (d.y + .12) * .55 + uTime * .006, 3.)); c = mix(c, vec3(.95, .70, .52) * .46, smoothstep(.50, .78, b) * smoothstep(.02, .20, up) * .65);
-  c += vec3(1., .80, .52) * smoothstep(.9991, .9995, s) * 14.; c = disc(c, d, normalize(vec3(-.02, .30, -.93)), .055, vec3(.8, .95, 1.), .55, vec3(.8, .1, -.2));
+  // Towers of cloud along the horizon, lit from the side of the sun, with thin ones above.
+  vec2 far = d.xz / max(length(d.xz), .001); float pile = vnoise(vec3(far * 2.3, 4.)) * .30 + vnoise(vec3(far * 6., 7.)) * .10, puff = fbm(vec3(far * 9., d.y * 15. - uTime * .006)), body = smoothstep(.0, .07, pile - up - .16 + (puff - .5) * .26) * smoothstep(-.02, .03, d.y);
+  float glow = .5 + .5 * dot(far, normalize(uSunDir.xz)), light = smoothstep(.35, .75, puff + (up - pile * .5) * 1.1); c = mix(c, mix(vec3(.13, .16, .29), mix(vec3(.62, .40, .44), vec3(1.15, .60, .34), glow), light), body * .86);
+  float thin = vnoise(vec3(d.xz / (up + .14) * vec2(.7, 1.9) + uTime * .008, 3.)) * .6 + vnoise(vec3(d.xz / (up + .14) * vec2(1.9, 5.), 8.)) * .4; c = mix(c, vec3(.95, .52, .42), smoothstep(.52, .82, thin) * smoothstep(.10, .34, up) * .42 * (1. - body));
+  c += vec3(1., .80, .52) * smoothstep(.9991, .9995, s) * 14. * (1. - body); c = disc(c, d, normalize(vec3(-.55, .40, -.70)), .13, vec3(.85, .92, 1.), .42 * (1. - body), vec3(.8, .1, -.2));
 #elif BIOME == 3
   c = disc(c, d, normalize(vec3(.17, .30, -.92)), .150, vec3(1., .74, .54) * 1.7, .62, uSunDir + vec3(.55, .75, .15)); c = disc(c, d, normalize(vec3(.585, .43, -.80)), .040, vec3(1., .74, .54) * 1.7, .5, uSunDir + vec3(.55, .75, .15));
   c += vec3(1., .74, .42) * smoothstep(.99935, .99965, s) * 16. + vec3(1., .55, .22) * pow(max(s, 0.), 700.) * 2.4;
@@ -169,6 +174,7 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
 ${FOREST_FLOOR}
 ${DESERT_FLOOR}
+${SEA_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -209,10 +215,7 @@ void main(){
 #elif BIOME == 1
   c = forestFloor(p, n, rd, h0, light, close, dist);
 #elif BIOME == 2
-  float nf = close; n = normalize(n + vec3(vnoise(vec3(p * 1.6, uTime)) - .5, 0., vnoise(vec3(p * 1.6, uTime + 9.)) - .5) * (.10 + .28 * nf)); float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 5.);
-  vec3 deep = mix(vec3(.004, .055, .075), vec3(.015, .20, .21), smoothstep(-.9, 1.1, h0)); c = mix(deep, mirror(rd, n), clamp(fr, 0., 1.));
-  c += vec3(1., .76, .48) * pow(max(dot(reflect(rd, n), uSunDir), 0.), 260.) * 4. + uTintA * vec3(.10, .26, .24) * smoothstep(.55, 1.5, h0) * .5;
-  for (int i = 0; i < COUNT; i++){ float d = distance(p, uSpots[i].xy), w = sin(d * 1.1 - uTime * 3.) * exp(-d * .10); c += uTintA * (max(w, 0.) * .16 + .55 * exp(-d * d * .018)); }
+  c = swell(p, n, rd, h0, close, dist);
 #elif BIOME == 3
   float tone = vnoise(vec3(p * .05, 2.)) * .6 + vnoise(vec3(p * 7., 2.)) * .4; vec3 sand = mix(vec3(.50, .195, .070), vec3(.72, .345, .135), tone) * mix(vec3(1.), uTintA * 1.2, .25);
   c = sand * (light * vec3(1., .72, .44) * 5.6 + vec3(.115, .062, .050) * (.55 + .45 * n.y)); c += sand * vec3(.9, .42, .2) * pow(max(dot(rd, uSunDir), 0.), 4.) * .28 * (1. - n.y * .5);
@@ -271,7 +274,7 @@ void main(){
   float c = cos(aA.w), s = sin(aA.w); mat3 R = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec3 q = position * aB.xyz, m = normal / aB.xyz;
 #if THING == 2
   float w = uTime * 1.6 + aB.w * 30.; vec3 k = normalize(position); float bulge = sin(k.y * 4. + w) * .045 + sin(k.x * 5. - w * 1.2) * .035; q *= 1. + bulge; m = normalize(m + vec3(cos(k.x * 5. - w * 1.2) * .16, -cos(k.y * 4. + w) * .16, 0.));
-  vec3 at = aA.xyz; at.y += sin(uTime * .7 + aB.w * 20.) * aB.x * .12; if (aB.x < 2.){ float rise = fract(uTime * (.018 + .03 * aB.w) + aB.w * 7.); at.y = mix(-2., 58., rise); q *= smoothstep(0., .1, rise) * smoothstep(1., .8, rise); }
+  vec3 at = aA.xyz; at.y += sin(uTime * .7 + aB.w * 20.) * aB.x * .12; if (aB.x < 2.){ float rise = fract(uTime * (.018 + .03 * aB.w) + aB.w * 7.); at.y = mix(-130., 190., rise); q *= smoothstep(0., .1, rise) * smoothstep(1., .8, rise); }
 #elif THING == 1
   float lean = (aB.w - .5) * .5; q.x += q.y * lean * step(aB.w, .97); vec3 at = aA.xyz; at.y += max(land(aA.xz), -1.) - aB.y * .06;
 #else
@@ -305,8 +308,8 @@ void main(){
   vec3 b = fwidth(fn); c += mix(vTint, vec3(1.), .5) * smoothstep(.05, .5, length(b)) * .5;
 #elif THING == 2
   // A drop: the whole sky, upside down, inside it.
-  float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = heaven(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
-  c = mix(inside * mix(vec3(1.), vTint, .35) * .95 + vTint * vec3(.02, .06, .07), heaven(normalize(r)), fr); float big = step(2., vS.x), core = pow(max(dot(n, -rd), 0.), 26.);
+  float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = haze(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
+  c = mix(inside * mix(vec3(1.), vTint, .35) * .95 + vTint * vec3(.02, .06, .07), haze(normalize(r)), fr); float big = step(2., vS.x), core = pow(max(dot(n, -rd), 0.), 26.);
   c += vTint * big * core * (.9 + .5 * sin(uTime * 2.4 + vS.w * 9.)); c += vec3(1., .9, .8) * pow(max(dot(reflect(rd, n), uSunDir), 0.), 180.) * 8.;
 #elif THING == 3
   // A standing slab with a strip of light near its top.
@@ -406,6 +409,8 @@ export class Ground {
   views: View[];
   tops: THREE.Vector3[];
   life: Life;
+  /** The people here who have something to say. */
+  folk: Folk[];
   eye: THREE.Vector3;
   aim: THREE.Vector3;
   /** A view that takes over from the landmarks, as when listening to someone. */
@@ -434,10 +439,11 @@ export class Ground {
     seed = seed * 7919 + 77;
     this.high = high;
     this.town = small;
+    this.folk = folk;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = FOG[biome];
-    if (countries) this.plot = biome === 3 ? dunes() : layout(countries);
+    if (countries) this.plot = [layout, layout, water, dunes, layout, layout][biome](countries);
     this.spots = spots.map((s, i) => {
       if (this.plot) return this.plot.spots[i];
       if (s.at) return { x: s.at[0], z: s.at[1], top: s.at[2] };
@@ -692,23 +698,7 @@ export class Ground {
   }
 
   private drops() {
-    const R = this.random,
-      things = this.spots.map((s, i): Thing => ({
-        at: [s.x, s.top - 7.6, s.z],
-        size: [6.2, 6.6, 6.2],
-        tone: i / 9,
-        tint: this.colours[i % this.colours.length],
-      }));
-    for (let i = 0; i < (this.high ? 320 : 120); i++) {
-      const r = 0.18 + R() ** 4 * 1.5;
-      things.push({
-        at: [(R() - 0.5) * 230 + 12, 0, -R() * 230 + 4],
-        size: [r, r * 1.08, r],
-        tone: R(),
-        tint: this.colours[0],
-      });
-    }
-    this.add(new THREE.SphereGeometry(1, 48, 32), things, 2);
+    this.realm = new Sea(this, LAND);
   }
 
   private sands() {

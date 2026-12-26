@@ -14,6 +14,7 @@ import { Trailmap } from './trailmap';
 import { Score } from './sound';
 import { Ship, RATE } from './ship';
 import { Inside } from './inside';
+import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
 import { Pace } from './pace';
 import { voyageLog as log } from './log';
@@ -831,7 +832,7 @@ const score = new Score();
 function setMode(mode: string) {
   document.body.dataset.mode = mode;
   score.scene(mode);
-  score.surround(mode === 'ground' ? state.mode : null);
+  score.surround(mode === 'ground' ? state.mode : mode === 'inside' ? 'inside' : null);
 }
 const state = {
   mode: 'loading',
@@ -865,7 +866,7 @@ const surface = { on: false, drop: 0, busy: false, ending: false, ground: null a
 /** The ground we are standing on. Only for use while there is one. */
 const underfoot = () => surface.ground!;
 const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
-const inner = { on: false, world: null as Inside | null, last: null as number | null }; // inside the black hole
+const inner = { on: false, world: null as Inside | null, last: null as { x: number; y: number } | null }; // inside the black hole
 /** What is in the hole. Only for use once it has been entered. */
 const insides = () => inner.world!;
 const plunge = { k: 0, run: null as ReturnType<typeof animate> | null };
@@ -2248,7 +2249,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (film.on) return;
   canvas.setPointerCapture(e.pointerId);
   if (inner.on) {
-    inner.last = e.clientX;
+    inner.last = { x: e.clientX, y: e.clientY };
     return pluckNear(e);
   }
   if (walker()) return walker()!.press(e);
@@ -2277,9 +2278,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (film.on) return;
   if (inner.on) {
     if (inner.last !== null)
-      for (const key of insides().crossed(inner.last, e.clientX))
-        pluck(key, clamp(Math.abs(e.clientX - inner.last) / 40, 0.35, 1), 1 - e.clientY / innerHeight);
-    inner.last = e.clientX;
+      for (const key of insides().crossed(inner.last, { x: e.clientX, y: e.clientY }))
+        pluck(key, clamp(Math.abs(e.clientX - inner.last.x) / 40, 0.35, 1), insides().along(key, e.clientY));
+    inner.last = { x: e.clientX, y: e.clientY };
+    insides().look((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2);
     return;
   }
   if (walker()) return walker()!.drag(e);
@@ -2811,8 +2813,36 @@ function showStamp(w: World) {
       ease: 'inQuart',
     });
 }
+/** Words and sounds for what happens inside. */
+const insideHooks = {
+  say(title: string | null, line: string | null) {
+    if (title !== null) $('insideTitle').textContent = title;
+    if (line !== null) $('insideLine').textContent = line;
+  },
+  sing: (note: number, side: number) => score.voice(note, side),
+  surface: (note: number) => score.surface(note),
+  open: () => score.open(),
+  cue(key: string | null) {
+    $('strings')
+      .querySelectorAll('button')
+      .forEach((b, i) => b.classList.toggle('next', insides().keys[i] === key));
+  },
+};
+/** Fit the inside to the screen, and put each name under its string. */
+function fitInside() {
+  const { world } = inner;
+  if (!world) return;
+  const names = [...$('strings').querySelectorAll('button')],
+    tops = names.map((b) => b.getBoundingClientRect().top).filter((y) => y > 0);
+  world.resize(innerWidth, innerHeight, tops.length ? innerHeight - Math.min(...tops) : 212);
+  names.forEach((b, i) => {
+    b.style.left = `${world.x[i]}px`;
+  });
+}
+/** `?secret` in the address opens the inside without any stamps, for showing it to someone. */
+const shown = new URLSearchParams(location.search).has('secret');
 async function enterHole(fell?: boolean) {
-  if (!log.complete || surface.busy || inner.on) return;
+  if (!(log.complete || shown) || surface.busy || inner.on) return;
   if (state.mode === 'ship') {
     leaveShip();
     if (!fell) cutTo('overview');
@@ -2826,7 +2856,7 @@ async function enterHole(fell?: boolean) {
   closePanel();
   say('');
   score.muffle(2.6);
-  const inside = (inner.world ||= new Inside(WORLDS));
+  const inside = (inner.world ||= new Inside(WORLDS, insideHooks, reduced, small));
   const compiled = still ? null : within(8000, renderer.compileAsync(inside.scene, inside.camera));
   if (!reduced && !still) {
     document.body.classList.add('flying');
@@ -2839,7 +2869,6 @@ async function enterHole(fell?: boolean) {
   }
   await compiled;
   setPace('inside');
-  inside.resize(innerWidth, innerHeight);
   inner.on = true;
   inner.last = null;
   endPlunge();
@@ -2854,17 +2883,16 @@ async function enterHole(fell?: boolean) {
   document.body.classList.remove('flying');
   markNav('');
   $('strings').replaceChildren(
-    ...insides().keys.map((key, i) => {
+    ...insides().keys.map((key) => {
       const b = button('', world(key).name, () => pluck(key));
-      b.style.left = `${insides().x[i]}px`;
       b.style.setProperty('--tone', world(key).color);
       return b;
     }),
   );
-  $('insideLine').textContent = small
-    ? 'Each one left a string in here. Run a finger across them to play.'
-    : 'Each one left a string in here. Run across them to play, or press 1 to 6.';
+  insideHooks.say(STORY.arrive, small ? STORY.playTouch : STORY.play);
   $('inside').hidden = false;
+  fitInside();
+  inside.enter(log.complete ? log.order : inside.keys);
   surface.busy = false;
   if (reduced || still) {
     lens.fade = 0;
@@ -2876,19 +2904,19 @@ async function enterHole(fell?: boolean) {
       () => {
         if (inner.on) pluck(key, 0.5, 0.5, true);
       },
-      1500 + i * 240,
+      2300 + i * 240,
     );
 }
 function pluck(key: string, force = 0.9, at = 0.5, quiet?: boolean) {
   const i = insides().keys.indexOf(key),
-    s = insides().pluck(key, reduced ? 0.15 : force, at);
+    s = insides().pluck(key, reduced ? 0.15 : force, at, quiet);
   score.pluck(s.note, (i / 5) * 1.4 - 0.7, force);
-  if (!quiet) $('insideLine').textContent = s.line;
+  if (!quiet && insides().act !== 'answer') $('insideLine').textContent = s.line;
 }
 function pluckNear(e: PointerEvent) {
-  const d = insides().x.map((x) => Math.abs(x - e.clientX)),
-    i = d.indexOf(Math.min(...d));
-  if (d[i] < 40) pluck(insides().keys[i], 0.9, 1 - e.clientY / innerHeight);
+  const key = insides().near(e.clientX, e.clientY, small ? 34 : 40);
+  if (key) pluck(key, 0.9, insides().along(key, e.clientY));
+  else if (insides().touch(e.clientX, e.clientY)) score.drop((e.clientX / innerWidth) * 1.4 - 0.7);
 }
 function shutInside() {
   inner.on = false;
@@ -3187,6 +3215,7 @@ function enter(instant?: boolean) {
   }
   // One comet is already on its way in, on a long ellipse.
   addComet([96, 10, 58], [-3.1, -0.35, -0.55]);
+  if (shown) return enterHole(true);
   return go('overview', { seconds: 7.2, instant: !!instant });
 }
 $('enter').addEventListener('click', () => {
@@ -3249,13 +3278,7 @@ function resize() {
   controls.box = null;
   camera.aspect = w / h;
   if (surface.ground) surface.ground.camera.aspect = w / h;
-  if (inner.world) {
-    inner.world.resize(w, h);
-    const x = inner.world.x;
-    [...($('strings').children as HTMLCollectionOf<HTMLElement>)].forEach((b, i) => {
-      b.style.left = `${x[i]}px`;
-    });
-  }
+  if (inner.on) fitInside();
   chips.forEach((c) => {
     c.w = 0;
   });
@@ -3353,7 +3376,10 @@ function frame(dt: number) {
     canRead() && !past.on && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden]), dialog[open]'),
   );
   visitors.update(canRead() && !flight.on, pace.ratio);
-  if (inner.on) insides().update(dt);
+  if (inner.on) {
+    insides().pixels = innerHeight * pace.ratio;
+    insides().update(dt);
+  }
   if (surface.on) {
     const g = underfoot(),
       ease = 1 - Math.exp(-dt * 5);

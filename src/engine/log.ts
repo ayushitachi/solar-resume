@@ -64,6 +64,10 @@ export class Log {
   get size() {
     return Object.keys(this.found).length;
   }
+  /** The worlds in the order they were found. */
+  get order() {
+    return Object.keys(this.found);
+  }
   get complete() {
     return this.worlds.length > 0 && this.size >= this.worlds.length;
   }

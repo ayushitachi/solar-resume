@@ -1207,7 +1207,7 @@ a.enter:hover {
   inset: 0;
   pointer-events: none;
   text-align: center;
-  padding: 11vh var(--edge) 0;
+  padding: max(72px, 9vh) var(--edge) 0;
   text-shadow:
     0 0 20px #000,
     0 0 6px #000;
@@ -1217,11 +1217,12 @@ a.enter:hover {
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: linear-gradient(rgb(5 4 6 / 0.72), transparent 34%, transparent 58%, rgb(5 4 6 / 0.82) 78%);
+  background: linear-gradient(rgb(5 4 6 / 0.6), transparent 26%, transparent 66%, rgb(5 4 6 / 0.72) 86%);
 }
 #inside h2 {
-  font-size: clamp(32px, 4.4vw, 66px);
-  line-height: 1.05;
+  min-height: 1.1em;
+  font-size: clamp(26px, 2.7vw, 42px);
+  line-height: 1.1;
 }
 #insideLine {
   margin: 12px auto 0;
@@ -1242,6 +1243,13 @@ a.enter:hover {
     serif;
   color: color-mix(in srgb, var(--tone) 60%, #fff);
 }
+#strings .next {
+  color: #fff;
+  text-decoration: underline;
+  text-decoration-color: var(--tone);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 7px;
+}
 #inside .acts {
   position: absolute;
   left: var(--edge);
@@ -1256,6 +1264,25 @@ a.enter:hover {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #inside [role='status'] {
+    max-width: 30ch;
+    text-align: left;
+  }
+  #inside h2 {
+    font-size: 23px;
+  }
+  #insideLine {
+    margin-top: 6px;
+    font-size: 16px;
+  }
+  #inside #strings button {
+    bottom: 106px;
+  }
+  #inside .acts {
+    bottom: 62px;
+  }
 }
 [data-mode='inside'] #space {
   cursor: default;

@@ -58,6 +58,15 @@ const PLACE: Record<string, Surroundings> = {
   },
 };
 
+// Inside the black hole: a wide, slow breath, and glass a long way off.
+PLACE.inside = {
+  air: [
+    [180, 0.9, 0.2, 0.06, 0.9],
+    [1500, 3, 0.03, 0.045, 0.95],
+  ],
+  bell: { notes: [1175, 1397, 1760, 2349], every: 6, level: 0.009, ring: 4.5 },
+};
+
 type Band = [hz: number, width: number, level: number, rate: number, depth: number];
 interface Surroundings {
   air: Band[];
@@ -285,6 +294,121 @@ export class Score {
     g.connect(p);
     p.connect(this.tone);
     s.start();
+  }
+  /** One of the beings inside the black hole sings a note: a soft vowel, sliding up into tune, with a long tail. */
+  voice(note: number, side = 0, level = 0.13) {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx,
+      t = c.currentTime,
+      hz = 440 * 2 ** ((note - 57) / 12), // an octave above its string
+      out = c.createGain(),
+      pan = c.createStereoPanner(),
+      waver = c.createOscillator(),
+      depth = c.createGain();
+    pan.pan.value = side;
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(level, t + 0.16);
+    out.gain.setTargetAtTime(level * 0.55, t + 0.2, 0.3);
+    out.gain.setTargetAtTime(0, t + 0.75, 0.55);
+    waver.frequency.value = 5.1;
+    depth.gain.setValueAtTime(0, t);
+    depth.gain.linearRampToValueAtTime(16, t + 0.7); // hundredths of a semitone
+    waver.connect(depth);
+    waver.start(t);
+    waver.stop(t + 4);
+    for (const [times, part] of [
+      [1, 1],
+      [1.004, 0.6],
+      [2, 0.26],
+      [3, 0.09],
+      [0.5, 0.35],
+    ]) {
+      const o = c.createOscillator(),
+        g = c.createGain();
+      o.frequency.setValueAtTime(hz * times * 0.94, t);
+      o.frequency.exponentialRampToValueAtTime(hz * times, t + 0.18);
+      depth.connect(o.detune);
+      g.gain.value = part * 0.5;
+      o.connect(g);
+      g.connect(out);
+      o.start(t);
+      o.stop(t + 4);
+    }
+    // Two echoes, one on each side
+    out.connect(pan);
+    pan.connect(this.tone);
+    for (const [late, much, where] of [
+      [0.31, 0.32, -0.8],
+      [0.53, 0.2, 0.8],
+    ]) {
+      const d = c.createDelay(1),
+        g = c.createGain(),
+        p = c.createStereoPanner();
+      d.delayTime.value = late;
+      g.gain.value = much;
+      p.pan.value = where;
+      out.connect(d);
+      d.connect(g);
+      g.connect(p);
+      p.connect(this.tone);
+    }
+  }
+  /** Something large comes up through the water. */
+  surface(note: number) {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx,
+      t = c.currentTime,
+      hz = 440 * 2 ** ((note - 81) / 12),
+      o = c.createOscillator(),
+      g = c.createGain();
+    o.frequency.setValueAtTime(hz * 0.5, t);
+    o.frequency.exponentialRampToValueAtTime(hz, t + 1.6);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.16, t + 0.7);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + 3.4);
+    o.connect(g);
+    g.connect(this.tone);
+    o.start(t);
+    o.stop(t + 3.5);
+  }
+  /** A fingertip on the water. */
+  drop(side = 0) {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx,
+      t = c.currentTime,
+      o = c.createOscillator(),
+      g = c.createGain(),
+      p = c.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, side));
+    o.frequency.setValueAtTime(420, t);
+    o.frequency.exponentialRampToValueAtTime(980, t + 0.09);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.07, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + 0.5);
+    o.connect(g);
+    g.connect(p);
+    p.connect(this.tone);
+    o.start(t);
+    o.stop(t + 0.55);
+  }
+  /** The sky opens: a wide chord that fills slowly from the bottom. */
+  open() {
+    if (!this.ctx || !this.on) return;
+    [26, 38, 45, 50, 57, 62, 66].forEach((note, i) => {
+      const c = this.ctx,
+        t = c.currentTime + i * 0.45,
+        o = c.createOscillator(),
+        g = c.createGain();
+      o.frequency.value = 440 * 2 ** ((note - 69) / 12);
+      o.type = i < 2 ? 'sine' : 'triangle';
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(i < 2 ? 0.16 : 0.05, t + 2.6);
+      g.gain.setTargetAtTime(0, t + 5, 2.4);
+      o.connect(g);
+      g.connect(this.tone);
+      o.start(t);
+      o.stop(t + 16);
+    });
   }
   /** The whale: three slow calls, each sliding down and back up. */
   song() {

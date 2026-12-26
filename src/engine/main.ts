@@ -5,13 +5,19 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import type { Body, Folk, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniforms, World } from '../types';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as GL from './shaders';
-import { Gravity, SUN_RADIUS } from './physics';
+import { Gravity, SUN_RADIUS, type MoonPlan } from './physics';
+import { KINDS_OF_STAR, Star, tint } from './star';
+import { Moons, MOONS } from './moons';
+import { Field } from './field';
 import { WORLDS } from '../content/worlds';
 import { Painter, globeShader, direction, type Paintable, type Site as Country } from './worlds';
 import { Ground } from './ground';
 import { Trailmap } from './trailmap';
 import { Score } from './sound';
+import { PowerBar } from './powerbar';
+import { SpellSound } from './spellsound';
 import { Ship, RATE } from './ship';
 import { Inside } from './inside';
 import { STORY } from '../content/inside';
@@ -24,7 +30,7 @@ import { voyageLog as log } from './log';
 import { Timeline } from './timeline';
 import { Visitors } from './visitors';
 import { Rare } from './rare';
-import { STAR_RADIUS, filmRing, routes, star } from './beyond';
+import { STAR_RADIUS, filmRing, routes } from './beyond';
 import { BEYOND, FAR_SKY, type FarWorld, SCALE, STAR } from '../content/beyond';
 import { CUE, LENGTH, SHOTS, shotAt, spanOf, type GroundShot } from '../content/voyage';
 
@@ -81,7 +87,7 @@ type Planet = Body &
     age: number;
     airSize: { uRadius: THREE.IUniform<number>; uOuter: THREE.IUniform<number> };
   };
-type Comet = Mover & { emit: number; head: Shaded; line: PathLine };
+type Comet = Mover & { emit: number; size: number; head: Shaded; line: PathLine };
 const PLANETS: (Orbit & Look)[] = [
   {
     key: 'yachay',
@@ -280,6 +286,14 @@ const FAR_PLANETS: (Orbit & Look)[] = [
     above: 0.46,
   },
 ];
+// hold is how firmly a world grips its moons. Past about half of the distance where the Sun would win, a moon is soon lost.
+// Shigoto's two go round in step: the inner one twice for each turn of the outer one, like two of Jupiter's.
+const SATELLITES: MoonPlan[] = [
+  { host: 'srishti', radius: 0.42, tint: [0.92, 0.92, 0.95], hold: 95, far: 3.45, tip: 24, phase: 80 },
+  { host: 'shigoto', radius: 0.62, tint: [1.05, 0.86, 0.6], hold: 420, far: 8.6, tip: 3, phase: 118 },
+  { host: 'shigoto', radius: 0.85, tint: [0.72, 0.76, 0.84], hold: 420, far: 13.65, tip: -5, phase: 250 },
+  { host: 'korero', radius: 0.6, tint: [0.95, 0.84, 0.8], hold: 110, far: 10.4, tip: 14, phase: 300 },
+];
 const HOLE = { at: V(-400, -26, -900), rs: 12, axis: V(0.3, 0.945, 0.13).normalize() };
 
 // ---------------------------------------------------------------- renderer
@@ -294,6 +308,8 @@ renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the grade pass does t
 renderer.toneMapping = THREE.NoToneMapping;
 /** How much to draw: 2 is everything, 1 suits phones, and 0 is for anything that falls behind. */
 const quality = new Quality(small);
+/** Phones and small computers get a plainer sky, stars and belt. */
+const lite = quality.level < 2;
 const pace = new Pace(quality.ratio, 0.55);
 const jobs = new Jobs();
 
@@ -314,11 +330,11 @@ composer.addPass(bloom);
 composer.addPass(grade);
 
 // ---------------------------------------------------------------- textures
-const files = ['sky', 'sun', 'moon'];
+const files = ['sky', 'moon'];
 const tex: Record<string, THREE.Texture> = {};
 let loaded = 0;
-/** Move the loading bar on. There are four pictures, one round of compiling and six worlds to paint. */
-const progress = () => $('enter').style.setProperty('--load', String(++loaded / 11));
+/** Move the loading bar on. There are three pictures, one round of compiling and six worlds to paint. */
+const progress = () => $('enter').style.setProperty('--load', String(++loaded / 10));
 const loader = new THREE.TextureLoader();
 function loadPicture(name: string, ext = 'webp') {
   return new Promise<void>((done) => {
@@ -351,7 +367,12 @@ const U = {
   uFlare: { value: 0 },
   uScale: { value: 800 },
   uFill: { value: 0 },
+  /** The colour of sunlight on everything, and how far the star's own colours have moved from normal. */
+  uLight: { value: V(1, 0.93, 0.84) },
+  uTint: { value: V(1, 1, 1) },
 };
+const DAYLIGHT = V(1, 0.93, 0.84),
+  FAR_LIGHT = V(0.86, 0.93, 1.06); // from the hotter star of the second system
 const skyRot = new THREE.Matrix3().setFromMatrix4(
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.42, 0.38, -0.52)),
 );
@@ -371,7 +392,13 @@ const additive = { transparent: true, depthWrite: false, blending: THREE.Additiv
 
 const sky = new THREE.Mesh(
   new THREE.SphereGeometry(8000, 32, 20),
-  new THREE.ShaderMaterial({ ...GL.skyShader, uniforms: skyU, side: THREE.BackSide, depthWrite: false }),
+  new THREE.ShaderMaterial({
+    ...GL.skyShader,
+    defines: lite ? { LITE: 1 } : {},
+    uniforms: skyU,
+    side: THREE.BackSide,
+    depthWrite: false,
+  }),
 );
 sky.renderOrder = -10;
 scene.add(sky);
@@ -395,7 +422,7 @@ const hole = new THREE.Mesh(
   new THREE.ShaderMaterial({
     ...GL.blackHoleShader,
     uniforms: holeU,
-    defines: { STEPS: small ? 110 : 190 },
+    defines: { STEPS: small ? 110 : 190, ...(lite && { LITE: 1 }) },
     side: THREE.BackSide,
     depthWrite: false,
   }),
@@ -405,33 +432,11 @@ hole.renderOrder = -5;
 scene.add(hole);
 
 // ---------------------------------------------------------------- Sun
-const sun = new THREE.Mesh(
-  new THREE.SphereGeometry(SUN_RADIUS, 96, 64),
-  new THREE.ShaderMaterial({
-    ...GL.sunShader,
-    uniforms: { uMap: { value: tex.sun }, uTime: U.uTime, uPower: U.uPower, uFlare: U.uFlare },
-  }),
-);
-const corona = new THREE.Mesh(
-  new THREE.PlaneGeometry(1, 1),
-  new THREE.ShaderMaterial({
-    ...GL.coronaShader,
-    uniforms: {
-      uTime: U.uTime,
-      uPower: U.uPower,
-      uFlare: U.uFlare,
-      uSun: { value: SUN_RADIUS },
-      uSize: { value: SUN_RADIUS * 9 },
-    },
-    ...additive,
-  }),
-);
-corona.frustumCulled = false;
-corona.renderOrder = 4;
-scene.add(sun, corona);
+const sun = new Star({ ...KINDS_OF_STAR.sun, radius: SUN_RADIUS }, U, !lite);
+scene.add(sun.mesh, sun.corona);
 
 // ---------------------------------------------------------------- planets
-const gravity = new Gravity<Planet, Comet>(PLANETS, small ? 1100 : 2800);
+const gravity = new Gravity<Planet, Comet>(PLANETS, small ? 1100 : 2800, SATELLITES);
 const ORBIT_POINTS = 260;
 const orbitT = new Float32Array(ORBIT_POINTS).map((_, i) => i / (ORBIT_POINTS - 1));
 function pathLine(color: THREE.Color, points = ORBIT_POINTS, t: Float32Array = orbitT): PathLine {
@@ -492,6 +497,8 @@ function build(p: Planet, countries: Country[], into: THREE.Scene) {
     uTime: U.uTime,
     uPower: U.uPower,
     uFill: U.uFill,
+    uLight: U.uLight,
+    uMoon: { value: Array.from({ length: MOONS }, () => new THREE.Vector4()) },
     uRadius: { value: p.radius },
     uCentre: centre,
     uAtmo: atmo,
@@ -578,27 +585,19 @@ function sharpen(key: string) {
   if (still) jobs.flush();
 }
 
-// One moon, riding along with the ocean world.
-const moonU = { uMap: { value: tex.moon }, uPower: U.uPower, uFill: U.uFill, uCentre: { value: V() } };
-const moon = new THREE.Mesh(
-  new THREE.SphereGeometry(0.47, 48, 32),
-  new THREE.ShaderMaterial({ ...GL.moonShader, uniforms: moonU }),
-);
-scene.add(moon);
+const moons = new Moons(gravity, { map: tex.moon, power: U.uPower, fill: U.uFill, light: U.uLight }, scene);
+const field = new Field(gravity);
+scene.add(field.mesh);
 
 // ---------------------------------------------------------------- asteroid belt
 const rocks = (() => {
-  const base = new THREE.IcosahedronGeometry(1, 1),
-    pos = base.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const v = V().fromBufferAttribute(pos, i),
-      k = 0.78 + 0.34 * Math.abs(Math.sin(v.x * 7.1 + v.y * 3.7) * Math.cos(v.z * 5.3 + v.y * 2.1));
-    pos.setXYZ(i, v.x * k, v.y * k, v.z * k);
-  }
-  base.computeVertexNormals();
+  const ball = new THREE.IcosahedronGeometry(1, lite ? 1 : 2);
+  ball.deleteAttribute('normal');
+  ball.deleteAttribute('uv');
+  const base = mergeVertices(ball); // the shader makes each one a different shape
   const g = new THREE.InstancedBufferGeometry();
-  g.setAttribute('position', pos);
-  g.setAttribute('normal', base.attributes.normal);
+  g.setAttribute('position', base.attributes.position);
+  g.setIndex(base.index);
   const seeds = new Float32Array(gravity.beltCount * 4).map((_, i) =>
     i % 4 === 3 ? 0.05 + 0.34 * Math.random() ** 5 + 0.05 * Math.random() : Math.random(),
   );
@@ -607,7 +606,10 @@ const rocks = (() => {
   g.instanceCount = gravity.beltCount;
   const m = new THREE.Mesh(
     g,
-    new THREE.ShaderMaterial({ ...GL.rockShader, uniforms: { uTime: U.uTime, uPower: U.uPower, uFill: U.uFill } }),
+    new THREE.ShaderMaterial({
+      ...GL.rockShader,
+      uniforms: { uTime: U.uTime, uPower: U.uPower, uFill: U.uFill, uLight: U.uLight },
+    }),
   );
   m.frustumCulled = false;
   scene.add(m);
@@ -731,13 +733,14 @@ function glow(color: Triple, size: number, amt: number): Shaded {
 
 // ---------------------------------------------------------------- comets
 const rnd = (k: number) => (Math.random() - 0.5) * k;
-function addComet(r: Triple, v: Triple) {
+function addComet(r: Triple, v: Triple, size = 1) {
   if (gravity.comets.length >= 7) dropComet(gravity.comets.shift()!);
   const c: Comet = {
     r: [...r],
     v: [...v],
     a: gravity.pull(r, null),
     emit: 0,
+    size,
     head: glow([0.72, 0.9, 1], 3.4, 1.5),
     line: pathLine(new THREE.Color(0.35, 0.62, 0.85)),
   };
@@ -757,10 +760,10 @@ function shed(c: Comet, dt: number) {
     heat = clamp((58 / d) ** 1.6, 0.12, 5);
   c.head.position.set(...c.r);
   c.head.material.uniforms.uAmt.value = 0.7 + heat * 0.45;
-  c.head.material.uniforms.uSize.value = 1.9 + heat * 0.55;
+  c.head.material.uniforms.uSize.value = (1.9 + heat * 0.55) * c.size;
   gravity.orbitPoints(c, pointsOf(c.line), ORBIT_POINTS);
   c.line.geometry.attributes.position.needsUpdate = true;
-  c.emit += dt * (110 + 210 * heat) * (small ? 0.4 : 1);
+  c.emit += dt * (110 + 210 * heat) * (small ? 0.4 : 1) * c.size * c.size;
   while (c.emit > 1) {
     c.emit--;
     const back = Math.random() * dt,
@@ -786,6 +789,39 @@ function shed(c: Comet, dt: number) {
         0.3 + heat * 0.12,
       );
   }
+}
+const PIECES = 4;
+/**
+ * Too close to something heavy, the near side of a comet is pulled so much harder than the far side that it comes apart.
+ * The pieces start in a short row pointing at the body, still turning as the comet did, which parts them slowly. After that
+ * only gravity acts on them, and it draws them out into a string.
+ */
+function tear(c: Comet) {
+  if (c.size < 1) return; // it is a piece already
+  const body = gravity.tide(c.r);
+  if (!body || (body !== 'sun' && body.age < 0.5)) return;
+  const to = body === 'sun' ? V() : V(...body.r),
+    out = V(...c.r)
+      .sub(to)
+      .normalize();
+  gravity.comets.splice(gravity.comets.indexOf(c), 1);
+  dropComet(c);
+  for (let i = 0; i < PIECES; i++) {
+    const along = i - (PIECES - 1) / 2;
+    addComet(
+      V(...c.r)
+        .addScaledVector(out, along * 0.5)
+        .toArray(),
+      V(...c.v)
+        .addScaledVector(out, along * 0.45)
+        .toArray(),
+      0.52 + Math.random() * 0.12,
+    );
+  }
+  say(
+    `The comet came too close to ${body === 'sun' ? 'the Sun' : world(body.key).name}, and its gravity pulled it apart.`,
+    5000,
+  );
 }
 function impact(c: { r: Triple }, body: Planet | 'sun') {
   if (body !== 'sun' && body.age < 0.5) return; // it isn't there yet
@@ -1433,11 +1469,20 @@ const foot = {
   /** The landmark beside the visitor, counted over the whole world, or -1. */
   beside: -1,
   heard: -1,
+  taught: false,
   /** The last note the ground played, and when. */
   note: undefined as number | undefined,
   rang: 0,
   map: null as Trailmap | null,
 };
+const spells = new SpellSound(score),
+  bar = new PowerBar(
+    $('powers'),
+    () => (walker() && !surface.busy ? underfoot().powers : undefined),
+    () => {
+      walker()!.roaming = true; // the words make way, as they do for a step
+    },
+  );
 function arriveOnFoot(w: Land, place: Place, spot: number) {
   const g = underfoot();
   $('foot').hidden = false;
@@ -1445,9 +1490,21 @@ function arriveOnFoot(w: Land, place: Place, spot: number) {
   foot.map.show(w, g.realm);
   g.walker.onRound = () => say(`You have been right round ${w.name}.`, 5000);
   g.walker.riding = !!g.realm.ride;
+  g.powers.onCue = (cue, much) => spells.play(cue, much);
+  bar.show(true);
   showMount();
   standBeside(w, place, spot);
   if (!still && !reduced) setTimeout(() => surface.on && say(g.realm.words[small ? 'touch' : 'keys'], 9000), 4200);
+  if (!still) teach();
+}
+/** Say once that there are powers. */
+function teach() {
+  if (foot.taught) return;
+  foot.taught = true;
+  const words = small
+    ? 'You have powers here. Tap Slash, or hold Pull and let go to throw.'
+    : 'You have powers here. F or a right click slashes. Hold G to pull things in, and let go to throw them.';
+  setTimeout(() => walker() && say(words, 9000), 14000);
 }
 /** Put the visitor in front of a landmark, or at the entrance of a country when the spot is 0. */
 function standBeside(w: Land, place: Place, spot: number) {
@@ -1530,7 +1587,9 @@ function leaveFoot() {
   document.body.classList.remove('roaming');
   $('foot').hidden = true;
   $('find').hidden = true;
-  if (surface.ground?.walker) surface.ground.walker.halt();
+  bar.show(false);
+  surface.ground?.walker?.halt();
+  surface.ground?.powers.halt();
   foot.beside = foot.heard = -1;
 }
 /** What the visitor has come across. */
@@ -1599,6 +1658,8 @@ function onFoot(dt: number) {
   const want = foot.reading && !$('panel').hidden ? -0.17 : 0;
   foot.side = still || reduced ? want : foot.side + (want - foot.side) * Math.min(1, dt * 3.5);
   me.update(still ? 0 : dt, { drop: surface.drop, tall: narrow(), side: foot.side, calm: reduced });
+  underfoot().powers.update(still ? 0 : dt, reduced);
+  bar.update();
   underfoot().live(state.elapsed + 20, dt);
   foot.map?.move(me.at, me.turn);
   if (me.roaming) lookAround(here().w, me.at);
@@ -2185,13 +2246,14 @@ function readSliders() {
 $('speed').addEventListener('input', readSliders);
 $('mass').addEventListener('input', () => {
   readSliders();
+  field.show(4);
   say(
     gravity.sun === 0
       ? 'No gravity. Everything leaves in a straight line.'
       : gravity.sun < 0.5
-        ? 'Below half its pull, the Sun can no longer hold the planets.'
+        ? 'Below half its pull, the Sun can no longer hold the planets. A lighter star is also cooler and redder.'
         : gravity.sun > 1.25
-          ? 'Stronger pull. Circular orbits become long ellipses.'
+          ? 'Stronger pull. Circular orbits become long ellipses. A heavier star is also hotter and whiter.'
           : '',
     5000,
   );
@@ -2295,6 +2357,7 @@ canvas.addEventListener('pointerdown', (e) => {
     inner.last = { x: e.clientX, y: e.clientY };
     return pluckNear(e);
   }
+  if (walker() && e.button === 2) return slashAt(e);
   if (walker()) return walker()!.press(e);
   if (state.mode === 'ship') {
     stick.id = e.pointerId;
@@ -2377,6 +2440,17 @@ canvas.addEventListener('pointermove', (e) => {
     rig.gp = clamp(rig.gp, -0.5, 0.9);
     rig.vy = rig.vp = 0;
   }
+});
+/** A right click cuts whatever is under the pointer. */
+function slashAt(e: PointerEvent) {
+  if (surface.busy) return;
+  const { powers, camera: eye } = underfoot();
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, eye);
+  if (powers.cast('slash', powers.point(ray.ray))) walker()!.roaming = true;
+}
+canvas.addEventListener('contextmenu', (e) => {
+  if (walker()) e.preventDefault();
 });
 function release(e: PointerEvent) {
   const me = walker();
@@ -2482,6 +2556,7 @@ addEventListener('keydown', (e) => {
   if (walker() && !surface.busy) {
     if (walker()!.key(e.key, true)) return e.preventDefault();
     if (e.key.toLowerCase() === 'e' && !e.repeat) return swap();
+    if (bar.key(e.key, true, e.repeat)) return e.preventDefault();
     if (e.key === 'Escape' && !foot.reading) return unfold();
   }
   const order = (realm.far ? BEYOND : WORLDS).map((s) => s.key),
@@ -2500,11 +2575,15 @@ addEventListener('keydown', (e) => {
   }
 });
 
-addEventListener('keyup', (e) => walker()?.key(e.key, false));
+addEventListener('keyup', (e) => {
+  walker()?.key(e.key, false);
+  if (walker()) bar.key(e.key, false);
+});
 addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
 addEventListener('blur', () => {
   held.clear();
   walker()?.halt();
+  if (walker()) underfoot().powers.halt();
 });
 
 // ---------------------------------------------------------------- the ship
@@ -3069,11 +3148,8 @@ function growSystem(dt: number) {
   const near = (a: number, b: number) => (Math.abs(a - b) < 0.0008 ? b : a + (b - a) * ease);
   past.reach = near(past.reach, reach);
   era.sun = near(era.sun, lerp(0.6, 1, k));
-  sun.scale.setScalar(era.sun);
-  corona.material.uniforms.uSun.value = SUN_RADIUS * era.sun;
-  corona.material.uniforms.uSize.value = SUN_RADIUS * 9 * era.sun;
+  sun.resize(era.sun);
   rocks.geometry.instanceCount = Math.round(gravity.beltCount * k);
-  moon.visible = byKey.srishti.age > 0.5;
 }
 
 // ---------------------------------------------------------------- visitor stars and rare events
@@ -3108,7 +3184,9 @@ function prepareBeyond(): Promise<void> {
       if (p.key === 'eiga') p.group.add(filmRing(p.radius, U.uTime, p.tiltQ));
       if (p.key === 'taith') p.mesh.add(routes(p.radius, marks, U.uTime));
     }
-    farScene.add(star(U.uTime), glow([0.5, 0.62, 1], STAR_RADIUS * 11, 1.5));
+    const steady = { uTime: U.uTime, uPower: { value: 1 }, uFlare: { value: 0 }, uTint: { value: V(1, 1, 1) } },
+      ghar = new Star({ ...KINDS_OF_STAR.hot, radius: STAR_RADIUS }, steady, !lite);
+    farScene.add(ghar.mesh, ghar.corona);
     const all = g.planets.map((p) => paintable(p.key));
     if (!still) await within(8000, Promise.all([painter.compile(all), renderer.compileAsync(farScene, camera)]));
     const rehearse = () => {
@@ -3338,13 +3416,6 @@ addEventListener('resize', () => {
 const m4 = new THREE.Matrix4(),
   spinQ = new THREE.Quaternion(),
   UP = V(0, 1, 0);
-function moveMoon() {
-  const e = byKey.srishti,
-    a = state.elapsed * 0.1 + 5.2;
-  moon.position.set(e.pos.x + Math.cos(a) * 7.4, e.pos.y + Math.sin(a) * 0.9, e.pos.z - Math.sin(a) * 7.4);
-  moonU.uCentre.value.copy(moon.position);
-  moon.rotation.y = a;
-}
 function simulate(dt: number) {
   growSystem(dt);
   // While reading about a planet, time slows down so it stays in good light.
@@ -3368,7 +3439,11 @@ function simulate(dt: number) {
         say(`${world(p.key).name} fell into the Sun, so it starts again from its first orbit.`);
       }
     }
-    if (step > 0) for (const c of gravity.comets) shed(c, step);
+    if (step > 0)
+      for (const c of [...gravity.comets]) {
+        shed(c, step);
+        if (!realm.far) tear(c);
+      }
   }
   moveSparks(Math.max(step, sparks.alive && !state.paused ? dt * 0.25 : 0));
   if (!realm.far) rocks.geometry.attributes.iPos.needsUpdate = true;
@@ -3397,7 +3472,11 @@ function simulate(dt: number) {
     p.line.material.uniforms.uAlpha.value +=
       (want - p.line.material.uniforms.uAlpha.value) * (still ? 1 : 1 - Math.exp(-dt * 2));
   }
-  if (!realm.far) moveMoon();
+  if (!realm.far) {
+    sun.update(U.uTime.value);
+    moons.update();
+    field.update(dt, state.aiming, still || reduced);
+  }
   // From far away the camera adds a little fill light, so planets on the near side still read.
   U.uFill.value =
     state.mode === 'ship'
@@ -3406,6 +3485,9 @@ function simulate(dt: number) {
         ? smooth(camera.position.distanceTo(V()), 30, 140)
         : U.uFill.value * Math.exp(-dt * 2);
   U.uPower.value = Math.min(1.5, 0.12 + 0.88 * gravity.sun);
+  tint(gravity.sun, U.uTint.value);
+  if (realm.far) U.uLight.value.copy(FAR_LIGHT);
+  else tint(gravity.sun, U.uLight.value, 0.7).multiply(DAYLIGHT);
 }
 
 function frame(dt: number) {
@@ -3555,6 +3637,8 @@ if (still)
     gravity,
     rig,
     addComet,
+    startAim,
+    field,
     lens,
     surface,
     ready,

@@ -13,6 +13,14 @@ float vnoise(vec3 p){
   return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(hash13(i + vec3(0,0,1)), hash13(i + vec3(1,0,1)), f.x), mix(hash13(i + vec3(0,1,1)), hash13(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
+// The same noise with its slope: the value in x, the slope in yzw. One call is enough to light a bumpy surface.
+vec4 dnoise(vec3 p){
+  vec3 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f), du = 6. * f * (1. - f);
+  float a = hash13(i), b = hash13(i + vec3(1,0,0)), c = hash13(i + vec3(0,1,0)), d = hash13(i + vec3(1,1,0)), e = hash13(i + vec3(0,0,1)), g = hash13(i + vec3(1,0,1)), h = hash13(i + vec3(0,1,1)), j = hash13(i + vec3(1,1,1));
+  float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d, k5 = a - c - e + h, k6 = a - b - e + g, k7 = b + c + e + j - a - d - g - h;
+  return vec4(a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z,
+    du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z, k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x, k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y));
+}
 float fbm(vec3 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++){ s += a * vnoise(p); p = p * 2.03 + 11.7; a *= .5; } return s; }
 `;
 
@@ -34,23 +42,39 @@ void main(){
 // The sky is one function, so the black hole can bend exactly the same stars the background shows.
 export const SKY = /* glsl */ `
 uniform sampler2D uSky; uniform mat3 uSkyRot; uniform vec3 uSkyTint; uniform float uPix; uniform float uTime;
+// Few stars are bright and most are faint: each step fainter holds about four times as many. Their colours follow their
+// temperature, and nothing twinkles, because that is the work of air.
+vec3 heat(float t){ return t < .5 ? mix(vec3(1., .50, .24), vec3(1., .86, .70), t * 2.) : mix(vec3(1., .86, .70), vec3(.60, .76, 1.), t * 2. - 1.); }
 vec3 starLayer(vec3 d, float cells, float keep, float gain){
   vec3 i = floor(d * cells), h = hash33(i);
   if (h.x > keep) return vec3(0.);
-  vec3 s = normalize(i + .25 + .5 * hash33(i + 7.));
-  float a = length(cross(d, s)), w = uPix * .82;
-  float m = pow(hash13(i + 3.), 22.);
-  float glow = exp(-a * a / (w * w)) + m * .05 * exp(-a / (w * 3.));
-  float tw = .85 + .15 * sin(uTime * (1. + 3. * h.y) + h.z * 40.);
-  return glow * tw * (.13 + .30 * hash13(i + 5.) + 3.4 * m) * gain * mix(vec3(1., .74, .52), vec3(.66, .8, 1.), h.y);
+  vec3 s = normalize(i + .3 + .4 * hash33(i + 7.));
+  float a = length(cross(d, s)), w = uPix * .74, rank = h.x / keep;
+  float light = min(.040 / pow(rank + .0016, .80), 6.);
+  // Bright ones only look a little wider. The glow round them is left to the glow pass, like any other light.
+  w *= 1. + .30 * min(light, 1.6); float shape = exp(-a * a / (w * w));
+  return shape * light * gain * heat(clamp(h.y * .8 + h.z * .35 - .04, 0., 1.));
 }
 vec3 sky(vec3 dir){
   vec3 d = normalize(uSkyRot * dir);
   vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + .5, asin(clamp(d.y, -1., 1.)) / 3.1415927 + .5);
   vec3 c = textureLod(uSky, uv, 0.).rgb;
   c = max(c - .006, 0.);
-  c = c * c * 1.5 + c * .34;
-  c += starLayer(d, 58., .16, .9) + starLayer(d, 150., .14, .42);
+  float glow = dot(c, vec3(.3, .5, .2));
+  // The picture is soft up close, so finer clouds are drawn into it, wherever there is enough light to see them by.
+  if (glow > .003){
+    vec3 q = d * 13.; float wisp;
+#ifdef LITE
+    wisp = vnoise(q * 1.7) * .62 + vnoise(q * 5.1 + 3.) * .38;
+#else
+    q += dnoise(q).yzw * .20; wisp = vnoise(q * 1.7) * .47 + vnoise(q * 4.3 + 3.) * .31 + vnoise(q * 13. + 5.) * .22;
+#endif
+    c *= mix(1., .52 + 1.02 * smoothstep(.22, .80, wisp), smoothstep(.003, .010, glow));
+  }
+  c = c * c * 1.9 + c * .36;
+  c += starLayer(d, 46., .20, 1.) + starLayer(d, 128., .26, .34);
+  // Where the galaxy is thickest, stars too many to tell apart.
+  if (glow > .015) c += starLayer(d, 330., .5, .30) * smoothstep(.015, .16, glow);
   return c * uSkyTint;
 }
 `;
@@ -148,61 +172,6 @@ void main(){
 }`,
 };
 
-export const sunShader = {
-  vertexShader: /* glsl */ `
-varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; varying vec2 vUv;
-void main(){ vUv = uv; vObj = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-  fragmentShader:
-    NOISE +
-    /* glsl */ `
-varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; varying vec2 vUv;
-uniform sampler2D uMap; uniform float uTime; uniform float uPower; uniform float uFlare;
-void main(){
-  vec3 n = normalize(vObj);
-  vec3 flow = vec3(fbm(n * 3. + uTime * .05), fbm(n * 3. + 17. - uTime * .04), fbm(n * 3. + 41.)) - .5;
-  float cells = fbm(n * 11. + flow * 3.2 + vec3(0., uTime * .10, 0.));
-  float grain = fbm(n * 34. + flow * 6. - uTime * .22);
-  vec3 tex = texture2D(uMap, vUv + flow.xy * .035).rgb;
-  float heat = clamp(cells * .85 + grain * .42 + dot(tex, vec3(.35)) * .42 - .22, 0., 1.4);
-  vec3 col = mix(vec3(.55, .05, .004), vec3(1., .30, .035), smoothstep(.22, .58, heat));
-  col = mix(col, vec3(1., .66, .24), smoothstep(.62, 1.05, heat));
-  float mu = max(dot(normalize(vN), normalize(cameraPosition - vWorld)), 0.);
-  col *= .55 + .75 * pow(max(mu, 0.), .5);
-  col += vec3(1., .34, .06) * pow(max(1. - mu, 0.), 3.) * 1.3;
-  float dim = .25 + .75 * clamp(uPower, 0., 1.6);
-  gl_FragColor = vec4(col * (1.15 + heat * 1.35) * dim * (1. + uFlare * 1.6), 1.);
-}`,
-};
-
-// Billboard around the Sun: glow, slow streamers and looping prominences.
-export const coronaShader = {
-  vertexShader: /* glsl */ `
-varying vec2 vP; uniform float uSize;
-void main(){ vP = position.xy * uSize; vec4 c = modelViewMatrix * vec4(0., 0., 0., 1.); c.xy += position.xy * uSize; gl_Position = projectionMatrix * c; }`,
-  fragmentShader:
-    NOISE +
-    /* glsl */ `
-varying vec2 vP; uniform float uTime; uniform float uSun; uniform float uPower; uniform float uFlare; uniform float uSize;
-void main(){
-  float r = length(vP) / uSun; if (r < .96) discard;
-  vec2 d = normalize(vP); float a = r - 1.;
-  float rays = fbm(vec3(d * 2.6, uTime * .035 + a * .35));
-  float fine = fbm(vec3(d * 9., a * 1.6 - uTime * .12));
-  float glow = .55 / (1. + a * a * 16.) * (.45 + 1.1 * fine) + .16 * pow(rays, 2.4) * 5. / (1. + a * 3.2) + .05 / (.35 + a);
-  float loops = pow(fbm(vec3(d * 5.5, a * 4.5 - uTime * .20)), 4.) * exp(-a * 7.) * 16.;
-  float fade = 1. - smoothstep(.35, 1., length(vP) / (uSize * .5));
-  vec3 col = vec3(1., .42, .12) * glow + vec3(1., .20, .05) * loops;
-  gl_FragColor = vec4(col * fade * fade * (.2 + .8 * uPower) * (1. + uFlare * 1.5), 1.);
-}`,
-};
-
-export const moonShader = {
-  vertexShader: sunShader.vertexShader,
-  fragmentShader: /* glsl */ `
-varying vec3 vN; varying vec2 vUv; uniform sampler2D uMap; uniform vec3 uCentre; uniform float uPower, uFill;
-void main(){ vec3 c = texture2D(uMap, vUv).rgb; gl_FragColor = vec4(c * (smoothstep(-.02, 1., dot(normalize(vN), normalize(-uCentre))) * 2.2 * uPower + .012 + uFill * .18), 1.); }`,
-};
-
 export const airShader = {
   vertexShader: PLAIN_VERT,
   fragmentShader: /* glsl */ `
@@ -248,20 +217,37 @@ void main(){
 };
 
 export const rockShader = {
-  vertexShader: /* glsl */ `
-attribute vec3 iPos; attribute vec4 iSeed; uniform float uTime; varying vec3 vN; varying vec3 vW; varying float vTone;
+  vertexShader:
+    NOISE +
+    /* glsl */ `
+attribute vec3 iPos; attribute vec4 iSeed; uniform float uTime; varying vec3 vN, vP, vSun, vEye; varying float vTone;
 mat3 rot(vec3 a, float t){ float s = sin(t), c = cos(t), o = 1. - c; return mat3(o*a.x*a.x+c, o*a.x*a.y-a.z*s, o*a.z*a.x+a.y*s, o*a.x*a.y+a.z*s, o*a.y*a.y+c, o*a.y*a.z-a.x*s, o*a.z*a.x-a.y*s, o*a.y*a.z+a.x*s, o*a.z*a.z+c); }
 void main(){
   mat3 R = rot(normalize(iSeed.xyz - .5 + 1e-3), uTime * (.2 + iSeed.x) + iSeed.y * 40.);
-  vec3 s = vec3(.75 + iSeed.x * .6, .7 + iSeed.y * .5, .75 + iSeed.z * .6) * iSeed.w;
-  vN = R * normalize(normal / s); vTone = iSeed.y; vW = iPos + R * (position * s); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
+  vec3 s = vec3(.75 + iSeed.x * .6, .7 + iSeed.y * .5, .75 + iSeed.z * .6) * iSeed.w, dir = normalize(position);
+  // No two alike: every rock is dented by its own noise, and its surface leans with the dents.
+  vec4 dent = dnoise(dir * 1.7 + iSeed.xyz * 60.); float r = .56 + .86 * dent.x; vec3 g = dent.yzw * 1.7 * .86, p = dir * r;
+  vN = normalize((dir - (g - dir * dot(g, dir)) / r) / s * iSeed.w); vP = p * (.6 + iSeed.w * 2.2) + iSeed.xyz * 60.; vTone = iSeed.y;
+  vec3 w = iPos + R * (p * s); vSun = -w * R; vEye = (cameraPosition - w) * R; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
 }`,
-  fragmentShader: /* glsl */ `
-varying vec3 vN; varying vec3 vW; varying float vTone; uniform float uPower, uFill;
+  fragmentShader:
+    NOISE +
+    /* glsl */ `
+varying vec3 vN, vP, vSun, vEye; varying float vTone; uniform float uPower, uFill; uniform vec3 uLight;
 void main(){
-  float d = max(dot(normalize(vN), normalize(-vW)), 0.);
-  vec3 c = mix(vec3(.20, .17, .15), vec3(.42, .33, .26), vTone);
-  gl_FragColor = vec4(c * (d * 2.0 * uPower + .012 + uFill * .16), 1.);
+  // Lit in the rock's own frame, where the noise stands still.
+  vec3 G = normalize(vN), V = normalize(vEye), L = normalize(vSun);
+  float px = length(fwidth(vP)), near = clamp(.16 / px - .5, 0., 1.), grit = .5;
+  if (near > 0.){
+    vec4 a = dnoise(vP * 3.4), b = dnoise(vP * 8.3), c = dnoise(vP * 21.); float pit = smoothstep(.30, .48, a.x) * smoothstep(.75, .48, a.x);
+    vec3 g = a.yzw * pit * .85 + b.yzw * .42 + c.yzw * .24; G = normalize(G - (g - G * dot(g, G)) * near);
+    grit = mix(.5, a.x * .35 + b.x * .35 + c.x * .3, near);
+  }
+  float a = max(dot(G, L), 0.), b = max(dot(G, V), .08), lit = a / (a + b) * 1.45;
+  // Most are dark and carbon-rich, some are stony, and a few are bare metal.
+  vec3 c = vTone < .62 ? mix(vec3(.085, .078, .074), vec3(.17, .145, .125), vTone / .62) : vTone < .94 ? vec3(.34, .255, .185) : vec3(.42, .41, .40);
+  c *= .45 + 1.1 * grit; float shine = vTone >= .94 ? pow(max(dot(G, normalize(L + V)), 0.), 24.) * .7 : 0.;
+  gl_FragColor = vec4((c * lit * 2.3 + shine * a) * uLight * uPower + c * (.02 + uFill * .30), 1.);
 }`,
 };
 

@@ -5,7 +5,9 @@ import type { Folk, View } from '../types';
 import type { Crowd } from './crowd';
 import type { Ground, Landmark } from './ground';
 import type { Life } from './life';
+import type { Stuff } from './loose';
 import type { Ride } from './ride';
+import type { Solid } from './solid';
 
 export type XZ = { x: number; z: number };
 export type Trail = THREE.Vector2[];
@@ -28,10 +30,23 @@ export const smooth = (x: number, a: number, b: number) => {
   return t * t * (3 - 2 * t);
 };
 
-type Solid = [x: number, z: number, r: number];
+/** Something that stands on a world and that a visitor's powers can cut or pull apart. */
+export interface Prop extends XZ {
+  /** How wide it is from its middle, and how tall. */
+  r: number;
+  h: number;
+  tint: THREE.Color;
+  stuff?: Stuff;
+  /** The four parts it falls into, from the bottom up. Stones, if it doesn't say. */
+  shape?: (part: number) => Solid;
+  /** Take it away while its parts lie about, and put it back later. */
+  hide: (gone: boolean) => void;
+}
+
+type Post = [x: number, z: number, r: number];
 /** Where things stand, sorted into squares so that finding what is nearby is quick. */
 export class Solids {
-  private cells = new Map<number, Solid[]>();
+  private cells = new Map<number, Post[]>();
   private key = (x: number, z: number) => Math.floor(x / 14) * 4096 + Math.floor(z / 14);
   /** reach: how wide the widest thing is that has to keep clear of this. */
   put(x: number, z: number, r: number, reach = 1.5) {
@@ -88,6 +103,8 @@ export abstract class Realm {
   abstract readonly words: Words;
   crowd!: Crowd;
   ride?: Ride;
+  /** What a visitor's powers can take apart here, besides the loose things that lie about on every world. */
+  readonly props: Prop[] = [];
   protected R: () => number;
   private shade = new THREE.Color();
   private heights?: Float32Array;

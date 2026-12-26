@@ -10,7 +10,13 @@ const SUN_PULL = 520,
   WELL = 7; // a world pulls 7 units/s² at its surface, whatever its size, so a close pass bends your path
 const CRUISE = 24,
   BOOST = 150,
-  THRUST = 13;
+  THRUST = 13,
+  LIFT = 4.5; // how many times stronger the engines are with boost
+// The black hole pulls by the Paczynski-Wiita formula, GM / (r - rs)². It is the usual stand-in for general relativity:
+// it grows without limit toward the horizon, and has no stable orbit within 3 rs, just as the full theory says.
+const HOLE_GM = 60000,
+  ORBIT = 160, // where the autopilot parks
+  BRAKE = 22; // the most the brakes can do against that pull
 
 /** Nose along -z, one unit long before scaling. Vertex colour is the paint; alpha above 1 glows. */
 type Paint = number[];
@@ -116,7 +122,8 @@ export type Spark = (
 interface Surroundings {
   scene: THREE.Scene;
   gravity: Gravity<Pilotable>;
-  hole: { at: THREE.Vector3; rs: number };
+  /** Where it is, its radius, and the axis it spins about. */
+  hole: { at: THREE.Vector3; rs: number; axis: THREE.Vector3 };
   sunRadius: number;
   glow: (color: Triple, size: number, amount: number) => Shaded;
   spark: Spark;
@@ -139,6 +146,8 @@ export interface Events {
   burned?: boolean;
   fell?: boolean;
   lost?: boolean;
+  /** Just went past the point where even boost can't get away. */
+  caught?: boolean;
   sling?: { key: string; gain: number };
 }
 
@@ -169,6 +178,13 @@ export class Ship {
   private path: PathLine;
   private tick: number;
   private lag?: THREE.Vector3;
+  /** How hard the black hole pulls here, in the units of thrust. */
+  weight = 0;
+  /** From 0, far from the hole, to 1 at its edge. It stretches the ship and shakes the view. */
+  strain = 0;
+  /** Parked in orbit around the hole, until someone takes the controls. */
+  private orbiting = false;
+  private caught = false;
 
   constructor({ scene, gravity, hole, sunRadius, glow, spark, pathLine, power }: Surroundings) {
     this.gravity = gravity;
@@ -270,16 +286,30 @@ export class Ship {
       out.y += y * g;
       out.z += z * g;
     }
-    const h = this.hole.at,
+    const { at: h, rs, axis } = this.hole,
       x = h.x - r.x,
       y = h.y - r.y,
       z = h.z - r.z,
-      e2 = Math.max(x * x + y * y + z * z, 150),
-      g = 26000 / (e2 * Math.sqrt(e2));
-    out.x += x * g;
-    out.y += y * g;
-    out.z += z * g;
+      d = Math.sqrt(x * x + y * y + z * z) || 1,
+      g = this.holePull(d) / d,
+      // A spinning hole drags space round with it, so close in the pull has a sideways part too.
+      s = -g * 0.4 * (1 - smoothstep(d, rs * 3, rs * 9));
+    out.x += x * g + (axis.y * z - axis.z * y) * s;
+    out.y += y * g + (axis.z * x - axis.x * z) * s;
+    out.z += z * g + (axis.x * y - axis.y * x) * s;
     return out;
+  }
+  /** Its pull at a distance. It fades a little faster than it should far away, so that it leaves the planets' side alone. */
+  private holePull(d: number) {
+    const e = Math.max(d - this.hole.rs, 6);
+    return (HOLE_GM / (e * e)) * (1 - 0.8 * smoothstep(d, 420, 900));
+  }
+  /** Inside this distance the pull beats the engines. */
+  reachOf(boost: boolean) {
+    return this.hole.rs + Math.sqrt(HOLE_GM / (THRUST * (boost ? LIFT : 1)));
+  }
+  get thrust() {
+    return { plain: THRUST, boost: THRUST * LIFT };
   }
   private bodies(): Beacon[] {
     return [
@@ -297,9 +327,19 @@ export class Ship {
   /** Fly toward a world, slow down, and stop beside it. */
   private autopilot(all: Beacon[], dt: number): string | null {
     const b = all.find((q) => q.key === this.course)!,
-      stop = b.radius * (b.key === 'hole' ? 3.6 : 2.7) + 0.5,
+      isHole = b.key === 'hole',
+      stop = isHole ? ORBIT : b.radius * 2.7 + 0.5,
       to = b.at.clone().sub(this.pos),
       d = to.length();
+    // Nothing can hover beside the hole for free, so slide into an orbit around it instead.
+    const { rs, axis } = this.hole,
+      round = isHole
+        ? V()
+            .crossVectors(axis, to)
+            .normalize()
+            .multiplyScalar(-Math.sqrt(this.holePull(d) * d))
+        : V();
+    if (isHole) b.v.copy(round).multiplyScalar(1 - smoothstep(d, stop + rs, stop * 1.7));
     const dir = to.clone().normalize();
     if (b.key !== 'sun') {
       // go over the Sun, not through it
@@ -327,7 +367,13 @@ export class Ship {
       1 - Math.exp(-dt * 1.7),
     );
     this.fire += (clamp(want / 26, 0.15, 1.3) - this.fire) * (1 - Math.exp(-dt * 3));
-    if (d < stop + 0.35 && this.vel.distanceTo(b.v) < 1.2) {
+    if (isHole && d < stop + 5 && this.vel.distanceTo(round) < 5) {
+      this.vel.copy(round);
+      this.course = null;
+      this.orbiting = true;
+      return b.key;
+    }
+    if (!isHole && d < stop + 0.35 && this.vel.distanceTo(b.v) < 1.2) {
       this.course = null;
       return b.key;
     }
@@ -349,6 +395,13 @@ export class Ship {
       }
     }
     this.near = { ...near, gap };
+    const deep = this.pos.distanceTo(this.hole.at),
+      noReturn = this.reachOf(true);
+    this.weight = this.holePull(deep);
+    this.strain = 1 - smoothstep(deep, this.hole.rs * 3, this.hole.rs * 10);
+    if (steering || this.course) this.orbiting = false;
+    if (deep > noReturn * 1.2) this.caught = false;
+    else if (deep < noReturn && !this.caught) this.caught = out.caught = true;
     if (this.course && steering) {
       this.course = null;
       out.manual = true;
@@ -364,12 +417,18 @@ export class Ship {
         const ease = 1 - Math.exp(-dt * 5);
         this.turn.x += (-i.y * 1.25 - this.turn.x) * ease;
         this.turn.y += (-i.x * 1.6 - this.turn.y) * ease;
+        if (this.orbiting)
+          this.face(this.nose.lerp(this.hole.at.clone().sub(this.pos).normalize(), 1 - Math.exp(-dt * 0.8)));
         this.yaw += this.turn.y * dt;
         this.pitch = clamp(this.pitch + this.turn.x * dt, -1.35, 1.35);
         const nose = this.nose,
           a = V(),
-          push = i.thrust || i.boost ? THRUST * (i.boost ? 4.5 : 1) : 0,
-          cap = i.boost ? BOOST : CRUISE;
+          push = i.thrust || i.boost ? THRUST * (i.boost ? LIFT : 1) : 0,
+          // The speed limit gives way to whatever the hole gives you on the way down.
+          cap = Math.max(
+            i.boost ? BOOST : CRUISE,
+            1.3 * Math.sqrt((2 * HOLE_GM) / Math.max(deep - this.hole.rs, 6)) * smoothstep(this.weight, 0.5, 2),
+          );
         for (let s = 0; s < n; s++) {
           this.pull(this.pos, 0, a);
           this.vel.addScaledVector(a, h).addScaledVector(nose, push * h);
@@ -378,10 +437,16 @@ export class Ship {
         const v = this.vel.length();
         if (push) {
           const side = this.vel.clone().addScaledVector(nose, -this.vel.dot(nose));
-          this.vel.addScaledVector(side, -(1 - Math.exp(-dt * 1.1)));
+          this.vel.addScaledVector(side, -(1 - Math.exp((-dt * 1.1) / (1 + this.weight))));
         } // thrusters trim the drift, only while you push
         if (v > cap) this.vel.multiplyScalar(1 + (cap / v - 1) * (1 - Math.exp(-dt * (i.boost ? 2 : 0.5))));
-        if (i.brake) this.vel.lerp(gap < near.radius * 5 + 4 ? near.v : V(), 1 - Math.exp(-dt * 2.4)); // near a world, brake to its pace
+        if (i.brake && deep > noReturn) {
+          const slow = (near.p && gap < near.radius * 5 + 4 ? near.v.clone() : V()) // near a world, brake to its pace
+            .sub(this.vel)
+            .multiplyScalar(1 - Math.exp(-dt * 2.4));
+          if (this.weight > 0.6) slow.clampLength(0, BRAKE * dt);
+          this.vel.add(slow);
+        }
         this.fire += ((push ? (i.boost ? 1.8 : 1) : 0.12) - this.fire) * (1 - Math.exp(-dt * 7));
       }
       // Slingshots: compare the speed coming in with the speed going out, if only gravity did the work.
@@ -420,6 +485,8 @@ export class Ship {
     this.speed = this.vel.length();
     this.bank += (clamp(this.turn.y * 0.55, -0.9, 0.9) - this.bank) * (1 - Math.exp(-dt * 4));
     this.mesh.position.copy(this.pos);
+    const pinch = this.strain * this.strain;
+    this.mesh.scale.set(1 - pinch * 0.45, 1 - pinch * 0.45, 1 + pinch * 1.3).multiplyScalar(0.42); // drawn out thin by the tide
     this.mesh.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, this.bank, 'YXZ'));
     const back = this.nose.multiplyScalar(-1),
       u = this.plume.material.uniforms;
@@ -470,6 +537,7 @@ export class Ship {
             ) < p.radius
           )
             hit = true;
+        if (r.distanceTo(this.hole.at) < this.hole.rs * 3) hit = true;
       }
       a[i * 3] = r.x;
       a[i * 3 + 1] = r.y;

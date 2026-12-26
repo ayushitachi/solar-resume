@@ -16,27 +16,57 @@ npm run lint
 npm run format
 ```
 
-`dist/` is a folder of static files, and any static host can serve it.
+`dist/` is a folder of static files, and any static host can serve it. Visitor stars also need a back end, described below.
 
 ## How it is put together
 
-| Path                    | What it holds                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------- |
-| `index.html`            | The page and the full resume                                                     |
-| `src/content/`          | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`) |
-| `src/engine/boot.ts`    | Runs first. Handles the resume, and loads the 3D part separately                 |
-| `src/engine/main.ts`    | Scene, camera, travel, panels, controls and the frame loop                       |
-| `src/engine/physics.ts` | Gravity. Planets, comets and the ship all move by it                             |
-| `src/engine/worlds.ts`  | Paints the globes on the graphics card                                           |
-| `src/engine/ground.ts`  | The landscapes, with their people and animals in `life.ts`                       |
-| `src/engine/ship.ts`    | The ship and its autopilot                                                       |
-| `src/engine/inside.ts`  | What is inside the black hole                                                    |
-| `src/engine/log.ts`     | The discovery log and its stamps                                                 |
-| `src/engine/sound.ts`   | Music and effects                                                                |
-| `src/engine/jobs.ts`    | Spreads heavy work over many frames                                              |
-| `src/engine/pace.ts`    | Picks a drawing resolution the device can keep up with                           |
+| Path                     | What it holds                                                                    |
+| ------------------------ | -------------------------------------------------------------------------------- |
+| `index.html`             | The page and the full resume                                                     |
+| `src/content/`           | All the words: worlds, places, people (`worlds.ts`) and the voyage (`voyage.ts`) |
+| `src/engine/boot.ts`     | Runs first. Handles the resume, and loads the 3D part separately                 |
+| `src/engine/main.ts`     | Scene, camera, travel, panels, controls and the frame loop                       |
+| `src/engine/physics.ts`  | Gravity. Planets, comets and the ship all move by it                             |
+| `src/engine/worlds.ts`   | Paints the globes on the graphics card                                           |
+| `src/engine/ground.ts`   | The landscapes, with their people and animals in `life.ts`                       |
+| `src/engine/ship.ts`     | The ship and its autopilot                                                       |
+| `src/engine/inside.ts`   | What is inside the black hole                                                    |
+| `src/engine/log.ts`      | The discovery log and its stamps                                                 |
+| `src/engine/sound.ts`    | Music and effects                                                                |
+| `src/engine/timeline.ts` | The living timeline: the date, its slider and its words                          |
+| `src/engine/beyond.ts`   | The look of the second system, through the black hole                            |
+| `src/engine/visitors.ts` | Visitor stars, and the form to leave one                                         |
+| `src/engine/rare.ts`     | Rare events: a supernova, a whale and a lost signal                              |
+| `server/`                | Keeps visitor stars, and lets their owner approve them                           |
+| `src/engine/jobs.ts`     | Spreads heavy work over many frames                                              |
+| `src/engine/pace.ts`     | Picks a drawing resolution the device can keep up with                           |
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
+
+Dates for the timeline are in `src/content/timeline.ts`, the second system's words are in `src/content/beyond.ts` and the
+hidden messages are in `src/content/events.ts`. A fact with an empty answer is
+left out of the page.
+
+## Visitor stars
+
+`npm run dev` and `npm run preview` keep stars in `.data/stars.json`, which git ignores. Both print a link to the approval
+page. Its key is new each time, unless you set your own in the `STARS_KEY` environment variable. Nothing a visitor writes is
+shown to others until it is approved there.
+
+`server/stars.ts` is the whole back end. It takes a web `Request` and returns a `Response`, so a host needs only a small
+adapter and a `Store` that saves stars in its database. The limit of five stars an hour for each address is kept in memory,
+so a host that runs many copies should add its own. On a static host with no back end, the visitor stars button stays hidden.
+
+## The black hole's pull
+
+`pull()` in `src/engine/ship.ts` uses the Paczyński–Wiita formula, `GM / (r - rs)²`, with a sideways drag close in. At 80 units
+from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
+to the secret inside once the discovery log is full.
+
+## Rare events
+
+One comes along after about a minute of looking at the whole system, then every few minutes. Add `?event=whale`,
+`?event=supernova` or `?event=signal` to the address to bring one on at once.
 
 ## Keeping it smooth
 

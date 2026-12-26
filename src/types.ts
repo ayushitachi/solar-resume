@@ -55,8 +55,8 @@ export interface World {
   stats?: Stat[];
   links?: Link[];
   points?: string[];
-  /** Facts still to be written. */
-  blanks?: string[];
+  /** A label and its answer. One with an empty answer is left out. */
+  facts?: [label: string, answer: string][];
 }
 /** A world that can be landed on. */
 export type Land = World & { places: Place[] };

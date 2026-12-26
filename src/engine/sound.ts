@@ -13,6 +13,7 @@ const MIX: Record<string, number[]> = {
   ship: [0.8, 0.95, 0.85, 1.05],
   voyage: [0.8, 0.9, 1.05, 1.1],
   inside: [0.8, 0, 0.45, 0.3],
+  beyond: [1.0, 0, 0.35, 1.3],
 };
 // What each world sounds like up close. Bands of noise: [centre in Hz, width, level, how fast it swells, how much].
 const PLACE: Record<string, Surroundings> = {
@@ -284,6 +285,56 @@ export class Score {
     g.connect(p);
     p.connect(this.tone);
     s.start();
+  }
+  /** The whale: three slow calls, each sliding down and back up. */
+  song() {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx;
+    for (const [start, from, to] of [
+      [2, 165, 88],
+      [10, 196, 110],
+      [19, 147, 74],
+    ]) {
+      const t = c.currentTime + start,
+        g = c.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 1.2);
+      g.gain.linearRampToValueAtTime(0, t + 6);
+      g.connect(this.tone);
+      for (const [times, level] of [
+        [1, 1],
+        [2.01, 0.3],
+        [3.02, 0.12],
+      ]) {
+        const o = c.createOscillator(),
+          part = c.createGain();
+        o.frequency.setValueAtTime(from * times, t);
+        o.frequency.exponentialRampToValueAtTime(to * times, t + 3.6);
+        o.frequency.exponentialRampToValueAtTime(to * times * 1.4, t + 6);
+        part.gain.value = level;
+        o.connect(part);
+        part.connect(g);
+        o.start(t);
+        o.stop(t + 6.1);
+      }
+    }
+  }
+  /** The supernova: one deep note that sinks away. */
+  boom() {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx,
+      t = c.currentTime + 1.6,
+      o = c.createOscillator(),
+      g = c.createGain();
+    o.frequency.setValueAtTime(92, t);
+    o.frequency.exponentialRampToValueAtTime(30, t + 5);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.4, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(1e-4, t + 7);
+    o.connect(g);
+    g.connect(this.tone);
+    o.start(t);
+    o.stop(t + 7.1);
   }
   /** Close the sound down for a moment, as when falling through cloud. */
   muffle(seconds: number) {

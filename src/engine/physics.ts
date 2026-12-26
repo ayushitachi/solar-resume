@@ -126,6 +126,18 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     return hits;
   }
 
+  /** Run the system backwards. Leapfrog is reversible, so this really does retrace every orbit. */
+  rewind(dt: number): Hit<P, C>[] {
+    this.reverse();
+    const hits = this.advance(dt);
+    this.reverse();
+    return hits;
+  }
+  private reverse() {
+    for (const b of [...this.planets, ...this.comets]) for (let i = 0; i < 3; i++) b.v[i] = -b.v[i];
+    for (let i = 0; i < this.beltVel.length; i++) this.beltVel[i] = -this.beltVel[i];
+  }
+
   touching(r: Triple): P | 'sun' | null {
     if (Math.hypot(...r) < SUN_RADIUS) return 'sun';
     return this.planets.find((p) => Math.hypot(r[0] - p.r[0], r[1] - p.r[1], r[2] - p.r[2]) < p.radius + 0.12) || null;

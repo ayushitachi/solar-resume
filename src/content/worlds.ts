@@ -12,8 +12,13 @@ export const WORLDS: World[] = [
     topic: 'About me',
     word: 'Sanskrit, आयुस्: life',
     color: '#ffb35c',
-    lead: 'Everything here orbits a person. These lines are waiting for Ayush’s own words.',
-    blanks: ['Hobbies', 'Favourite place', 'Learning right now', 'One fun fact'],
+    lead: 'Everything here orbits a person. I build for the web, and I have played piano and guitar for the past 6 or 7 years.',
+    facts: [
+      ['I play', 'Piano and guitar'],
+      ['I listen to', 'A lot of jazz'],
+      ['I watch', 'Science fiction'],
+      ['I have tried', 'Scuba diving'],
+    ],
   },
   {
     key: 'shigoto',
@@ -577,6 +582,7 @@ export const WORLDS: World[] = [
     points: [
       'The black hole bends light with a simplified Schwarzschild model.',
       'Your ship feels the same gravity. The worlds pull harder on it than their real share, so a close pass bends your path.',
+      'Near the black hole the pull on your ship follows the Paczyński–Wiita formula, a common stand-in for general relativity. It climbs without limit toward the edge, and inside a certain distance no engine can win.',
       'All six worlds, and every landscape on them, are drawn by code.',
       'Pictures of the Sun, the moons and the stars: Solar System Scope, CC BY 4.0, adapted, based on NASA imagery.',
       'Music written for this page and played by code. Piano: Salamander Grand Piano by Alexander Holm. Cellos, basses and brass: tonejs-instruments, collected by N. Brosowsky. Both CC BY 3.0. The voices and drums are made by code.',

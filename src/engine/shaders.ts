@@ -33,7 +33,7 @@ void main(){
 
 // The sky is one function, so the black hole can bend exactly the same stars the background shows.
 export const SKY = /* glsl */ `
-uniform sampler2D uSky; uniform mat3 uSkyRot; uniform float uPix; uniform float uTime;
+uniform sampler2D uSky; uniform mat3 uSkyRot; uniform vec3 uSkyTint; uniform float uPix; uniform float uTime;
 vec3 starLayer(vec3 d, float cells, float keep, float gain){
   vec3 i = floor(d * cells), h = hash33(i);
   if (h.x > keep) return vec3(0.);
@@ -51,7 +51,7 @@ vec3 sky(vec3 dir){
   c = max(c - .006, 0.);
   c = c * c * 1.5 + c * .34;
   c += starLayer(d, 58., .16, .9) + starLayer(d, 150., .14, .42);
-  return c;
+  return c * uSkyTint;
 }
 `;
 

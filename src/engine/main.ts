@@ -8,7 +8,7 @@ import type { Body, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniform
 import * as GL from './shaders';
 import { Gravity, SUN_RADIUS } from './physics';
 import { WORLDS } from '../content/worlds';
-import { Painter, globeShader, direction } from './worlds';
+import { Painter, globeShader, direction, type Paintable, type Site as Country } from './worlds';
 import { Ground } from './ground';
 import { Score } from './sound';
 import { Ship, RATE } from './ship';
@@ -16,6 +16,11 @@ import { Inside } from './inside';
 import { Jobs, within } from './jobs';
 import { Pace } from './pace';
 import { voyageLog as log } from './log';
+import { Timeline } from './timeline';
+import { Visitors } from './visitors';
+import { Rare } from './rare';
+import { STAR_RADIUS, filmRing, routes, star } from './beyond';
+import { BEYOND, FAR_SKY, SCALE, STAR } from '../content/beyond';
 import { CUE, LENGTH, SHOTS, shotAt, spanOf, type GroundShot } from '../content/voyage';
 
 /** An element that index.html is known to have. */
@@ -49,6 +54,8 @@ interface Look {
   glowAmt: number;
   dayGlow: number;
   ring?: number;
+  /** How far above the plane of its ring to look from. */
+  above?: number;
 }
 type Paint = THREE.WebGLMultipleRenderTargets;
 type Planet = Body &
@@ -65,6 +72,9 @@ type Planet = Body &
     line: PathLine;
     spinAngle: number;
     grow: number;
+    /** How far it has grown at the date on the timeline, from 0 to 1. */
+    age: number;
+    airSize: { uRadius: THREE.IUniform<number>; uOuter: THREE.IUniform<number> };
   };
 type Comet = Mover & { emit: number; head: Shaded; line: PathLine };
 const PLANETS: (Orbit & Look)[] = [
@@ -197,7 +207,75 @@ const PLANETS: (Orbit & Look)[] = [
     ring: 1,
   },
 ];
-const HOLE = { at: V(-400, -26, -900), rs: 12 };
+// The second system, on the far side of the black hole.
+const FAR_PLANETS: (Orbit & Look)[] = [
+  {
+    key: 'wimbo',
+    radius: 1.9,
+    orbit: 23,
+    ecc: 0.04,
+    inc: 2.4,
+    peri: 40,
+    phase: 200,
+    gm: 0.0008,
+    tilt: 9,
+    spin: 0.06,
+    ang: 62,
+    dist: 3.35,
+    atmo: [0.95, 0.42, 0.72],
+    air: 0.85,
+    cloud: 0,
+    cloudCol: [0.7, 0.5, 0.6],
+    glow: [1.0, 0.42, 0.7],
+    glowAmt: 2.6,
+    dayGlow: 0.5,
+  },
+  {
+    key: 'taith',
+    radius: 2.4,
+    orbit: 39,
+    ecc: 0.03,
+    inc: 1.2,
+    peri: 210,
+    phase: 318,
+    gm: 0.002,
+    tilt: 14,
+    spin: 0.07,
+    ang: 58,
+    dist: 3.35,
+    atmo: [0.4, 0.75, 1.0],
+    air: 0.95,
+    cloud: 0.6,
+    cloudCol: [0.74, 0.78, 0.82],
+    glow: [1.0, 0.82, 0.48],
+    glowAmt: 5.0,
+    dayGlow: 0.7,
+  },
+  {
+    key: 'eiga',
+    radius: 3.1,
+    orbit: 60,
+    ecc: 0.05,
+    inc: 1.7,
+    peri: 120,
+    phase: 80,
+    gm: 0.004,
+    tilt: 18,
+    lean: 14,
+    spin: 0.05,
+    ang: 60,
+    dist: 5.2,
+    atmo: [0.8, 0.8, 0.85],
+    air: 0.35,
+    cloud: 0,
+    cloudCol: [0.6, 0.6, 0.6],
+    glow: [1.0, 0.8, 0.5],
+    glowAmt: 3.0,
+    dayGlow: 0.35,
+    above: 0.46,
+  },
+];
+const HOLE = { at: V(-400, -26, -900), rs: 12, axis: V(0.3, 0.945, 0.13).normalize() };
 
 // ---------------------------------------------------------------- renderer
 const canvas = $<HTMLCanvasElement>('space');
@@ -272,7 +350,18 @@ const U = {
 const skyRot = new THREE.Matrix3().setFromMatrix4(
   new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.42, 0.38, -0.52)),
 );
-const skyU = { uSky: { value: tex.sky }, uSkyRot: { value: skyRot }, uPix: U.uPix, uTime: U.uTime };
+const NEAR_SKY = skyRot.clone(),
+  FAR_ROT = new THREE.Matrix3().setFromMatrix4(
+    new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...FAR_SKY.turn)),
+  );
+const skyTint = V(1, 1, 1);
+const skyU = {
+  uSkyTint: { value: skyTint },
+  uSky: { value: tex.sky },
+  uSkyRot: { value: skyRot },
+  uPix: U.uPix,
+  uTime: U.uTime,
+};
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
 const sky = new THREE.Mesh(
@@ -284,7 +373,7 @@ scene.add(sky);
 
 // ---------------------------------------------------------------- black hole
 const holeTilt = (() => {
-  const y = V(0.3, 0.945, 0.13).normalize(),
+  const y = HOLE.axis,
     x = V(1, 0, 0).addScaledVector(y, -y.x).normalize(),
     z = V().crossVectors(x, y);
   return new THREE.Matrix3().set(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z); // world to disc
@@ -362,14 +451,19 @@ const pointsOf = (line: PathLine) => line.geometry.attributes.position.array as 
 
 const painter = new Painter(renderer);
 /** Look something up by a key that comes from our own content, so it is always there. */
-const world = (key: string) => WORLDS.find((w) => w.key === key)!;
+const world = (key: string): World => WORLDS.find((w) => w.key === key) ?? BEYOND.find((w) => w.key === key)!;
 const landAt = (key: string) => world(key) as Land;
 // Each world is painted at a modest size. The one being visited is painted again, larger.
 const sharp = small ? null : painter.target(4096);
 let sharpFor: string | null = null;
+/** A world as the painter sees it. The far worlds have lights on them, but no places to land. */
+const paintable = (key: string): Paintable => ({
+  key,
+  places: world(key).places ?? BEYOND.find((w) => w.key === key)?.marks ?? [],
+});
 
-for (const p of gravity.planets) {
-  const w = landAt(p.key);
+function build(p: Planet, countries: Country[], into: THREE.Scene) {
+  const w = world(p.key);
   p.pos = V(...p.r);
   p.paint = painter.target(small ? 1024 : 2048); // painted while the page loads
   const atmo = { value: V(...p.atmo) },
@@ -378,7 +472,7 @@ for (const p of gravity.planets) {
     new THREE.Euler(((p.lean || 0) * Math.PI) / 180, 0, (-p.tilt * Math.PI) / 180),
   );
   p.ringN = V(0, 1, 0).applyQuaternion(p.tiltQ);
-  p.spots = w.places.map((q) => {
+  p.spots = countries.map((q) => {
     const d = direction(q.lat, q.lon);
     return new THREE.Vector4(d.x, d.y, d.z, 0);
   });
@@ -429,6 +523,7 @@ for (const p of gravity.planets) {
       ...additive,
     }),
   );
+  p.airSize = air.material.uniforms as Planet['airSize'];
   air.renderOrder = 3;
   p.group.add(air);
   if (p.ring) {
@@ -456,10 +551,13 @@ for (const p of gravity.planets) {
   }
   p.line = pathLine(new THREE.Color(w.color).convertSRGBToLinear());
   p.spinAngle = Math.random() * 6;
-  p.grow = 1;
-  scene.add(p.group);
+  p.grow = p.age = 1;
+  into.add(p.group, p.line);
 }
+for (const p of gravity.planets) build(p, landAt(p.key).places, scene);
 const byKey = Object.fromEntries(gravity.planets.map((p) => [p.key, p]));
+/** The system we are in. `far` is the one beyond the black hole. */
+const realm = { far: false, gravity };
 function sharpen(key: string) {
   if (!sharp || sharpFor === key || !byKey[key]) return;
   const wear = (k: string, paint: Paint) => {
@@ -469,7 +567,7 @@ function sharpen(key: string) {
   if (sharpFor) wear(sharpFor, byKey[sharpFor].paint);
   sharpFor = key;
   const wanted = () => sharpFor === key;
-  jobs.add([...painter.paint(world(key), sharp, 512, wanted), () => wanted() && wear(key, sharp)]);
+  jobs.add([...painter.paint(paintable(key), sharp, 512, wanted), () => wanted() && wear(key, sharp)]);
   if (still) jobs.flush();
 }
 
@@ -510,6 +608,7 @@ const rocks = (() => {
 })();
 
 // ---------------------------------------------------------------- dust and sparks
+let dust: THREE.LineSegments;
 const dustU = {
   uCam: { value: V() },
   uVel: { value: V() },
@@ -533,7 +632,7 @@ const dustU = {
   g.setAttribute('position', new THREE.BufferAttribute(p, 3));
   g.setAttribute('aEnd', new THREE.BufferAttribute(e, 1));
   g.setAttribute('aSeed', new THREE.BufferAttribute(s, 1));
-  const dust = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...GL.dustShader, uniforms: dustU, ...additive }));
+  dust = new THREE.LineSegments(g, new THREE.ShaderMaterial({ ...GL.dustShader, uniforms: dustU, ...additive }));
   dust.frustumCulled = false;
   dust.renderOrder = 5;
   scene.add(dust);
@@ -548,6 +647,7 @@ const sparks = (() => {
     next: 0,
     alive: 0,
     geometry: new THREE.BufferGeometry(),
+    mesh: null as THREE.Points | null,
     pos: new Float32Array(n * 3),
     vel: new Float32Array(n * 3),
     col: new Float32Array(n * 4),
@@ -561,10 +661,10 @@ const sparks = (() => {
   g.setAttribute('position', new THREE.BufferAttribute(s.pos, 3));
   g.setAttribute('aCol', new THREE.BufferAttribute(s.col, 4));
   g.setAttribute('aSize', new THREE.BufferAttribute(s.size, 1));
-  const m = new THREE.Points(
+  const m = (s.mesh = new THREE.Points(
     g,
     new THREE.ShaderMaterial({ ...GL.sparkShader, uniforms: { uScale: U.uScale }, ...additive }),
-  );
+  ));
   m.frustumCulled = false;
   m.renderOrder = 6;
   scene.add(m);
@@ -585,7 +685,7 @@ function spark(r: Triple, v: Triple, color: Triple, size: number, span: number, 
 function moveSparks(dt: number) {
   if (!sparks.alive) return;
   const { pos: P, vel: W, col, size, life, span, beta, peak } = sparks,
-    gm = 735 * gravity.sun;
+    gm = 735 * realm.gravity.sun;
   sparks.alive = 0;
   for (let i = 0; i < sparks.n; i++) {
     if (life[i] <= 0) continue;
@@ -681,6 +781,7 @@ function shed(c: Comet, dt: number) {
   }
 }
 function impact(c: { r: Triple }, body: Planet | 'sun') {
+  if (body !== 'sun' && body.age < 0.5) return; // it isn't there yet
   const at = V(...c.r),
     p = body === 'sun' ? null : body;
   const out = p ? at.clone().sub(p.pos).normalize() : at.clone().normalize();
@@ -766,7 +867,17 @@ const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
 const inner = { on: false, world: null as Inside | null, last: null as number | null }; // inside the black hole
 /** What is in the hole. Only for use once it has been entered. */
 const insides = () => inner.world!;
-const plunge = { k: 0 };
+const plunge = { k: 0, run: null as ReturnType<typeof animate> | null };
+/** Fall toward the black hole. */
+function startPlunge(ms: number) {
+  plunge.run = animate(plunge, { k: [0, 1], duration: ms, ease: 'inCubic' });
+}
+/** Stop the fall as well as clearing it. A fall that is still running would pull the camera back in after we leave. */
+function endPlunge() {
+  plunge.run?.cancel();
+  plunge.run = null;
+  plunge.k = 0;
+}
 const ship = new Ship({ scene, gravity, hole: HOLE, sunRadius: SUN_RADIUS, glow, spark, pathLine, power: U.uPower });
 const grounds = new Map<string, Ground>();
 const narrow = () => innerWidth <= 760;
@@ -870,7 +981,12 @@ function view(mode: string) {
   if (mode === 'overview') {
     az += 0.12;
     pitch += 0.3;
-    dist *= tall ? 285 : 150;
+    dist *= (tall ? 285 : 150) * past.reach;
+    sy = tall ? 0.05 : 0.015;
+  } else if (mode === 'beyond') {
+    az += 0.5;
+    pitch += 0.27;
+    dist *= tall ? 205 : 104;
     sy = tall ? 0.05 : 0.015;
   } else if (mode === 'intro') {
     centre = HOLE.at;
@@ -890,19 +1006,24 @@ function view(mode: string) {
     az += 0.7;
     pitch += 0.1;
     dist *= SUN_RADIUS * 4.1;
+  } else if (mode === STAR) {
+    az += 0.7;
+    pitch += 0.1;
+    dist *= STAR_RADIUS * 4.4;
   } else {
     const p = byKey[mode];
     centre = p.pos;
     az += Math.atan2(-p.pos.x, -p.pos.z) - (p.ang * Math.PI) / 180;
-    if (p.ring) {
-      // Always look from just above the ring plane, wherever Saturn is on its orbit.
+    const above = p.above ?? (p.ring ? 0.25 : 0);
+    if (above) {
+      // Always look from just above the ring plane, wherever the world is on its orbit.
       const n = p.ringN,
         across = n.x * Math.sin(az) + n.z * Math.cos(az);
-      pitch += Math.asin(0.25 / Math.hypot(across, n.y)) - Math.atan2(across, n.y);
+      pitch += Math.asin(above / Math.hypot(across, n.y)) - Math.atan2(across, n.y);
     } else pitch += 0.08;
     dist *= p.radius * p.dist;
   }
-  if (!['overview', 'intro'].includes(mode)) {
+  if (!['overview', 'beyond', 'intro'].includes(mode)) {
     if (narrow()) {
       sy = 0.24;
       dist *= 1.75;
@@ -933,7 +1054,7 @@ interface Trip {
 function fly(mode: string, { seconds, instant }: Trip = {}): Promise<void> {
   const start = { pos: camera.position.clone(), quat: camera.quaternion.clone() },
     leavingHole = state.mode === 'intro';
-  setPace(mode === 'hole' ? 'hole' : 'space'); // the black hole asks far more of a device than the planets do
+  setPace(mode === 'hole' ? 'hole' : realm.far ? 'beyond' : 'space'); // the black hole asks far more of a device than the planets do
   state.mode = mode;
   resetRig();
   const end = view(mode),
@@ -1000,7 +1121,7 @@ function moveCamera(dt: number) {
   const drag = Math.exp(-dt * 3.2);
   rig.vy *= drag;
   rig.vp *= drag;
-  if (state.mode === 'overview' && !reduced && !state.aiming) rig.gy += dt * 0.012;
+  if (wide() && !reduced && !state.aiming) rig.gy += dt * 0.012;
   if (state.mode === 'intro' && !reduced) rig.gy = Math.sin(state.elapsed * 0.07) * 0.3;
   if (state.mode === 'hole' && !reduced) rig.gy += dt * 0.01;
   const ease = 1 - Math.exp(-dt * 7);
@@ -1046,9 +1167,10 @@ function moveCamera(dt: number) {
     plunge.k * 0.9,
     state.mode === 'ship' && !reduced ? smooth(ship.speed, 26, 150) * 0.6 : 0,
   );
-  if (shake.amount > 0) {
-    camera.rotateX(rnd(0.012) * shake.amount);
-    camera.rotateY(rnd(0.012) * shake.amount);
+  const shaking = shake.amount + (state.mode === 'ship' && !reduced ? ship.strain * ship.strain * 0.55 : 0);
+  if (shaking > 0.004) {
+    camera.rotateX(rnd(0.012) * shaking);
+    camera.rotateY(rnd(0.012) * shaking);
   }
   const q = flight.on || still ? (still ? 1 : 1 - Math.exp(-dt * 2.4)) : 1 - Math.exp(-dt * 5);
   shift.x += (to.sx - shift.x) * q;
@@ -1079,6 +1201,16 @@ let panelTimer: Timer;
 /** Go to the whole system ('overview'), or to a world. */
 async function go(key: string, opts: Trip = {}): Promise<void> {
   if (film.on) return endVoyage(key);
+  if (past.on) {
+    closeTimeline();
+    if (key === 'overview') return;
+  }
+  if (key === 'beyond' || BEYOND.some((w) => w.key === key)) {
+    if (!realm.far) return crossOver(key);
+  } else if (realm.far) {
+    if (!(await crossBack())) return;
+    if (key === 'hole') return arrive('hole', 0);
+  }
   if (state.mode === 'ship' && key !== 'overview' && !opts.leave) return setCourse(key);
   if (inner.on) {
     if (surface.busy) return;
@@ -1103,7 +1235,7 @@ async function go(key: string, opts: Trip = {}): Promise<void> {
   setMode(key);
   const arrived = fly(key, opts);
   const seconds = flight.on ? clamp(2.4 + flight.from.distanceTo(view(key).pos) / 230, 2.6, 6.2) : 0;
-  if (key !== 'overview') arrive(key, seconds * 620);
+  if (key !== 'overview' && key !== 'beyond') arrive(key, seconds * 620);
   await arrived;
   if (key === 'overview' && state.mode === key) {
     $('lab').hidden = false;
@@ -1120,7 +1252,9 @@ function arrive(key: string, wait: number) {
   panelTimer = setTimeout(() => {
     if (state.mode !== key || state.place) return;
     openPanel(key);
-    if (!still) flight.done.then(() => prepareAhead(key));
+    if (still) return;
+    if (key === 'hole' && !realm.far) flight.done.then(() => state.mode === 'hole' && void prepareBeyond());
+    else flight.done.then(() => prepareAhead(key));
   }, wait);
 }
 
@@ -1333,17 +1467,6 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         }),
       ),
     );
-  if (s.blanks)
-    box.append(
-      list(
-        'blanks',
-        s.blanks.map((b) => {
-          const li = el('li');
-          li.append(el('span', '', b), el('em', '', 'To be added'));
-          return li;
-        }),
-      ),
-    );
   if (!place && w.places)
     box.append(
       list(
@@ -1366,6 +1489,18 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
             state.hover = null;
           });
           li.append(b);
+          return li;
+        }),
+      ),
+    );
+  const facts = s.facts?.filter(([, answer]) => answer);
+  if (facts?.length)
+    box.append(
+      list(
+        'facts',
+        facts.map(([label, answer]) => {
+          const li = el('li');
+          li.append(el('span', '', label), el('b', '', answer));
           return li;
         }),
       ),
@@ -1395,16 +1530,18 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
       left = log.worlds.length - log.size;
     if (log.complete)
       d.append(
-        el('p', '', 'Every stamp is in your log, so the black hole is open.'),
-        button('enter', 'Fall in', () => enterHole()),
+        el('p', '', 'Every stamp is in your log, so you can stop inside the black hole, or fly straight through it.'),
+        button('enter', 'Stop inside', () => enterHole()),
+        button('plain', 'Fly through to the second system', () => go('beyond')),
       );
     else {
       d.append(
         el(
           'p',
           '',
-          `Something is hidden inside. It opens when you have landed on ${left === log.worlds.length ? `all ${left} worlds` : left === 1 ? 'one more world' : `${left} more worlds`}.`,
+          `There is a second system on the other side. Something is hidden on the way there too, and it opens when you have landed on ${left === log.worlds.length ? `all ${left} worlds` : left === 1 ? 'one more world' : `${left} more worlds`}.`,
         ),
+        button('enter', 'Fly through', () => go('beyond')),
         button('plain', 'Open the discovery log', () => log.open()),
       );
     }
@@ -1441,11 +1578,12 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
     box.append(d);
   }
   const turn = el('div', 'turn'),
-    next = WORLDS[(WORLDS.indexOf(w) + 1) % WORLDS.length];
+    ring: World[] = realm.far ? BEYOND : WORLDS,
+    next = ring[(ring.indexOf(w) + 1) % ring.length];
   turn.append(
     place
       ? button('plain', ship.docked === key ? 'Back to your ship' : 'Back to orbit', () => go(key))
-      : button('plain', 'Whole system', () => go('overview')),
+      : button('plain', 'Whole system', () => go(realm.far ? 'beyond' : 'overview')),
   );
   const places = w.places ?? [],
     sibling = place && !w.shared && places.length > 1 ? places[(places.indexOf(place) + 1) % places.length] : null;
@@ -1554,15 +1692,32 @@ function say(text: string, hold = 7000) {
 }
 
 // Labels follow the planets; nearer ones win when two would overlap.
-const tags = WORLDS.map((s) => {
+/** The black hole, as a way home from the second system. */
+const BACK = { key: 'back', name: 'The way back', topic: 'Through the black hole', color: '#ffd9a0' };
+const tags = [...WORLDS, ...BEYOND, BACK].map((s) => {
   const b = el('button', 'tag');
   b.append(el('b', '', s.name), el('span', '', s.topic));
   b.tabIndex = -1; // the list at the bottom is the keyboard route
-  b.addEventListener('click', () => go(s.key));
+  b.addEventListener('click', () => go(s.key === 'back' ? 'overview' : s.key));
   $('labels').append(b);
-  return { key: s.key, node: b, w: 0, h: 0, shown: false, d: 0, sx: NaN, sy: 0, sz: 0, px: 0 };
+  return {
+    key: s.key,
+    far: !WORLDS.some((w) => w === s),
+    node: b,
+    w: 0,
+    h: 0,
+    shown: false,
+    d: 0,
+    sx: NaN,
+    sy: 0,
+    sz: 0,
+    px: 0,
+  };
 });
-const at2d = V();
+const at2d = V(),
+  ORIGIN = V();
+/** Is it in this system, and born yet? */
+const present = (t: { key: string; far: boolean }) => t.far === realm.far && past.size(t.key) > 0;
 function project(v: THREE.Vector3, cam = camera) {
   at2d.copy(v).project(cam);
   return { x: (at2d.x * 0.5 + 0.5) * innerWidth, y: (-at2d.y * 0.5 + 0.5) * innerHeight, z: at2d.z };
@@ -1580,14 +1735,15 @@ function controlsBox() {
   return controls.box;
 }
 function placeTags() {
-  const show = !film.on && (state.mode === 'overview' || state.mode === 'ship') && (!flight.on || flight.k > 0.93),
+  const show = !film.on && (wide() || state.mode === 'ship') && (!flight.on || flight.k > 0.93),
     lab = controlsBox();
-  const taken = lab.width ? [{ x: lab.x, y: lab.y, w: lab.width, h: lab.height + 40 }] : [];
+  const taken = lab.width && !realm.far ? [{ x: lab.x, y: lab.y, w: lab.width, h: lab.height + 40 }] : [];
   const all = tags
     .map((t) => {
       const p = byKey[t.key],
-        pos = p ? p.pos : t.key === 'sun' ? V() : HOLE.at,
-        radius = p ? p.radius * (p.ring ? 1.4 : 1) : t.key === 'sun' ? SUN_RADIUS : HOLE.rs * 4;
+        middle = t.key === 'sun' || t.key === STAR,
+        pos = p ? p.pos : middle ? ORIGIN : HOLE.at,
+        radius = p ? p.radius * (p.ring ? 1.4 : 1) * p.age : middle ? SUN_RADIUS : HOLE.rs * 4;
       const d = pos.distanceTo(camera.position),
         s = project(pos),
         px = pixels(radius, d);
@@ -1603,6 +1759,7 @@ function placeTags() {
       y = t.sy + t.px + 5;
     const on =
       show &&
+      present(t) &&
       t.sz < 1 &&
       x > 4 &&
       x + t.w < innerWidth - 4 &&
@@ -1777,12 +1934,12 @@ function placeChips() {
 }
 
 // ---------------------------------------------------------------- controls
-for (const s of WORLDS) {
-  const b = el('button', '');
+for (const s of [...WORLDS, ...BEYOND, BACK]) {
+  const b = el('button', WORLDS.some((w) => w === s) ? 'near' : 'far');
   b.append(el('b', '', s.name), el('span', '', s.topic));
   b.dataset.key = s.key;
   b.style.setProperty('--tone', s.color);
-  b.addEventListener('click', () => go(s.key));
+  b.addEventListener('click', () => go(s.key === 'back' ? 'overview' : s.key));
   b.addEventListener('pointerenter', () => tags.find((t) => t.key === s.key)!.node.classList.add('lit'));
   b.addEventListener('pointerleave', () => tags.find((t) => t.key === s.key)!.node.classList.remove('lit'));
   $('nav').append(b);
@@ -1832,7 +1989,7 @@ $('reset').addEventListener('click', () => {
   }
   say('Every orbit is back where it started.', 4000);
 });
-$('home').addEventListener('click', () => go('overview'));
+$('home').addEventListener('click', () => go(realm.far ? 'beyond' : 'overview'));
 $('throw').addEventListener('click', () => (state.aiming ? cancelAim() : startAim()));
 $('startVoyage').addEventListener('click', () => startVoyage());
 $('startShip').addEventListener('click', () => startShip());
@@ -1952,7 +2109,10 @@ canvas.addEventListener('pointermove', (e) => {
   }
   const p = pointers.get(e.pointerId);
   if (!p) {
-    document.body.classList.toggle('over', !state.aiming && state.mode !== 'intro' && !!pick(e.clientX, e.clientY));
+    const on = !state.aiming && state.mode !== 'intro' && !!pick(e.clientX, e.clientY),
+      star = on || !canRead() ? null : visitors.pick(e.clientX, e.clientY, 18);
+    if (star !== null || e.pointerType === 'mouse') visitors.read(star);
+    document.body.classList.toggle('over', on || star !== null);
     return;
   }
   const dx = e.clientX - p.x,
@@ -2002,7 +2162,10 @@ function release(e: PointerEvent) {
   }
   if (pressed && pressed.moved < 7 && e.type === 'pointerup' && !flight.on) {
     const key = pick(e.clientX, e.clientY);
-    if (key && key !== state.mode) go(key);
+    if (key === 'back') go('overview');
+    else if (key && key !== state.mode) go(key);
+    else if (key === 'wimbo') playGlobe(e);
+    else if (!key) visitors.read(canRead() ? visitors.pick(e.clientX, e.clientY, 26) : null);
   }
   if (pressed && performance.now() - pressed.t > 1200 && pressed.moved < 60) rig.vy = rig.vp = 0;
 }
@@ -2015,7 +2178,7 @@ canvas.addEventListener('pointerleave', () => {
 });
 const zoom = (k: number) => {
   if (!['intro', 'ship', 'inside'].includes(state.mode) && !surface.on && !film.on)
-    rig.gd = clamp(rig.gd * k, state.mode === 'overview' ? 0.12 : 0.42, 2.6);
+    rig.gd = clamp(rig.gd * k, wide() ? 0.12 : 0.42, 2.6);
 };
 canvas.addEventListener(
   'wheel',
@@ -2031,7 +2194,7 @@ function pick(x: number, y: number) {
   let best: string | null = null,
     score = 1;
   for (const t of tags) {
-    if (t.sz > 1 || Number.isNaN(t.sx)) continue;
+    if (t.sz > 1 || Number.isNaN(t.sx) || !present(t)) continue;
     const reach = Math.max(t.px, 15) + (small ? 16 : 9),
       d = Math.hypot(x - t.sx, y - t.sy) / reach;
     if (d < score) {
@@ -2066,7 +2229,15 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  const order = WORLDS.map((s) => s.key),
+  if (past.on) {
+    if (e.key === 'Escape') closeTimeline();
+    else if (e.key === ' ' && !on('button, a')) {
+      e.preventDefault();
+      past.toggle();
+    }
+    return;
+  }
+  const order = (realm.far ? BEYOND : WORLDS).map((s) => s.key),
     i = order.indexOf(state.mode),
     step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
   if (step && state.place) visitSpot(state.spot + step);
@@ -2074,7 +2245,8 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') {
     if (state.aiming) cancelAim();
     else if (surface.on && underfoot().focus) visitSpot(state.spot);
-    else go(state.place ? state.mode : 'overview');
+    else if (state.place) go(state.mode);
+    else if (state.mode !== 'beyond') go(realm.far ? 'beyond' : 'overview');
   } else if (e.key === ' ' && !on('button, a')) {
     e.preventDefault();
     $('pause').click();
@@ -2163,7 +2335,7 @@ function setCourse(key: string) {
 /** The world close enough to land on, or the Sun or hole close enough to read about. */
 function shipReach() {
   const n = ship.near;
-  return n && n.gap < (n.p ? n.radius * 2.4 + 1.2 : n.key === 'sun' ? 17 : HOLE.rs * 4) ? n : null;
+  return n && n.gap < (n.p ? n.radius * 2.4 + 1.2 : n.key === 'sun' ? 17 : HOLE.rs * 14) ? n : null;
 }
 $('shipLand').addEventListener('click', async () => {
   const n = shipReach();
@@ -2203,9 +2375,10 @@ function flyShip(dt: number) {
         ? `Beside ${name(o.arrived)}. Land when you like.`
         : o.arrived === 'sun'
           ? 'This is as close to the Sun as is safe.'
-          : 'The black hole. Fly in, if you dare.',
+          : 'In orbit around the black hole. Speed is all that keeps you up. Brake, and it takes you.',
       7000,
     );
+  if (o.caught) say('Past the point of no return. No engine can get you out now.', 5000);
   if (o.manual) say('You have the controls.', 2500);
   if (o.sling)
     say(
@@ -2225,26 +2398,28 @@ function flyShip(dt: number) {
   }
   if (o.fell) {
     if (log.complete) enterHole(true);
-    else {
-      const away = ship.pos.clone().sub(HOLE.at).normalize();
-      ship.course = null;
-      ship.pos.copy(HOLE.at).addScaledVector(away, HOLE.rs * 9);
-      ship.vel.copy(away).multiplyScalar(34);
-      ship.face(away);
-      ship.settle();
-      say(
-        `The black hole turned you away. It opens when your log has every stamp, and you have ${log.size} of ${log.worlds.length}.`,
-        8000,
-      );
-    }
+    else crossOver('beyond', true);
   }
   const n = ship.near,
     near = shipReach(),
-    text = `${ship.speed.toFixed(1)}|${n.key}|${Math.max(0, n.gap).toFixed(0)}|${near?.key}|${flight.on}`;
+    text = `${ship.speed.toFixed(1)}|${n.key}|${Math.max(0, n.gap).toFixed(0)}|${near?.key}|${flight.on}|${ship.weight.toFixed(1)}`;
   if (text !== helmText) {
     helmText = text;
     $('shipSpeed').textContent = `Speed ${ship.speed.toFixed(1)}`;
     $('shipNear').textContent = `${n.key === 'sun' ? 'The Sun' : name(n.key)}, ${Math.max(0, n.gap).toFixed(0)} away`;
+    const pull = $('shipPull'),
+      { plain, boost } = ship.thrust,
+      away = ship.pos.distanceTo(HOLE.at),
+      slow = Math.round((1 - Math.sqrt(Math.max(0, 1 - HOLE.rs / away))) * 100);
+    pull.hidden = ship.weight < 0.6;
+    pull.classList.toggle('danger', ship.weight > plain);
+    pull.textContent = `The black hole pulls with ${ship.weight.toFixed(1)}. ${
+      ship.weight > boost
+        ? 'Nothing you have can beat that.'
+        : ship.weight > plain
+          ? `Only boost, at ${boost.toFixed(0)}, can beat that.`
+          : `Your engine gives ${plain}, or ${boost.toFixed(0)} with boost.`
+    } Your clock runs ${slow}% slow.`;
     const b = $('shipLand');
     b.hidden = !near || flight.on;
     if (near)
@@ -2408,7 +2583,7 @@ function showStamp(w: World) {
     words = el('div');
   words.append(
     el('b', '', `Stamped: ${w.name}`),
-    el('span', '', left ? `${left} more to find` : 'Your log is full. The black hole is open.'),
+    el('span', '', left ? `${left} more to find` : 'Your log is full. You can stop inside the black hole.'),
   );
   if (!left)
     words.append(
@@ -2451,7 +2626,7 @@ async function enterHole(fell?: boolean) {
     document.body.classList.add('flying');
     if (!fell) {
       sendSignal();
-      animate(plunge, { k: [0, 1], duration: 2900, ease: 'inCubic' });
+      startPlunge(2900);
       await wait(1900);
     }
     await dim(1, fell ? 500 : 1000, '#ffe2b8');
@@ -2461,7 +2636,7 @@ async function enterHole(fell?: boolean) {
   inside.resize(innerWidth, innerHeight);
   inner.on = true;
   inner.last = null;
-  plunge.k = 0;
+  endPlunge();
   scenePass.scene = inside.scene;
   scenePass.camera = inside.camera;
   state.mode = 'inside';
@@ -2527,7 +2702,256 @@ async function leaveInside() {
   else dim(0, 1200);
 }
 $('climb').addEventListener('click', () => go('hole'));
+$('through').addEventListener('click', () => go('beyond'));
 log.attach({ worlds: WORLDS.filter((w) => byKey[w.key]), visit: go, enter: () => enterHole() });
+
+// ---------------------------------------------------------------- the living timeline
+/** Looking at a whole system, with nothing in the way. */
+const wide = () => state.mode === 'overview' || state.mode === 'beyond';
+/** Are visitor stars and rare events in view? They belong to the first system. */
+const canRead = () => state.mode === 'overview' && !film.on;
+const ORBIT_TIME = 1.1; // how far the planets move on for each month
+const era = { sun: 1, flash: glow([1, 0.8, 0.55], 1, 0), newest: null as Planet | null };
+era.flash.visible = false;
+const past = Object.assign(new Timeline(reduced, () => closeTimeline()), { reach: 1 });
+function openTimeline() {
+  if (past.on || surface.busy || state.mode !== 'overview') return;
+  cancelAim();
+  say('');
+  Object.assign(rig, { gy: 0, gp: 0, gd: 1, vy: 0, vp: 0 });
+  past.open();
+}
+function closeTimeline() {
+  past.close();
+  era.flash.visible = false;
+  $('openTime').focus({ preventScroll: true });
+}
+$('openTime').addEventListener('click', openTimeline);
+/** Move the date, and run the planets forward or back with it. */
+function turnTime(dt: number) {
+  for (const key of past.update(dt)) if (byKey[key]) beBorn(byKey[key]);
+  if (era.newest) era.flash.position.copy(era.newest.pos);
+  const by = clamp(past.moved * ORBIT_TIME, -0.14, 0.14) + (past.moved < 0 ? 0 : dt * 0.2);
+  return by < 0 ? gravity.rewind(-by) : gravity.advance(by);
+}
+function beBorn(p: Planet) {
+  if (reduced) return;
+  const { flash } = era,
+    u = flash.material.uniforms;
+  era.newest = p;
+  flash.position.copy(p.pos);
+  flash.visible = true;
+  u.uSize.value = p.radius * 5;
+  animate(u.uAmt, {
+    value: [1.5, 0],
+    duration: 1500,
+    ease: 'outQuad',
+    onComplete: () => {
+      flash.visible = false;
+    },
+  });
+  // Dust drawn in from all around.
+  for (let i = 0; i < (small ? 60 : 150); i++) {
+    const out = V(rnd(2), rnd(0.7), rnd(2))
+        .normalize()
+        .multiplyScalar(p.radius * (1.6 + Math.random() * 2.2)),
+      span = 0.7 + Math.random() * 0.8;
+    spark(
+      p.pos.clone().add(out).toArray(),
+      out
+        .clone()
+        .multiplyScalar(-0.8 / span)
+        .add(V(...p.v))
+        .toArray(),
+      [1, 0.76, 0.46],
+      0.22 + Math.random() * 0.3,
+      span,
+      1,
+      0.8,
+    );
+  }
+}
+/** Ease a world toward its size at this date. One that isn't born yet isn't drawn. */
+function ageing(p: Planet, dt: number) {
+  const want = past.size(p.key),
+    gap = want - p.age;
+  p.age = Math.abs(gap) < 0.002 ? want : p.age + gap * (still ? 1 : 1 - Math.exp(-dt * 3.4));
+  const size = Math.max(p.grow * p.age, 0.001);
+  p.group.visible = p.line.visible = size > 0.004;
+  p.group.scale.setScalar(size);
+  const { uRadius, uOuter } = p.airSize;
+  uRadius.value = p.radius * size;
+  uOuter.value = p.radius * (p.radius > 3 ? 1.06 : 1.11) * size;
+}
+/** The universe itself: how far away we stand, how full the belt is and how large the Sun has grown. */
+function growSystem(dt: number) {
+  const k = past.on ? past.progress : 1,
+    ease = still ? 1 : 1 - Math.exp(-dt * 2.2),
+    reach = !past.on ? 1 : past.size('taito') ? 1 : past.size('shigoto') ? 0.62 : 0.32;
+  if (k === 1 && era.sun === 1 && past.reach === 1) return;
+  const near = (a: number, b: number) => (Math.abs(a - b) < 0.0008 ? b : a + (b - a) * ease);
+  past.reach = near(past.reach, reach);
+  era.sun = near(era.sun, lerp(0.6, 1, k));
+  sun.scale.setScalar(era.sun);
+  corona.material.uniforms.uSun.value = SUN_RADIUS * era.sun;
+  corona.material.uniforms.uSize.value = SUN_RADIUS * 9 * era.sun;
+  rocks.geometry.instanceCount = Math.round(gravity.beltCount * k);
+  moon.visible = byKey.srishti.age > 0.5;
+}
+
+// ---------------------------------------------------------------- visitor stars and rare events
+const visitors = new Visitors({
+  camera,
+  hole: HOLE.at,
+  time: U.uTime,
+  face(at) {
+    const d = at.clone().normalize(),
+      turn = Math.atan2(-d.x, -d.z) - 0.12 - 0.2, // a little to one side, so the Sun isn't in front
+      off = ((((turn - rig.gy + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+    rig.gy += off;
+    rig.gp = clamp(Math.asin(-d.y) - 0.3, -1.6, 1.25);
+    rig.vy = rig.vp = 0;
+  },
+});
+const rare = new Rare(camera, score, glow([0.45, 0.9, 1], 9, 1), reduced);
+scene.add(visitors.points, rare.group);
+
+// ---------------------------------------------------------------- through the black hole
+const farScene = new THREE.Scene();
+let farReady: Promise<void> | null = null;
+let farGravity: Gravity<Planet, Comet> | null = null;
+/** Build the second system, the first time someone comes near it. Spread out, so nothing stops meanwhile. */
+function prepareBeyond(): Promise<void> {
+  return (farReady ||= (async () => {
+    const g = (farGravity = new Gravity<Planet, Comet>(FAR_PLANETS, 0));
+    for (const p of g.planets) {
+      const { marks } = BEYOND.find((w) => w.key === p.key)!;
+      build(p, marks, farScene);
+      byKey[p.key] = p;
+      if (p.key === 'eiga') p.group.add(filmRing(p.radius, U.uTime, p.tiltQ));
+      if (p.key === 'taith') p.mesh.add(routes(p.radius, marks, U.uTime));
+    }
+    farScene.add(star(U.uTime), glow([0.5, 0.62, 1], STAR_RADIUS * 11, 1.5));
+    const all = g.planets.map((p) => paintable(p.key));
+    if (!still) await within(8000, Promise.all([painter.compile(all), renderer.compileAsync(farScene, camera)]));
+    const rehearse = () => {
+      renderer.setRenderTarget(rehearsal);
+      renderer.render(farScene, camera);
+      renderer.setRenderTarget(null);
+    };
+    const done = jobs.add([...g.planets.flatMap((p) => painter.paint(paintable(p.key), p.paint, 512)), rehearse]);
+    if (still) jobs.flush();
+    await done;
+  })());
+}
+/** Change which system is drawn. The sky, the hole and the dust are the same objects in both. */
+function enterRealm(far: boolean) {
+  const to = far ? farScene : scene;
+  realm.far = far;
+  realm.gravity = far ? farGravity! : gravity;
+  to.add(sky, hole, dust, sparks.mesh!);
+  skyRot.copy(far ? FAR_ROT : NEAR_SKY);
+  if (far) skyTint.set(...FAR_SKY.tint);
+  else skyTint.set(1, 1, 1);
+  sparks.life.fill(0);
+  for (let i = 3; i < sparks.col.length; i += 4) sparks.col[i] = 0;
+  sparks.geometry.attributes.aCol.needsUpdate = true;
+  scenePass.scene = to;
+  scenePass.camera = camera;
+  document.body.classList.toggle('far', far);
+  $('nav').scrollTo({ left: 0 });
+}
+/** Fly through to the second system. `fell` is true when a ship went in by itself. */
+async function crossOver(key: string, fell = false): Promise<void> {
+  if (surface.busy || realm.far) return;
+  const inside = inner.on;
+  if (state.mode === 'ship') {
+    leaveShip();
+    if (!fell) cutTo('overview');
+  }
+  if (!inside && !fell && state.mode !== 'hole') {
+    await go('hole');
+    if (state.mode !== 'hole') return;
+  }
+  surface.busy = true;
+  clearTimeout(panelTimer);
+  closePanel();
+  say('');
+  score.muffle(2.6);
+  const ready = prepareBeyond();
+  if (!reduced && !still) {
+    if (!inside && !fell) {
+      document.body.classList.add('flying');
+      sendSignal();
+      startPlunge(2900);
+      await wait(1900);
+    }
+    await dim(1, inside || fell ? 600 : 1000, '#dfe4ff');
+  }
+  jobs.rate = 4;
+  await ready;
+  jobs.rate = 1;
+  if (inside) shutInside();
+  enterRealm(true);
+  endPlunge();
+  surface.busy = false;
+  markNav('');
+  setMode('beyond');
+  if (reduced || still) {
+    cutTo('beyond');
+    lens.fade = 0;
+  } else {
+    // Come out of the hole facing the new star.
+    cutTo('hole');
+    camera.position.copy(HOLE.at).multiplyScalar(1 - (HOLE.rs * 9) / HOLE.at.length());
+    camera.lookAt(0, 0, 0);
+    dim(0, 2200);
+    await fly('beyond', { seconds: 6 });
+  }
+  if (state.mode !== 'beyond') return;
+  if (key !== 'beyond') return go(key);
+  say('The second system. This side is for life away from work. The way back is through the black hole.', 9000);
+}
+/** Return to the first system, beside its black hole. Resolves to false if something else is going on. */
+async function crossBack(): Promise<boolean> {
+  if (surface.busy) return false;
+  surface.busy = true;
+  clearTimeout(panelTimer);
+  closePanel();
+  say('');
+  if (!reduced && !still) {
+    setMode('hole');
+    await fly('hole', { seconds: 3 });
+    document.body.classList.add('flying');
+    score.muffle(1.8);
+    startPlunge(1500);
+    await wait(600);
+    await dim(1, 850, '#ffe2b8');
+    document.body.classList.remove('flying');
+  }
+  enterRealm(false);
+  endPlunge();
+  setMode('hole');
+  cutTo('hole');
+  markNav('hole');
+  surface.busy = false;
+  if (reduced || still) lens.fade = 0;
+  else dim(0, 1200);
+  return true;
+}
+/** Wimbo is an instrument: how far north you press decides the note. */
+function playGlobe(e: PointerEvent) {
+  const p = byKey.wimbo;
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const at = ray.ray.intersectSphere(new THREE.Sphere(p.pos, p.radius), V());
+  if (!at) return;
+  const out = at.sub(p.pos).normalize(),
+    north = clamp(out.dot(p.ringN) * 0.5 + 0.5, 0, 0.999);
+  score.pluck(SCALE[Math.floor(north * SCALE.length)], clamp(out.x, -0.7, 0.7), 0.9);
+  p.u.uHitDir.value.copy(out);
+  if (!reduced) animate(p.u.uHit, { value: [0.8, 0], duration: 2200, ease: 'linear' });
+}
 
 // ---------------------------------------------------------------- opening
 function enter(instant?: boolean) {
@@ -2642,14 +3066,23 @@ addEventListener('resize', () => {
 const m4 = new THREE.Matrix4(),
   spinQ = new THREE.Quaternion(),
   UP = V(0, 1, 0);
+function moveMoon() {
+  const e = byKey.srishti,
+    a = state.elapsed * 0.1 + 5.2;
+  moon.position.set(e.pos.x + Math.cos(a) * 7.4, e.pos.y + Math.sin(a) * 0.9, e.pos.z - Math.sin(a) * 7.4);
+  moonU.uCentre.value.copy(moon.position);
+  moon.rotation.y = a;
+}
 function simulate(dt: number) {
+  growSystem(dt);
   // While reading about a planet, time slows down so it stays in good light.
-  const target = state.mode === 'overview' ? 1 : 0.07;
+  const target = wide() ? 1 : 0.07,
+    { gravity } = realm;
   state.focus += (target - state.focus) * (1 - Math.exp(-dt * 1.6));
   const step =
     state.paused || state.mode === 'intro' ? 0 : state.mode === 'ship' ? dt * RATE : dt * state.speed * state.focus;
-  if (step > 0) {
-    for (const hit of gravity.advance(step)) {
+  if (step > 0 || past.on) {
+    for (const hit of past.on ? turnTime(dt) : gravity.advance(step)) {
       if (hit.comet) {
         if (hit.body) impact(hit.comet, hit.body);
         dropComet(hit.comet);
@@ -2663,14 +3096,14 @@ function simulate(dt: number) {
         say(`${world(p.key).name} fell into the Sun, so it starts again from its first orbit.`);
       }
     }
-    for (const c of gravity.comets) shed(c, step);
+    if (step > 0) for (const c of gravity.comets) shed(c, step);
   }
   moveSparks(Math.max(step, sparks.alive && !state.paused ? dt * 0.25 : 0));
-  rocks.geometry.attributes.iPos.needsUpdate = true;
+  if (!realm.far) rocks.geometry.attributes.iPos.needsUpdate = true;
   for (const p of gravity.planets) {
     p.pos.set(...p.r);
     p.group.position.copy(p.pos);
-    p.group.scale.setScalar(Math.max(p.grow, 0.001));
+    ageing(p, dt);
     if (state.mode === p.key) {
       // Turn the world so its places face the visitor, wherever it is on its orbit.
       const want =
@@ -2688,20 +3121,16 @@ function simulate(dt: number) {
     p.u.uObjToWorld.value.setFromMatrix4(m4.makeRotationFromQuaternion(p.mesh.quaternion));
     gravity.orbitPoints(p, pointsOf(p.line), ORBIT_POINTS);
     p.line.geometry.attributes.position.needsUpdate = true;
-    const want = state.mode === 'overview' ? 0.52 : state.mode === 'ship' ? 0.3 : state.mode === p.key ? 0 : 0.12;
+    const want = p.age < 0.02 ? 0 : wide() ? 0.52 : state.mode === 'ship' ? 0.3 : state.mode === p.key ? 0 : 0.12;
     p.line.material.uniforms.uAlpha.value +=
       (want - p.line.material.uniforms.uAlpha.value) * (still ? 1 : 1 - Math.exp(-dt * 2));
   }
-  const e = byKey.srishti,
-    a = state.elapsed * 0.1 + 5.2;
-  moon.position.set(e.pos.x + Math.cos(a) * 7.4, e.pos.y + Math.sin(a) * 0.9, e.pos.z - Math.sin(a) * 7.4);
-  moonU.uCentre.value.copy(moon.position);
-  moon.rotation.y = a;
+  if (!realm.far) moveMoon();
   // From far away the camera adds a little fill light, so planets on the near side still read.
   U.uFill.value =
     state.mode === 'ship'
       ? 0.35
-      : state.mode === 'overview'
+      : wide()
         ? smooth(camera.position.distanceTo(V()), 30, 140)
         : U.uFill.value * Math.exp(-dt * 2);
   U.uPower.value = Math.min(1.5, 0.12 + 0.88 * gravity.sun);
@@ -2713,6 +3142,11 @@ function frame(dt: number) {
   simulate(dt);
   if (state.mode === 'ship') flyShip(dt);
   moveCamera(dt);
+  rare.update(
+    dt,
+    canRead() && !past.on && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden]), dialog[open]'),
+  );
+  visitors.update(canRead() && !flight.on, pace.ratio);
   if (inner.on) insides().update(dt);
   if (surface.on) {
     const g = underfoot(),
@@ -2776,11 +3210,14 @@ async function load() {
   if (!still)
     await within(
       20000,
-      Promise.all([painter.compile(WORLDS.filter((w) => byKey[w.key])), renderer.compileAsync(scene, camera)]),
+      Promise.all([
+        painter.compile(gravity.planets.map((p) => paintable(p.key))),
+        renderer.compileAsync(scene, camera),
+      ]),
     );
   progress();
   const worlds = gravity.planets.map((p) =>
-    jobs.add([...painter.paint(world(p.key), p.paint, small ? 512 : 1024), progress]),
+    jobs.add([...painter.paint(paintable(p.key), p.paint, small ? 512 : 1024), progress]),
   );
   if (still) jobs.flush();
   jobs.rate = 2;
@@ -2798,6 +3235,7 @@ ready.then(() => {
   if (still) return;
   last = performance.now();
   requestAnimationFrame(loop);
+  void visitors.load();
 });
 
 addEventListener('reading', (e) => {
@@ -2833,6 +3271,14 @@ if (still)
     lens,
     surface,
     ready,
+    past,
+    openTimeline,
+    closeTimeline,
+    realm,
+    crossOver,
+    rare,
+    visitors,
+    byKey,
     draw: () => composer.render(),
     ratio: (r: number) => {
       pace.reset(r);

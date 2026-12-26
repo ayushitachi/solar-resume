@@ -17,20 +17,20 @@ void main(){ // position: x across a blade, y along it, z which blade. aI: which
     f = field(p); if (f.x > .5){ float w = f.x > 1.5 ? 1.15 : .62; a = (floor(a / w) + .25 + (h.z - .5) * .16) * w; p = PEAK_TOP + q / length(q) * a * s; }
     if (wall(a + .3) + wall(a - .3) + wall(a) > 0. || abs(steps(a) - steps(a + .5)) > .01) return; y = steps(a);
   } else { if (hill < 50.) f = field(p); y = land(p); }
-  kind = f.x; if (kind > 2.5) return; vec4 broad = texture2D(uDetail, p * .0052), mid = texture2D(uDetail, p * .037); if (kind < .5 && h.z > .55 + .5 * mid.r) return;
-  float b = position.z, k = position.y, turn = b * 2.4 + h.x * 6.28, tall = kind < .5 ? mix(.22, .62, mid.r * h.y + .3 * step(.93, h.z)) : kind < 1.5 ? .78 + .22 * h.y : .34 + .14 * h.y, wide = kind < .5 ? .024 : kind < 1.5 ? .020 : .085, lean = (kind < 1.5 ? .22 : .85) + .25 * fract(b * .37 + h.y); tall *= smoothstep(1., .72, away) * (.75 + .5 * fract(b * .61 + h.x));
+  kind = f.x; if (kind > 2.5) return; vec4 broad = texture2D(uDetail, p * .0052), mid = texture2D(uDetail, p * .037); if (kind < .5 && h.z > .80 + .6 * mid.r) return;
+  float b = position.z, k = position.y, turn = b * 2.4 + h.x * 6.28, tall = kind < .5 ? mix(.16, .52, mid.r * h.y + .3 * step(.70, h.y) * h.x) : kind < 1.5 ? .78 + .22 * h.y : .34 + .14 * h.y, wide = kind < .5 ? .022 : kind < 1.5 ? .012 : .070, lean = (kind < .5 ? .30 : kind < 1.5 ? .12 : .85) + .25 * fract(b * .37 + h.y); tall *= smoothstep(1., .72, away) * (.75 + .5 * fract(b * .61 + h.x));
   vec2 way = vec2(sin(turn), cos(turn)), side = vec2(way.y, -way.x); float gust = texture2D(uDetail, p * .011 - WIND * uTime * .035).r, blow = (gust - .32) * .75 + .05 * sin(uTime * 3.1 + h.x * 6. + p.x);
-  float w = kind < .5 ? wide * (1. - k * .9) : kind < 1.5 ? mix(wide, wide * 2.7, smoothstep(.62, .80, k)) * (1. - .85 * smoothstep(.88, 1., k)) : wide * sin(clamp(k * 1.05, .06, 1.) * 3.0);
-  vec2 off = way * (.05 * fract(b * .77) + lean * tall * k * k) + WIND * blow * tall * k * k * (kind < 1.5 ? 1. : .3) + side * position.x * w * (1. + .5 * away * 2.); vW = vec3(p.x, y, p.y) + vec3(off.x, tall * k * (1. - .22 * lean * k), off.y);
-  vN = normalize(vec3(way.x * -.5, .85, way.y * -.5) + vec3(side.x, 0., side.y) * position.x * .5); vUp = k; vKind = kind;
+  float w = kind < .5 ? wide * (1. - k * .9) : kind < 1.5 ? mix(wide, wide * 2.4, smoothstep(.62, .76, k)) * (1. - .85 * smoothstep(.88, 1., k)) : wide * sin(clamp(k * 1.05, .06, 1.) * 3.0);
+  vec2 off = way * ((kind < .5 ? .30 : kind < 1.5 ? .20 : .06) * fract(b * .77 + h.y) + lean * tall * k * k) + WIND * blow * tall * k * k * (kind < 1.5 ? 1. : .3) + side * position.x * w * (1. + .5 * away * 2.); vW = vec3(p.x, y, p.y) + vec3(off.x, tall * k * (1. - .22 * lean * k), off.y);
+  vN = normalize(vec3(way.x * -.35, .9, way.y * -.35) + vec3(side.x, 0., side.y) * position.x * .5); vUp = k; vKind = kind;
   vec3 g = mix(vec3(.125, .115, .052), vec3(.300, .235, .115), clamp(broad.r * .5 + mid.r * .55 - .02, 0., 1.)); g = mix(g, vec3(.115, .135, .045), smoothstep(.55, .8, broad.r) * .6);
-  vA = kind < .5 ? g * (.75 + .5 * h.y) : kind < 1.5 ? mix(vec3(.30, .235, .085), vec3(.50, .365, .135), k) * (.86 + .28 * f.y) : mix(vec3(.050, .080, .026), vec3(.105, .160, .050), h.y) * (.86 + .28 * f.y); if (kind > 1.5 && b < 1.5 && h.y > .72 && k > .8) vA = vec3(.42, .26, .50);
+  vA = kind < .5 ? g * (.75 + .5 * h.y) : kind < 1.5 ? mix(vec3(.21, .165, .060), vec3(.36, .255, .090), k) * (.86 + .28 * f.y) : mix(vec3(.048, .070, .028), vec3(.098, .132, .052), h.y) * (.86 + .28 * f.y); if (kind > 1.5 && b < .5 && h.y > .72 && k > .9) vA = vec3(.30, .17, .40);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
 }`,
   fragmentShader: /* glsl */ `
 varying vec3 vN, vW, vA; varying float vUp, vKind;
-void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN); float sun = sunlit(vW, vec3(0., 1., 0.), dist), lit = max(dot(n, uSunDir), 0.), ao = mix(.30, 1., vUp); vec3 a = vA;
-  vec3 c = a * (SUNC * lit * sun * mix(.55, 1., vUp) + ambient(n) * ao); c += a * vec3(1.05, 1.1, .6) * SUNC * .55 * pow(max(dot(rd, uSunDir), 0.), 2.5) * sun * vUp; gl_FragColor = clean(veil(c, rd, dist, vW.y)); }`,
+void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN); float sun = sunlit(vW, vec3(0., 1., 0.), dist), lit = max(dot(n, uSunDir), 0.), ao = mix(vKind < .5 ? .75 : .35, 1., vUp); vec3 a = vA;
+  vec3 c = a * (SUNC * lit * sun * mix(vKind < .5 ? .85 : .5, 1., vUp) + ambient(n) * ao); c += a * vec3(1.05, 1.1, .6) * SUNC * .30 * pow(max(dot(rd, uSunDir), 0.), 2.5) * sun * vUp; gl_FragColor = clean(veil(c, rd, dist, vW.y)); }`,
 };
 const MIST = {
   vertexShader: /* glsl */ `
@@ -61,9 +61,9 @@ export function meadow(ground: Ground, LAND: string, random: () => number) {
       ground.scene.add(m);
       return m;
     };
-  const far = high ? 34 : 20,
+  const far = high ? 29 : 18,
     gap = high ? 0.52 : 0.8,
-    blades = high ? 7 : 5,
+    blades = high ? 8 : 5,
     p: number[] = [],
     index: number[] = [],
     at: number[] = [];

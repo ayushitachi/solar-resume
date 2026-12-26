@@ -14,7 +14,7 @@ const AMBIENT = /* glsl */ `
 /** Light from everywhere but the Sun: deep blue from above, and white from the sea of cloud below. */
 vec3 ambient(vec3 n){
   float side = .5 + .5 * dot(normalize(n + vec3(0., .001, 0.)), normalize(vec3(uSunDir.x, 0., uSunDir.z)));
-  return mix(vec3(.86, .88, .94), vec3(.64, .77, 1.02), smoothstep(-.6, .8, n.y)) * (.82 + .36 * side);
+  return mix(vec3(.86, .88, .94), vec3(.64, .77, 1.02), smoothstep(-.6, .8, n.y)) * (.82 + .34 * side);
 }
 `;
 const MATERIALS = /* glsl */ `
@@ -43,9 +43,9 @@ vec3 crag(vec3 w, inout vec3 n, float dist, out float ao){
   bump += vec3(0., a1.a - .5, a1.b - .5) * k.x + vec3(b1.b - .5, b1.a - .5, 0.) * k.z + vec3(c1.b - .5, 0., c1.a - .5) * k.y; bump *= 1.3; bump += (vec3(0., a2.a - .5, a2.b - .5) * k.x + vec3(b2.b - .5, b2.a - .5, 0.) * k.z + vec3(c2.b - .5, 0., c2.a - .5) * k.y) * 1.5 * far; bump += (vec3(0., a3.a - .5, a3.b - .5) * k.x + vec3(b3.b - .5, b3.a - .5, 0.) * k.z + vec3(c3.b - .5, 0., c3.a - .5) * k.y) * 1.7 * near;
   float open = 1.; if (dist < 420.){ // It breaks along flat faces: big ones, and smaller ones inside those.
     bool facing = k.x > k.z; vec2 u = (facing ? w.zy : w.xy) + (l1.ba - .5) * 5. + (l2.ba - .5) * .9 + w.y * vec2(.22, 0.); vec4 f1 = fitted(u / vec2(6.4, 9.5)), f2 = fitted(u / vec2(1.7, 2.7) + 9.); float m1 = exp(-dist * .0042), m2 = exp(-dist * .017);
-    vec2 lean = (hash33(vec3(f1.y * 91., 3., 1.)).xy - .5) * 1.1 * m1 + (hash33(vec3(f2.y * 77., 5., 2.)).xy - .5) * .85 * m2; bump += facing ? vec3(0., lean.y, lean.x) : vec3(lean.x, lean.y, 0.); crack = smoothstep(.10, .0, f1.x) * .75 * m1 + smoothstep(.12, .0, f2.x) * .55 * m2; tone += (f1.y - .5) * .30 * m1 + (f2.y - .5) * .22 * m2; }
+    vec2 lean = (hash33(vec3(f1.y * 91., 3., 1.)).xy - .5) * 1.1 * m1 + (hash33(vec3(f2.y * 77., 5., 2.)).xy - .5) * .85 * m2; bump += facing ? vec3(0., lean.y, lean.x) : vec3(lean.x, lean.y, 0.); crack = smoothstep(.16, .0, f1.x) * .50 * m1 + smoothstep(.16, .0, f2.x) * .50 * m2; tone += (f1.y - .5) * .30 * m1 + (f2.y - .5) * .22 * m2; }
   n = normalize(n + bump); float beds = texture2D(uDetail, vec2(.13, q.y * .021)).r; // layers laid down long ago
-  tone += l1.r * .45 + l2.r * .30 + beds * .35; vec3 a = mix(vec3(.070, .068, .072), vec3(.235, .212, .192), smoothstep(.25, .85, tone)); a = mix(a, a * vec3(1.22, .98, .76), smoothstep(.45, .7, l2.r) * .6); a *= .70 + .60 * mix(.5, l3.g, near); a = mix(a, vec3(.27, .26, .15), smoothstep(.60, .78, l3.r * .5 + l1.r * .5) * .35 * near); // lichen
+  tone += l1.r * .45 + l2.r * .30 + beds * .35; vec3 a = mix(vec3(.090, .086, .088), vec3(.215, .190, .166), smoothstep(.25, .85, tone)); a = mix(a, a * vec3(1.22, .98, .76), smoothstep(.45, .7, l2.r) * .6); a *= .70 + .60 * mix(.5, l3.g, near); a = mix(a, vec3(.27, .26, .15), smoothstep(.60, .78, l3.r * .5 + l1.r * .5) * .35 * near); // lichen
   ao = 1. - .70 * clamp(crack, 0., 1.); return a;
 }
 /** Cloth woven in bands: plain ones, stripes, and rows of stepped diamonds. p: across, and along the warp. much: how much of it is cloth. */
@@ -55,11 +55,18 @@ void woven(inout vec3 a, inout vec3 n, vec3 p, float much, float dist){
   a = mix(a, c, k * .92); float thread = sin(p.y * 1700.) * sin((p.x + p.z) * 1700.); a *= 1. + .16 * thread * much * exp(-dist * .35);
 }
 /** The clothes of the high valleys. */
-void dressed(inout vec3 a, inout vec3 n, vec3 p, vec4 la, float rest, float dist){ if (la.x > .02) woven(a, n, p, la.x, dist); }
+void dressed(inout vec3 a, inout vec3 n, vec3 p, vec4 la, float rest, float dist){
+  if (la.x > .02) woven(a, n, p, la.x, dist);
+  float x = abs(p.x); if (la.w + la.y < .4 || p.y < .862 || p.y > .955 || p.z < -.03 || dist > 40.) return; // a face, drawn finer than it could be sculpted
+  vec3 c = SKIN * mix(vec3(1.), vec3(1.25, .80, .72), smoothstep(.022, .0, length(vec2(x - .031, p.y - .896))) * .55); float e = .0008 + dist * .0003, front = smoothstep(.025, .035, p.z);
+  c = mix(c, vec3(.27, .075, .055), smoothstep(e, -e, length(vec2(x / 2.6, p.y - .8735 - x * x * 9.)) - .0042) * front * .75); vec2 q = vec2(x - .0225, p.y - .9175);
+  float lid = length(q * vec2(.62, 1.) + vec2(0., .0014)) - .0056; c = mix(c, vec3(.62, .58, .52), smoothstep(e, -e, lid) * front); c = mix(c, vec3(.020, .012, .009), max(smoothstep(e, -e, length(q) - .0050) * smoothstep(e, -e, lid), smoothstep(e, -e, abs(lid) - .0009) * step(0., q.y)) * front);
+  c = mix(c, vec3(.022, .016, .014), smoothstep(e, -e, length(vec2(q.x * .30, q.y - .0160 + q.x * q.x * 14.)) - .0021) * front * .85); c = mix(c, vec3(.022, .017, .015) * (.7 + .6 * texture2D(uDetail, vec2(p.x * 60., p.y * 4.)).g), smoothstep(.0445, .0485, x + max(p.y - .93, 0.) * .8 - (.03 - min(p.z, .03)) * .1)); a = mix(a, c, clamp(la.w + la.y, 0., 1.));
+}
 /** A house: walls of field stone, and a roof of mountain grass. */
 void housed(inout vec3 a, inout vec3 n, vec3 p, vec4 la, float rest, float dist){
   vec3 side = normalize(vec3(n.z, .0001, -n.x)); float ao; if (rest > .5 && abs(n.y) < .7 && p.y < .75){ vec3 tone = a; a = walling(vec2(p.x + p.z, p.y) * vec2(6.2, 6.6), side, n, dist, ao) * tone * 3.6; a *= mix(.45, 1., ao); }
-  else if (la.x > .4){ float s = texture2D(uDetail, vec2(p.x * 5.3, p.z * .22 + p.y * .15)).g, lay = fract((1. - p.y) * 5.6 + texture2D(uDetail, vec2(p.x * .9, .3)).r * .7); a = mix(a * .42, a * vec3(1.32, 1.28, 1.15), s * .75 + .25 * texture2D(uDetail, p.xz * .9).r) * mix(1.08, .55, smoothstep(.72, 1., lay)); n = normalize(n + side * (s - .5) * .8 * exp(-dist * .02)); a = mix(a, vec3(.10, .11, .045), smoothstep(.56, .74, texture2D(uDetail, p.xz * .6 + 2.).r) * .5); }
+  else if (la.x > .4){ float s = texture2D(uDetail, vec2(p.x * 5.3, p.z * .22 + p.y * .15)).g, lay = fract((1. - p.y) * 5.6 + texture2D(uDetail, vec2(p.x * .9, .3)).r * .7); a = mix(a * .42, a * vec3(1.32, 1.28, 1.15), s * .75 + .25 * texture2D(uDetail, p.xz * .9).r) * mix(1.08, .55, smoothstep(.72, 1., lay)); n = normalize(n + side * (s - .5) * .8 * exp(-dist * .02)); a = mix(a, vec3(.10, .11, .045), smoothstep(.60, .78, texture2D(uDetail, p.xz * .6 + 2.).r) * .35); }
 }
 /** What grows where. x: 0 wild grass, 1 barley, 2 potatoes, 3 bare earth. y: a number of its own for each field. */
 vec2 field(vec2 p){
@@ -91,17 +98,20 @@ void main(){ // Rings round the mountain, with one along each edge of each step.
 const FLOOR = /* glsl */ `
 varying vec3 vW;
 // The sea of cloud. It laps at the slopes and is lit from one side.
-float heap(vec2 p){ // round heads of cloud, big ones made of smaller ones
-  vec2 w = vec2(uTime * .55, uTime * .22); float a = texture2D(uDetail, (p + w) * .0016).r, b = texture2D(uDetail, (p + w * 1.6) * .0051 + a * .05).r, c = texture2D(uDetail, (p + w * 2.2) * .0150 + b * .06).r; return a * .52 + sqrt(max(b, 0.)) * .34 + sqrt(max(c, 0.)) * .14;
+vec3 domes(vec2 u){ // x: how high the nearest head stands, from 0 to 1. yz: how steeply it falls away
+  vec2 b = floor(u), g = vec2(0.); float m = 0.; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++){ vec2 c = b + vec2(i, j); vec3 h = hash33(vec3(c, 11.)); vec2 r = u - c - .5 - (h.xy - .5) * .9; float big = .50 + .75 * h.z, d = 1. - dot(r, r) / (big * big); if (d > m){ m = d; g = -2. * r / (big * big); } } return vec3(m, g);
 }
 vec3 overcast(vec3 c, vec2 p, float y, vec3 rd, float dist, float ground){
-  float top = cloudTop(p), k = heap(p), deep = top + (k - .60) * 22. - min(ground, y), soft = smoothstep(-6., 7., deep); if (soft <= .001) return c;
-  float e = 3.5 + dist * .010; vec2 g = vec2(heap(p + vec2(e, 0.)) - k, heap(p + vec2(0., e)) - k) / e, h = vec2(cloudTop(p + vec2(6., 0.)) - top, cloudTop(p + vec2(0., 6.)) - top) / 6.; vec3 n = normalize(vec3(-g.x * 34. - h.x, 1., -g.y * 34. - h.y));
-  float l = smoothstep(-.10, .85, dot(n, uSunDir)), hollow = smoothstep(.40, .74, k), back = pow(max(dot(rd, uSunDir), 0.), 5.), shade = mix(.5, 1., baked(p).w);
-  vec3 cloud = mix(vec3(.33, .42, .58), vec3(1.02, .97, .90), l * mix(.35, 1., hollow) * shade); cloud += vec3(1., .82, .58) * back * .4 * hollow; return mix(c, cloud, soft);
+  float top = cloudTop(p); if (top + 16. - min(ground, y) < -6.) return c; vec2 w = vec2(uTime * .55, uTime * .22), q = p + w, swirl = (texture2D(uDetail, q * .0062).ba - .5) * 30. + (texture2D(uDetail, q * .021).ba - .5) * 9.;
+  vec3 a = domes((q + swirl) / 78.), b = domes((q + swirl * .7) / 27. + 5.), e = domes((q + swirl * .4) / 9.5 + 9.); float f1 = exp(-dist * .0016), f2 = exp(-dist * .0045); float k = a.x * .58 + b.x * .29 * mix(.6, 1., f1) + e.x * .13 * f2, fine = texture2D(uDetail, q * .045).r;
+  float deep = top + (k - .52) * 24. + (fine - .5) * 5. - min(ground, y), soft = smoothstep(-5., 6., deep); if (soft <= .001) return c;
+  vec2 g = a.yz * .30 + b.yz * .27 * f1 + e.yz * .20 * f2, h = vec2(cloudTop(p + vec2(6., 0.)) - top, cloudTop(p + vec2(0., 6.)) - top) / 6.; vec3 n = normalize(vec3(-g.x - h.x, 1., -g.y - h.y) + vec3(texture2D(uDetail, q * .03).b - .5, 0., texture2D(uDetail, q * .03).a - .5) * .5);
+  float l = smoothstep(-.05, .90, dot(n, uSunDir)), hollow = smoothstep(.02, .62, k), back = pow(max(dot(rd, uSunDir), 0.), 5.), shade = mix(.55, 1., baked(p).w);
+  vec3 cloud = mix(vec3(.40, .48, .62), vec3(1.10, 1.03, .94), (l * .8 + .2 * hollow) * mix(.45, 1., hollow) * shade); cloud += vec3(1., .82, .58) * back * .4 * hollow; return mix(c, cloud, soft);
 }
 void main(){
-  vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz; vec4 here = baked(p); vec3 slope = normalize(vec3(here.y, 1., here.z));
+  vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz; vec4 here = baked(p); if (dot(here.yz, here.yz) > 1.2){ float e = 4.5; here.yzw = (here.yzw + baked(p + vec2(e, 0.)).yzw + baked(p - vec2(e, 0.)).yzw + baked(p + vec2(0., e)).yzw + baked(p - vec2(0., e)).yzw) * .2; } // on a cliff one step across is many down, so what is known of it is spread out
+  vec3 slope = normalize(vec3(here.y, 1., here.z));
   vec2 q = p - PEAK_TOP; float r = length(q), t = atan(q.x, q.y), a = r / star(t), near = exp(-dist * .014), h = vW.y;
   float hill = distance(p, PEAK_FIELD), other = distance(p, PEAK_OTHER); bool mine = a < 156.5 && (other > 90. || here.x < steps(a) + 1.5);
   vec4 broad = texture2D(uDetail, p * .0052), mid = texture2D(uDetail, p * .037), fine = texture2D(uDetail, p * .41), grain = texture2D(uDetail, p * 1.7 + .3);
@@ -147,7 +157,7 @@ void main(){
 export const look: Look = {
   // High and to the right, so that it grazes the walls and every step throws a shadow on the one below.
   sun: [0.8, 0.5, 0.2],
-  mist: 0.00085,
+  mist: 0.0006,
   colours: COLOURS,
   ambient: AMBIENT + MATERIALS,
   haze: HAZE,
@@ -171,5 +181,5 @@ export const look: Look = {
     act: Act.Astride,
   },
   film: { corner: 0.3, grain: 0.5, punch: 1 },
-  exposure: 1,
+  exposure: 0.94,
 };

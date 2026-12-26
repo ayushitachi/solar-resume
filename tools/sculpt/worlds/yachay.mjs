@@ -5,8 +5,6 @@ import {
   ARM,
   boot,
   both,
-  camel,
-  CAPE,
   CHEST,
   coat,
   creases,
@@ -22,7 +20,7 @@ import {
 } from '../figures.mjs';
 import { beast, body } from '../rooms.mjs';
 
-const { sin, cos, abs, exp, max, min, hypot, PI } = Math;
+const { sin, cos, abs, exp, max, hypot, PI } = Math;
 /** Fleece and fur. */
 const fluff = (deep, f) => (x, y, z) =>
   deep * (noise(x * f, y * f, z * f) * 0.65 + noise(x * f * 2.2, y * f * 2.2, z * f * 2.2) * 0.4);
@@ -143,7 +141,7 @@ const face = (extra = []) => [
   { d: ball([0, 0.904, 0.069], [0.009, 0.018, 0.0135]), look: 'skin', bone: HEAD, k: 0.01 },
   ...both((s) => [
     { d: ball([s * 0.03, 0.895, 0.045], [0.018, 0.014, 0.016]), look: 'skin', bone: HEAD, k: 0.014 },
-    { d: ball([s * 0.0225, 0.919, 0.0635], [0.0092, 0.005, 0.0062]), look: 'dark', bone: HEAD, k: 0.002 },
+    { d: ball([s * 0.0225, 0.919, 0.0635], [0.0115, 0.0085, 0.0085]), look: 'dark', bone: HEAD, k: 0.002 },
   ]),
   { d: ball([0, 0.874, 0.063], [0.014, 0.0035, 0.006]), look: 'dark', bone: HEAD, k: 0.004 },
   { d: limb([0, 0.86, -0.004], [0, 0.8, -0.006], 0.036, 0.042), look: 'skin', bone: CHEST, k: 0.012 },
@@ -304,7 +302,7 @@ function weaver() {
     { d: ball([0, 0.968, -0.004], [0.064, 0.034, 0.066]), look: 'dark', bone: HEAD, k: 0.004 },
     {
       d: rough(
-        (x, y, z) => max(hypot(x, (z + 0.004) * 0.94) - 0.128, abs(y - 0.984 - 1.6 * (x * x + z * z)) - 0.008),
+        (x, y, z) => max(hypot(x, (z + 0.004) * 0.94) - 0.128, abs(y - 0.984 - 1.6 * (x * x + z * z)) - 0.0125),
         (x, y, z) => 0.0018 * sin(hypot(x, z) * 330),
       ),
       look: 'trim',
@@ -374,7 +372,7 @@ function runner() {
     },
     ...sleeves(0.043, 'dark'),
     { d: rough(ring([0, 0.546, 0.002], 0.102, 0.015, 0, 0.84), knit(0.002, 300)), look: 'trim', bone: HIPS, k: 0.004 },
-    poncho(0.545, 0.17, 0.122),
+    poncho(0.545, 0.156, 0.122),
     { d: rough(ring([0, 0.838, 0.004], 0.056, 0.022, 0.16, 1.1), knit(0.003, 200)), look: '', bone: CHEST, k: 0.008 },
     // The bag hangs from a strap across the chest.
     { d: limb([-0.075, 0.83, 0.05], [0.125, 0.56, 0.098], 0.0085, 0.0085), look: 'dark', bone: CHEST, k: 0.002 },
@@ -409,7 +407,7 @@ function herder() {
       k: 0.02,
     },
     ...sleeves(0.045),
-    poncho(0.36, 0.19, 0.142),
+    poncho(0.4, 0.158, 0.136),
     {
       d: rough(
         ring([0, 0.846, 0.006], 0.058, 0.03, 0.16, 1.1),
@@ -428,7 +426,7 @@ function herder() {
       k: 0.004,
     },
     {
-      d: (x, y, z) => max(hypot(x, z * 0.95) - 0.116, abs(y - 0.953 - 1.5 * x * x + 0.6 * z * z) - 0.0065),
+      d: (x, y, z) => max(hypot(x, z * 0.95) - 0.116, abs(y - 0.953 - 1.5 * x * x + 0.6 * z * z) - 0.0095),
       look: 'skin',
       bone: HEAD,
       k: 0.012,
@@ -735,16 +733,14 @@ function condor() {
     },
   ];
 }
-void min;
-void CAPE;
 
 export const models = {
-  'yachay-visitor': [climber(), body, 0.0076, 0.0125],
-  'yachay-weaver': [weaver(), body, 0.0115, 0.02],
-  'yachay-runner': [runner(), body, 0.0115, 0.02],
-  'yachay-herder': [herder(), body, 0.0115, 0.02],
-  'yachay-llama': [llama(false), { ...beast, hi: [0.36, 1.52, 1.0] }, 0.02, 0.034],
-  'yachay-pack': [llama(true), { ...beast, hi: [0.36, 1.52, 1.0] }, 0.02, 0.034],
-  'yachay-house': [house(), { lo: [-0.62, -0.1, -0.55], hi: [0.62, 1.05, 0.55] }, 0.0165, 0.03],
-  'yachay-condor': [condor(), { lo: [-0.25, -0.24, -0.62], hi: [0.25, 0.28, 0.82] }, 0.0115, 0.019],
+  'yachay-visitor': [climber(), body, 0.009, 0.0145],
+  'yachay-weaver': [weaver(), body, 0.0125, 0.0165],
+  'yachay-runner': [runner(), body, 0.0125, 0.0165],
+  'yachay-herder': [herder(), body, 0.0125, 0.0165],
+  'yachay-llama': [llama(false), { ...beast, hi: [0.36, 1.52, 1.0] }, 0.0215, 0.036],
+  'yachay-pack': [llama(true), { ...beast, hi: [0.36, 1.52, 1.0] }, 0.0215, 0.036],
+  'yachay-house': [house(), { lo: [-0.62, -0.1, -0.55], hi: [0.62, 1.05, 0.55] }, 0.0195, 0.034],
+  'yachay-condor': [condor(), { lo: [-0.25, -0.24, -0.62], hi: [0.25, 0.28, 0.82] }, 0.0125, 0.021],
 };

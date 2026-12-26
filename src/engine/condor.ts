@@ -239,11 +239,11 @@ export class Condor extends Ride {
         0.12 + 0.6 * beat(1) - 0.2 * rest,
       ],
       // On the way up the hand folds back, so that it meets less air.
-      tuck = Math.max(0, Math.cos(phase - 0.6)) * effort + rest * 0.5;
+      tuck = Math.max(0, Math.cos(phase - 0.6)) * effort * (1 - rest);
     joints[0].set(0.1, 0.062, 0.17);
     BONES.forEach(({ long, ahead }, i) => {
       const e = i ? up[i] * 0.75 + up[0] * 0.35 - 0.03 : up[0],
-        a = ahead + (i === 2 ? -0.62 : i ? 0.2 : -0.12) * tuck,
+        a = ahead + (i === 2 ? -0.62 : i ? 0.2 : -0.12) * tuck + ([-0.62, 0.42, -0.95][i] - ahead) * rest,
         flat = Math.cos(e) * long;
       joints[i + 1].copy(joints[i]);
       joints[i + 1].x += flat * Math.cos(a);
@@ -260,7 +260,7 @@ export class Condor extends Ride {
     const { realm, bird } = this;
     this.rest += ((ridden ? 0 : 1) - this.rest) * Math.min(1, dt * 1.5);
     if (!ridden && !Number.isNaN(this.y)) {
-      // It comes down beside the visitor and waits, with its wings held out to the Sun as condors do.
+      // It comes down beside the visitor and waits, with its wings half folded.
       const at = bird.position,
         floor = realm.under(at.x, at.z) + SIZE * 0.17;
       this.y += (floor - this.y) * Math.min(1, dt * 1.6);

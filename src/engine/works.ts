@@ -23,7 +23,7 @@ const STONE = C('#a39d95'),
   PALE = C('#bab2a6'),
   BRONZE = C('#a8743a'),
   WOOD = C('#6d5239'),
-  STRAW = C('#b79a62'),
+  STRAW = C('#a89878'),
   RED = C('#a02c26'),
   WHITE = new THREE.Color(1, 1, 1);
 /** The dyes of the high valleys: cochineal, indigo, chilca green, walnut and undyed wool. */
@@ -42,13 +42,13 @@ void main(){
   vec3 t = abs(n.y) > .92 ? vec3(1., 0., 0.) : normalize(vec3(n.z, 0., -n.x)), b = cross(n, t); vec2 u = abs(n.y) > .92 ? vW.xz : vec2(dot(vW, t), vW.y); vec2 k0 = vW.xz - PEAK_TOP, k1 = vW.xz - PEAK_OTHER; if (abs(n.y) <= .92){ if (dot(k0, k0) < 260.) u.x = atan(k0.x, k0.y) * 11.; else if (dot(k1, k1) < 80.) u.x = atan(k1.x, k1.y) * 5.5; } // the way round a tower is measured as an angle
   vec4 d1 = texture2D(uDetail, u * .13), d2 = texture2D(uDetail, u * .61);
   if (of == 0) a = walling(u * 1.15, t, n, dist, ao) * vC * .92;
-  else if (of == 1){ a *= (.70 + .34 * d1.r) * (.76 + .48 * mix(.5, d2.g, near)) * .82; n = normalize(n + (t * (d2.b - .5) + b * (d2.a - .5)) * .8 * near + (t * (d1.b - .5) + b * (d1.a - .5)) * .35); a = mix(a, vec3(.24, .225, .14), smoothstep(.62, .84, d1.r) * .30); }
+  else if (of == 1){ a *= (.70 + .34 * d1.r) * (.76 + .48 * mix(.5, d2.g, near)) * 1.02; n = normalize(n + (t * (d2.b - .5) + b * (d2.a - .5)) * .8 * near + (t * (d1.b - .5) + b * (d1.a - .5)) * .35); a = mix(a, vec3(.24, .225, .14), smoothstep(.62, .84, d1.r) * .30); }
   else if (of == 2){ // bronze, gone green where rain collects
     float old = smoothstep(.42, .74, d1.r * .7 + d2.r * .3); a = mix(a * .55, vec3(.075, .150, .120), old * .75) * (.8 + .4 * d2.g); shine = mix(.75, .18, old); n = normalize(n + (t * (d2.b - .5) + b * (d2.a - .5)) * .35 * near); }
   else if (of == 3) glow = 1.;
   else if (of == 4){ vec4 g = texture2D(uDetail, vec2(u.x * 2.2 + u.y * .3, u.y * .16 + u.x * .1)); a *= .45 + .75 * g.r; n = normalize(n + t * (g.b - .5) * .8 * near); }
   else if (of == 5) a *= .6;
-  else if (of == 6){ float s = sin((u.x + u.y * 1.3 + dot(vW, vec3(.7, .4, .5))) * 17.), k = smoothstep(90., 20., dist); a *= mix(.75, .62 + .38 * s, k) * (.7 + .5 * d2.g); }
+  else if (of == 6){ float s = sin(dot(vW, vec3(.7, .5, .6)) * 19. + n.y * 2.4), k = smoothstep(34., 5., dist); a *= mix(.80, .80 + .28 * s, k) * (.7 + .5 * d2.g); }
   else { a *= .72 + .5 * mix(.5, d2.g, near); n = normalize(n + (t * (d2.b - .5) + b * (d2.a - .5)) * 1.1 * near); }
   float lit = max(dot(n, uSunDir), 0.) * sunlit(vW + n0 * .3, n0, dist), foot = vW.y - land(vW.xz), graze = pow(max(1. + dot(n, rd), 0.), 4.); if (of < 2) ao *= mix(.55, 1., smoothstep(0., 2.6, foot));
   vec3 c = a * (SUNC * lit + ambient(n) * ao); if (of > 5) c += a * SUNC * .16 * pow(max(dot(rd, uSunDir), 0.), 2.); // wool lets some light through

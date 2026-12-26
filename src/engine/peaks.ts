@@ -123,7 +123,7 @@ float terraces(vec2 p, float t, float a){
 }
 float cloudTop(vec2 p){ vec2 q = p * .0105 + vec2(uTime * .0075, uTime * .003); return (vnoise(vec3(q, uTime * .010)) - .45) * 17. + (vnoise(vec3(q * 2.6, 4.)) - .5) * 8. - 3.; }
 /** Sharp ridges with gullies between them. */
-float ridges(vec2 p, float seed, int fine){ float s = 0., w = .5, k = 1.; for (int i = 0; i < fine; i++){ float n = 1. - abs(vnoise(vec3(p, seed + float(i) * 3.1)) * 2. - 1.); n *= n; s += w * n * k; k = clamp(n * 1.5, 0., 1.); p = mat2(1.62, 1.18, -1.18, 1.62) * p; w *= .46; } return s; }
+float ridges(vec2 p, float seed, int fine){ float s = 0., w = .5, k = 1.; for (int i = 0; i < fine; i++){ float n = vnoise(vec3(p, seed + float(i) * 3.1)) * 2. - 1.; n = 1. - sqrt(n * n + .005); n *= n; s += w * n * k; k = clamp(n * 1.5, 0., 1.); p = mat2(1.62, 1.18, -1.18, 1.62) * p; w *= .46; } return s; }
 float rubble(vec2 p){ return vnoise(vec3(p * .045, 3.)) * 9. + vnoise(vec3(p * .16, 5.)) * 3.; }
 float neighbour(vec2 p, float flute){ // the peak that the bridge leads to
   vec2 k = p - PEAK_OTHER; float d = length(k); if (d > 110.) return -99.; float b = atan(k.x, k.y), e = d * (1. + .10 * sin(b * 3. + 1.) + .05 * sin(b * 7.)), f = max(e - 26., 0.); return mix(78., 77. - f * 3.1 + (flute * 44. - 15.) * smoothstep(0., 14., f) + rubble(p) * smoothstep(0., 9., f), smoothstep(25., 28., e));
@@ -133,7 +133,7 @@ float mountains(vec2 p){
   float rough = rubble(p);
   float out2 = max(a - 157., 0.); h = mix(26., 25. - out2 * 1.9 + (flute * 34. - 13.) * smoothstep(1., 22., out2) + rough * .5 * smoothstep(0., 20., out2), smoothstep(156., 158.5, a));
   float d = distance(p, PEAK_OTHER); h = max(h, neighbour(p, flute));
-  vec2 m = p - PEAK_FIELD; float g = length(m) * (1. + .09 * sin(atan(m.x, m.y) * 2. + 2.) + .05 * sin(atan(m.x, m.y) * 5.)), o = max(g - 57., 0.); h = max(h, mix(34. - 9. * smoothstep(30., 31., g), 24. - o * 1.7 + (flute * 30. - 11.) * smoothstep(0., 18., o) + rough * .4, smoothstep(56., 59., g)));
+  vec2 m = p - PEAK_FIELD; float g = length(m) * (1. + .09 * sin(atan(m.x, m.y) * 2. + 2.) + .05 * sin(atan(m.x, m.y) * 5.)), o = max(g - 57., 0.); h = max(h, mix(34. - 6. * smoothstep(28., 56., g), 27. - o * 1.7 + (flute * 30. - 11.) * smoothstep(0., 18., o) + rough * .4, smoothstep(56., 59., g)));
   // Snow peaks all round, a long way off, and a few needles standing in the clouds.
   float far = length(p); if (far > 300.){ vec2 z = p * .0034, w = vec2(vnoise(vec3(p * .004, 41.)), vnoise(vec3(p * .004, 47.))) * .55; float s = ridges(z + w, uSeed, 5), tall = 130. + 330. * vnoise(vec3(p * .0021, 33.)); h = max(h, smoothstep(330., 760., far) * s * tall * 1.05 - 26.);
     float c = distance(p, ${at2(GIANT)}) / 760.; if (c < 1.){ float up = pow(1. - c, 1.55); h = max(h, 800. * up * (.60 + .62 * ridges(z * .8 + w * .7 + 3.7, 9., 5)) + 60. * (1. - c) - 30.); } }
@@ -163,9 +163,9 @@ export function rings(high: boolean) {
   to(230, 2 * k);
   to(420, 4 * k);
   // Fine enough far away for the summits to keep their ridges.
-  to(900, 6 * k);
+  to(800, 4.2 * k);
   to(1500, 14 * k);
-  const round = high ? 460 : 280,
+  const round = high ? 540 : 280,
     p: number[] = [],
     index: number[] = [];
   at.forEach((y, j) => {
@@ -335,7 +335,7 @@ export class Peaks extends Realm {
         [h.x, h.z, 4.5 + R() * 0.5, h.a, 0.12],
         {
           tint: C(life.pick(['#8d8071', '#9a8a76', '#7c7268'])),
-          trim: C(life.pick(['#a4946a', '#8f8058', '#b3a377'])),
+          trim: C(life.pick(['#9b9078', '#857a64', '#a89d84'])),
         },
       ]),
       { DUSTY: '.35', ROUGH: '1.4', HEARTH: 1, FINISH: 'housed' },

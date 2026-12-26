@@ -1,0 +1,11 @@
+{
+  // How the site runs on Cloudflare. See "Put it online" in README.md.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "solar-resume",
+  "main": "server/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "dist" },
+  // Cloudflare makes this database the first time the site is deployed.
+  "d1_databases": [{ "binding": "DB", "database_name": "solar-resume-stars" }],
+  "observability": { "enabled": true },
+}

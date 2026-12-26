@@ -16,7 +16,8 @@ npm run lint
 npm run format
 ```
 
-`dist/` is a folder of static files, and any static host can serve it. Visitor stars also need a back end, described below.
+`dist/` is a folder of static files, and any static host can serve it. Visitor stars also need a back end, and
+`npm run deploy` puts both on Cloudflare. Both are described below.
 
 ## How it is put together
 
@@ -64,9 +65,26 @@ on the right to look. The buttons for each place still go straight to it.
 page. Its key is new each time, unless you set your own in the `STARS_KEY` environment variable. Nothing a visitor writes is
 shown to others until it is approved there.
 
-`server/stars.ts` is the whole back end. It takes a web `Request` and returns a `Response`, so a host needs only a small
-adapter and a `Store` that saves stars in its database. The limit of five stars an hour for each address is kept in memory,
-so a host that runs many copies should add its own. On a static host with no back end, the visitor stars button stays hidden.
+`server/stars.ts` is the whole back end. It takes a web `Request` and returns a `Response`, and only its `Store` differs:
+`file-store.ts` while working on it, `d1-store.ts` on Cloudflare. An address can leave five stars an hour. On a static host
+with no back end, the visitor stars button stays hidden.
+
+## Put it online
+
+The site runs on Cloudflare Workers, with the stars in a D1 database. Both have a free plan. `wrangler.jsonc` holds the
+settings. The first time needs a Cloudflare account:
+
+```sh
+npx wrangler login                    # opens the browser
+npm run deploy                        # builds, makes the database, and prints the site's address
+npx wrangler secret put STARS_KEY     # asks for the key of the approval page: make up a long one with no spaces, and keep it
+```
+
+The approval page is then at `<address>/approve.html#<key>`. After that, `npm run deploy` puts each new version online. The
+first deploy may add the database's id to `wrangler.jsonc`. It isn't secret, so commit it.
+
+To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in `.dev.vars` and run
+`npm run build && npx wrangler dev`.
 
 ## The black hole's pull
 

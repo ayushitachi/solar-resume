@@ -1791,12 +1791,22 @@ body:not(.roaming) #find,
   #stops > * {
     font-size: 14px;
   }
-  /* two dates close together: the later name moves aside */
-  #stops > :nth-last-child(2) {
-    transform: translateX(-22%);
+  /* The names from work on stand close together, so each moves aside a little. Its dot stays on the date. */
+  #stops > button:not(:first-child, :last-child) {
+    padding: 0 2px;
+    transform: translateX(calc(var(--aside) * -1));
   }
-  #stops > :nth-last-child(2)::before {
-    left: 22%;
+  #stops > button:not(:first-child, :last-child)::before {
+    left: var(--aside);
+  }
+  #stops > button:nth-of-type(2) {
+    --aside: 74%;
+  }
+  #stops > button:nth-of-type(3) {
+    --aside: 62%;
+  }
+  #stops > button:nth-of-type(4) {
+    --aside: 50%;
   }
   #omen,
   #signal {

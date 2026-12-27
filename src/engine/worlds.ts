@@ -254,11 +254,15 @@ void main(){ vUv = uv; vObj = position; vN = normalize(mat3(modelMatrix) * norma
     ECLIPSE +
     /* glsl */ `
 varying vec3 vN; varying vec3 vObj; varying vec3 vWorld; varying vec2 vUv;
-uniform sampler2D uMap, uAux, uRing; uniform float uTime, uRadius, uPower, uHasRing, uAtmoAmt, uHit, uFill, uCloud, uGlowAmt, uDayGlow;
+uniform sampler2D uMap, uAux, uRing; uniform float uTime, uRadius, uPower, uHasRing, uAtmoAmt, uHit, uFill, uCloud, uGlowAmt, uDayGlow, uAged;
 uniform vec3 uCentre, uAtmo, uRingN, uHitDir, uGlowCol, uCloudCol, uLight; uniform mat3 uObjToWorld; uniform vec4 uSpot[${MAX}], uMoon[${MOONS}]; uniform int uCount;
 void main(){
   vec3 n = normalize(vObj), V = normalize(cameraPosition - vWorld), L = normalize(-uCentre), G = normalize(vN);
   vec4 map = texture2D(uMap, vUv), aux = texture2D(uAux, vUv); vec3 col = map.rgb * map.rgb; float land = 1. - aux.z;
+  if (uAged > 0.){ // the years that went by while the visitor was near the black hole: lights spread, and ice comes down from the poles
+    map.a = max(map.a, min(sqrt(textureLod(uMap, vUv, 5.).a) * 1.5, .8) * uAged * (.45 + .55 * vnoise(n * 90.)) * (.35 + .65 * land));
+    float ice = smoothstep(.02, .07, abs(n.y) + (fbm(n * 5.) - .5) * .34 - mix(1.12, .60, uAged)); col = mix(col, vec3(.74, .82, .90), ice * .92); aux.z *= 1. - ice; map.a *= 1. - ice * .8;
+  }
   vec3 T = normalize(vec3(n.z + 1e-5, 0., -n.x)), B = cross(n, T); vec2 s = aux.xy * 2. - 1.;
   // The painted map runs out of detail up close, so rock and ripples too fine for it are worked out here.
   float px = length(fwidth(n)), near = clamp(.0042 / px - .35, 0., 1.), close = clamp(.0016 / px - .2, 0., 1.); vec3 bump = vec3(0.);

@@ -94,13 +94,19 @@
 
     <section id="helm" aria-label="Ship controls" hidden>
       <p class="read"><b id="shipSpeed"></b><span id="shipNear"></span></p>
+      <p id="shipLight" hidden></p>
+      <div id="clocks" hidden>
+        <p><span>Your clock</span><b id="clockMine"></b></p>
+        <p><span>On the planets</span><b id="clockTheirs"></b></p>
+        <p id="clockNote"></p>
+      </div>
       <p id="shipPull" hidden></p>
       <button class="enter" id="shipLand" hidden></button>
       <div class="acts">
         <button class="hold" id="shipBrake">Brake</button><button class="hold" id="shipBoost">Boost</button
-        ><button class="hold" id="shipThrust">Thrust</button>
+        ><button class="hold" id="shipThrust">Thrust</button><button class="hold" id="shipBack">Look back</button>
       </div>
-      <p class="keys">Point to steer. W thrust, S brake, Shift boost.</p>
+      <p class="keys">Point to steer. W thrust, S brake.<br />Shift boost, C look back.</p>
       <button class="plain" id="shipLeave">Leave the ship</button>
     </section>
 
@@ -137,6 +143,8 @@
         <button id="startVoyage" class="plain">One-minute voyage</button
         ><button id="startShip" class="plain">Fly your own ship</button
         ><button id="openTime" class="plain">Living timeline</button
+        ><button id="startDrift" class="plain">Orbit challenge</button
+        ><button id="startLife" class="plain">Life of a star</button
         ><button id="openGuest" class="plain" hidden>Visitor stars</button
         ><button id="detail" class="plain">Detail: auto</button>
       </div>
@@ -148,7 +156,7 @@
     </section>
     <p id="hint" role="status"></p>
 
-    <section id="timeline" aria-label="Living timeline" hidden>
+    <section id="timeline" class="stage" aria-label="Living timeline" hidden>
       <div class="era" aria-live="polite">
         <p id="eraDate" aria-live="off"></p>
         <h2 id="eraTitle"></h2>
@@ -160,7 +168,38 @@
       </div>
       <div class="track">
         <input type="range" id="when" step="1" aria-label="Date" />
-        <div id="stops"></div>
+        <div id="stops" class="stops"></div>
+      </div>
+    </section>
+
+    <section id="drift" class="stage" aria-label="Orbit challenge" hidden>
+      <div class="era">
+        <p id="driftCount"></p>
+        <h2 id="driftTitle"></h2>
+        <p id="driftText" aria-live="polite"></p>
+      </div>
+      <div class="acts">
+        <p id="driftState"></p>
+        <button class="enter" id="driftGo">Push off</button
+        ><button class="enter" id="driftNext" hidden>Next challenge</button
+        ><button class="plain" id="driftAgain" hidden>Try again</button
+        ><button class="plain" id="driftHelp">Show me one that works</button
+        ><button class="plain" id="driftLeave">Leave</button>
+      </div>
+    </section>
+
+    <section id="starlife" class="stage" aria-label="Life of a star" hidden>
+      <div class="era">
+        <p id="lifeFacts" aria-live="off"></p>
+        <h2 id="lifeTitle"></h2>
+        <p id="lifeText" aria-live="polite"></p>
+      </div>
+      <div class="acts">
+        <button class="plain" id="lifePlay">Play</button><button class="plain" id="lifeLeave">Leave</button>
+      </div>
+      <div class="track">
+        <input type="range" id="lifeAt" min="0" max="1000" step="1" aria-label="Age of the star" />
+        <div id="lifeStops" class="stops"></div>
       </div>
     </section>
 

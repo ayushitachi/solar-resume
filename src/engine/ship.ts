@@ -182,6 +182,9 @@ export class Ship {
   weight = 0;
   /** From 0, far from the hole, to 1 at its edge. It stretches the ship and shakes the view. */
   strain = 0;
+  /** Looking back over the tail instead of ahead, and how far the view has turned that way. */
+  lookBack = false;
+  glance = 0;
   /** Parked in orbit around the hole, until someone takes the controls. */
   private orbiting = false;
   private caught = false;
@@ -550,10 +553,14 @@ export class Ship {
     const n = this.nose;
     this.lag ||= n.clone();
     this.lag.lerp(n, dt ? 1 - Math.exp(-dt * 4.2) : 1).normalize();
+    this.glance += ((this.lookBack ? 1 : 0) - this.glance) * (dt ? 1 - Math.exp(-dt * 5.5) : 1);
+    const lag = this.lag.clone(),
+      round = this.glance * Math.PI;
+    if (this.glance > 0.002) for (const d of [n, lag]) d.applyAxisAngle(V(0, 1, 0), round).setY(d.y * Math.cos(round));
     const back = tall ? 1.7 : 1.15,
       pos = this.pos
         .clone()
-        .addScaledVector(this.lag, -back)
+        .addScaledVector(lag, -back)
         .add(V(0, 0.3, 0)),
       aim = this.pos
         .clone()

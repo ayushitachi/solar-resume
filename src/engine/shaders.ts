@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import { ABERRATION } from './relativity';
 
 // All GLSL used by the space scene. Colours are linear HDR; the final pass grades them.
 
@@ -40,22 +41,25 @@ void main(){
 }`;
 
 // The sky is one function, so the black hole can bend exactly the same stars the background shows.
-export const SKY = /* glsl */ `
+export const SKY =
+  ABERRATION +
+  /* glsl */ `
 uniform sampler2D uSky; uniform mat3 uSkyRot; uniform vec3 uSkyTint; uniform float uPix; uniform float uTime;
 // Few stars are bright and most are faint: each step fainter holds about four times as many. Their colours follow their
 // temperature, and nothing twinkles, because that is the work of air.
 vec3 heat(float t){ return t < .5 ? mix(vec3(1., .50, .24), vec3(1., .86, .70), t * 2.) : mix(vec3(1., .86, .70), vec3(.60, .76, 1.), t * 2. - 1.); }
-vec3 starLayer(vec3 d, float cells, float keep, float gain){
+vec3 starLayer(vec3 d, float cells, float keep, float gain, float pix){
   vec3 i = floor(d * cells), h = hash33(i);
   if (h.x > keep) return vec3(0.);
   vec3 s = normalize(i + .3 + .4 * hash33(i + 7.));
-  float a = length(cross(d, s)), w = uPix * .74, rank = h.x / keep;
+  float a = length(cross(d, s)), full = pix * .74, w = min(full, .30 / cells), rank = h.x / keep;
   float light = min(.040 / pow(rank + .0016, .80), 6.);
   // Bright ones only look a little wider. The glow round them is left to the glow pass, like any other light.
   w *= 1. + .30 * min(light, 1.6); float shape = exp(-a * a / (w * w));
-  return shape * light * gain * heat(clamp(h.y * .8 + h.z * .35 - .04, 0., 1.));
+  return shape * light * gain * square(w / full) * heat(clamp(h.y * .8 + h.z * .35 - .04, 0., 1.));
 }
 vec3 sky(vec3 dir){
+  float shift = unbend(dir), pix = uPix * shift; // stars squeezed together ahead must stay as large as a pixel
   vec3 d = normalize(uSkyRot * dir);
   vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + .5, asin(clamp(d.y, -1., 1.)) / 3.1415927 + .5);
   vec3 c = textureLod(uSky, uv, 0.).rgb;
@@ -72,10 +76,10 @@ vec3 sky(vec3 dir){
     c *= mix(1., .52 + 1.02 * smoothstep(.22, .80, wisp), smoothstep(.003, .010, glow));
   }
   c = c * c * 1.9 + c * .36;
-  c += starLayer(d, 46., .20, 1.) + starLayer(d, 128., .26, .34);
+  c += starLayer(d, 46., .20, 1., pix) + starLayer(d, 128., .26, .34, pix);
   // Where the galaxy is thickest, stars too many to tell apart.
-  if (glow > .015) c += starLayer(d, 330., .5, .30) * smoothstep(.015, .16, glow);
-  return c * uSkyTint;
+  if (glow > .015) c += starLayer(d, 330., .5, .30, pix) * smoothstep(.015, .16, glow);
+  return shifted(c, shift) * uSkyTint;
 }
 `;
 

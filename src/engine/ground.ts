@@ -8,9 +8,10 @@ import { Life } from './life';
 import { Walker } from './walker';
 import { FOREST, Forest, LEVEL, layout } from './forest';
 import { DESERT, Desert, dunes } from './desert';
+import { CAVE } from './grotto';
 import type { Layout, Realm } from './realm';
 import { City, RIVER, streets } from './city';
-import { Cave, CAVE, CAVE_FLOOR, cavern } from './cave';
+import { Cave, cavern } from './cave';
 import { mountain, Peaks, PEAKS, rings } from './peaks';
 import { cinema, Reel, REEL } from './reel';
 import { Reef, REEF, seabed } from './reef';
@@ -123,8 +124,6 @@ ${look?.haze ?? ''}
   c = mix(yearly(vec3(.36, .50, .17), vec3(.78, .42, .22), vec3(.50, .46, .66), vec3(.60, .74, .50)), yearly(vec3(.11, .33, .24), vec3(.44, .25, .27), vec3(.17, .25, .50), vec3(.24, .52, .62)), smoothstep(0., .30, up));
   c = mix(c, yearly(vec3(.03, .17, .23), vec3(.13, .11, .24), vec3(.03, .06, .20), vec3(.07, .26, .50)), smoothstep(.18, .85, up));
   c += sunlight() * (pow(s, 5.) * .075 + pow(s, 40.) * .20) * yearly(vec3(1.3), vec3(1.2), vec3(.7), vec3(.7));
-#else
-  c = mix(vec3(.022, .085, .115), vec3(.010, .034, .062), smoothstep(0., .5, up)); // the air inside the cave
 #endif
   return c;
 }
@@ -139,12 +138,6 @@ ${look?.heaven ?? ''}
   c += stars(d) * smoothstep(.10, .5, up) * uSeason.z; c = disc(c, d, normalize(vec3(-.62, .40, .67)), .16, vec3(.9, .95, 1.), .30, vec3(.6, .5, -.7));
   vec2 q = d.xz / (up + .16) * .8 + uTime * .004; float b = vnoise(vec3(q, 3.)) * .62 + vnoise(vec3(q * 2.7, 6.)) * .38; c = mix(c, haze(vec3(0., .02, -1.)) * 1.15 + sunlight() * .10, smoothstep(.50, .78, b) * smoothstep(.05, .30, up) * .55);
   c += sunlight() * smoothstep(.9988, .9994, s) * 3.;
-#elif BIOME == 5
-  c = mix(vec3(.20, .15, .27), vec3(.030, .045, .125), smoothstep(.1, .8, up)); c += stars(d) * smoothstep(.2, .6, up) * .8; c += vec3(1., .66, .42) * smoothstep(.9990, .9994, s) * 12.;
-  // Seen from the ground, the world's own rings are an arch across the sky.
-  vec3 q = normalize(vec3(.50, .75, .14)); float a = dot(d, q), e = (a - .02) * 5.2; float bands = .55 + .45 * vnoise(vec3(e * 26., 1., 0.)) - .25 * smoothstep(.45, .7, vnoise(vec3(e * 9., 4., 0.)));
-  c += vec3(1., .80, .66) * smoothstep(0., .04, e) * smoothstep(1., .93, e) * (1. - .85 * smoothstep(.02, 0., abs(e - .62))) * bands * .42 * smoothstep(.0, .16, up);
-  float b = fbm(vec3(d.x * 2.6 + uTime * .01, d.y * 15., 6.)); c = mix(c, vec3(.95, .50, .38), smoothstep(.48, .80, b) * exp(-up * 6.) * .5);
 #endif
   return c;
 }
@@ -178,7 +171,6 @@ vec2 split(vec2 p){ // distance to the nearest and second nearest cell on the gr
   return sqrt(vec2(d1, d2));
 }
 vec3 mirror(vec3 rd, vec3 n){ vec3 r = reflect(rd, n); r.y = abs(r.y) + .01; return heavenIn(normalize(r), 7.); }
-${CAVE_FLOOR}
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec2 p = vW.xz;
 #ifdef BAKED
@@ -212,8 +204,6 @@ void main(){
     vec3 w = normalize(vec3((vnoise(vec3(p * .8, uTime * .6)) - .5) * .10, 1., (vnoise(vec3(p * .5, uTime * .5 + 5.)) - .5) * .30)); c = haze(reflect(rd, w)) * .8;
     float col = pow(vnoise(vec3(p.x * .55, p.y * .02, uSeed)), 5.); c += col * uTintA * vec3(1., .66, .36) * 2.2 * (.4 + .6 * vnoise(vec3(p.x * 2., p.y * .7 + uTime * 1.5, 2.)));
   }
-#elif BIOME == 5
-  c = grotto(p, n, rd, h0, close, dist);
 #else
   c = vec3(0.); // the rest have floors of their own
 #endif
@@ -280,10 +270,6 @@ void main(){
   float inner = smoothstep(.085, .05, abs(vP.x)), lit = max(dot(n, uSunDir), 0.) * shaded(vW, n, dist) * duneShade(vW.xz + n.xz * 1.5 - uSunDir.xz * 1.), open = mix(1., .25, inner) * mix(.45, 1., smoothstep(0., 5., high2)); lit = max(dot(n, uSunDir), 0.) * shaded(vW, n, dist) * (1. - inner);
   vec3 r = reflect(rd, n); c = a * (SUNC * lit + ambient(n) * open) + haze(normalize(vec3(r.x, abs(r.y) + .02, r.z))) * (.03 + .5 * pow(max(1. + dot(n, rd), 0.), 4.)) * open;
   float climb = fract((high2 - uTime * 16.) / 58. - vS.w * .31), beat = pow(max(climb, 0.), 10.); vec3 beam = vTint * (.22 + 3.4 * beat); float core = step(abs(vP.x), .021); c = mix(c + beam * inner * .22, beam * 1.5, core);
-#else
-  // A lighthouse: painted stone under a burning lamp.
-  float y = vP.y + .5; c = mix(vec3(.75, .60, .54), vTint * .62, step(.5, fract(y * 2.5 + .1))) * (.10 + 1.5 * max(dot(n, uSunDir), 0.) + .28 * max(dot(n, normalize(vec3(-.3, .3, .9))), 0.)); c *= .85 + .15 * vnoise(vW * 2.);
-  c = mix(c, vec3(.05), step(.875, y)); if (y > .895 && y < .965) c = vTint * vec3(1., .8, .55) * 9.; float win = step(abs(vP.x), .045) * step(.45, fract(y * 5.)) * step(fract(y * 5.), .58) * step(y, .8) * step(0., n.z); c = mix(c, vec3(1., .72, .36) * 2., win);
 #endif
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`;
@@ -379,7 +365,6 @@ export class Ground {
   low = 1;
   pixels = 400;
   private defines: Record<string, string | number>;
-  private beams?: THREE.Object3D[];
   private bakeTarget?: THREE.WebGLRenderTarget;
   private bakeScene?: THREE.Scene;
 
@@ -603,56 +588,6 @@ export class Ground {
 
   private coast() {
     this.realm = new Cave(this, this.LAND);
-    const tower = new THREE.LatheGeometry(
-      [
-        [0, -0.5],
-        [0.5, -0.5],
-        [0.4, 0.0],
-        [0.33, 0.36],
-        [0.46, 0.37],
-        [0.46, 0.392],
-        [0.3, 0.394],
-        [0.3, 0.466],
-        [0.4, 0.468],
-        [0, 0.5],
-      ].map(([x, y]) => new THREE.Vector2(x, y)),
-      28,
-    );
-    tower.computeVertexNormals();
-    this.add(
-      tower,
-      this.spots.map((s, i) => ({
-        at: [s.x, (s.top + 1.6) / 2, s.z],
-        size: [6.4, s.top - 1.6, 6.4],
-        tone: i / 5,
-        tint: this.colours[i % this.colours.length],
-      })),
-      4,
-    );
-    const cone = new THREE.CylinderGeometry(0.35, 13, 150, 24, 1, true).rotateZ(Math.PI / 2).translate(75, 0, 0); // narrow end at the lamp
-    cone.scale(-1, 1, 1);
-    cone.scale(-1, 1, 1);
-    this.beams = this.spots.map((s, i) => {
-      const m = new THREE.Mesh(
-        cone,
-        new THREE.ShaderMaterial({
-          side: THREE.DoubleSide,
-          transparent: true,
-          depthWrite: false,
-          blending: THREE.AdditiveBlending,
-          uniforms: { uC: { value: this.colours[i % this.colours.length] } },
-          vertexShader:
-            'varying float vX; varying vec3 vN, vV; void main(){ vX = position.x / 150.; vN = normalize(normalMatrix * normal); vec4 p = modelViewMatrix * vec4(position, 1.); vV = normalize(-p.xyz); gl_Position = projectionMatrix * p; }',
-          fragmentShader:
-            'varying float vX; varying vec3 vN, vV; uniform vec3 uC; void main(){ float a = pow(abs(dot(vN, vV)), 1.6) * pow(max(1. - vX, 0.), 2.2) / (.25 + vX * 3.); gl_FragColor = vec4(uC * vec3(1., .85, .65) * a * .34, 1.); }',
-        }),
-      );
-      const h = s.top - 1.6;
-      m.position.set(s.x, 1.6 + h * 0.93, s.z);
-      m.frustumCulled = false;
-      this.scene.add(m);
-      return m;
-    });
   }
   private music() {
     this.realm = new Song(this, this.LAND);
@@ -744,10 +679,6 @@ export class Ground {
     c.position.y = Math.max(c.position.y, [6, 14, 5, 21, 3, 5, 5, 6, 6][this.biome] * this.low);
     c.lookAt(this.aim.x, this.aim.y - drop * 12, this.aim.z);
     this.uniforms.uYaw.value = Math.atan2(c.position.x - this.aim.x, c.position.z - this.aim.z);
-    if (this.beams)
-      this.beams.forEach((b, i) => {
-        b.rotation.y = -time * (0.32 + i * 0.05) - i * 2.1 - 0.6;
-      });
     this.realm.update(dt, c.position);
   }
   /** Keep loose things lying about wherever the visitor goes. */

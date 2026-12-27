@@ -53,6 +53,7 @@ Cloudflare is described below.
 | `src/engine/loose.ts`, `solid.ts`                                                 | Loose things on the ground, how they move, and how a shape is cut in two                    |
 | `src/engine/ship.ts`                                                              | The ship and its autopilot                                                                  |
 | `src/engine/dilation.ts`, `relativity.ts`                                         | Slowed time near the black hole, and the view near the speed of light                       |
+| `src/engine/lightrun.ts`                                                          | The trip to the speed of light                                                              |
 | `src/engine/drift.ts`                                                             | The orbit challenge                                                                         |
 | `src/engine/inside.ts`                                                            | What is inside the black hole: its story, strings and beings                                |
 | `src/engine/deep.ts`                                                              | How the inside of the black hole looks                                                      |
@@ -198,6 +199,11 @@ it costs far less to draw than the black hole. Add `?gate` to the address to ope
 - **Near light speed.** `relativity.ts` bends the sky and shifts its colours with the exact formulas of special relativity. Only
   the speed of light is made up: 162 units a second, just above full boost. Worlds change colour but stay where they are, so that
   they can be steered by. Hold C to look back.
+- **The speed of light.** `lightrun.ts` is a one-minute trip, from a button on the overview or X in the ship. One number, the
+  rapidity in `src/content/light.ts`, decides everything on screen, and the clocks and distances are worked out from it in real
+  units. Each line of text says whether what it describes is real, real but drawn larger, or imagined. Only two things are
+  imagined: an engine that strong, and the last step to 100%. The trip has a scene of its own and a sky shader of its own
+  (`FASTEST`), so other views don't pay for it. The years that go by at home age the planets, as they do near the black hole.
 - **Orbit challenge.** `drift.ts` works out the whole way ahead with the law that moves the planets, and the ship then follows it.
   Levels are in `src/content/physics.ts`. Each starts from fixed places, so its `best` push always works. If you change an orbit, a
   mass or `GM_SUN`, check them again: "Show me one that works" must say that it is on course.

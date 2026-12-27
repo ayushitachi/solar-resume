@@ -190,7 +190,7 @@ export class Gate {
         uniforms: {
           uSky: shared.uSky,
           uTime: shared.uTime,
-          uBeta: { value: V() },
+          uRush: { value: V() },
           uSkyRot: { value: skies.far.turn },
           uSkyTint: { value: skies.far.tint },
           uPix: this.pix,

@@ -58,28 +58,49 @@ vec3 starLayer(vec3 d, float cells, float keep, float gain, float pix){
   w *= 1. + .30 * min(light, 1.6); float shape = exp(-a * a / (w * w));
   return shape * light * gain * square(w / full) * heat(clamp(h.y * .8 + h.z * .35 - .04, 0., 1.));
 }
+// FASTEST is set only on the trip to the speed of light, so that no other view pays for what is needed there.
+#ifdef FASTEST
+// What is left of the light of the Big Bang, 2.73 degrees above absolute zero in every direction. Flying into it warms it, until
+// it can be seen: red at its edge, and white and then blue in its middle. The spot is really a fiftieth as wide.
+vec3 firstLight(vec3 seen){
+  float r = length(uRush); if (r < 4.5) return vec3(0.);
+  vec3 off = seen - uRush / r; float e = exp(r), far = min(dot(off, off) * .25, 1.), t = 2.73 / ((1. - far) / e + far * e / 2500.);
+  if (t < 700.) return vec3(0.);
+  vec3 c = mix(vec3(1., .16, .02), vec3(1., .62, .30), smoothstep(900., 2600., t)); c = mix(c, vec3(1., .95, .90), smoothstep(2600., 6000., t)); c = mix(c, vec3(.62, .78, 1.), smoothstep(6000., 16000., t));
+  return c * smoothstep(700., 2400., t) * (.8 + 3.2 * smoothstep(2000., 9000., t));
+}
+#endif
 vec3 sky(vec3 dir){
-  float shift = unbend(dir), pix = uPix * shift; // stars squeezed together ahead must stay as large as a pixel
+  vec3 seen = dir; float shift = unbend(dir), pix = uPix * shift; // stars squeezed together ahead must stay as large as a pixel
   vec3 d = normalize(uSkyRot * dir);
   vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + .5, asin(clamp(d.y, -1., 1.)) / 3.1415927 + .5);
-  vec3 c = textureLod(uSky, uv, 0.).rgb;
+#ifdef FASTEST
+  vec3 c = textureLod(uSky, uv, clamp(log2(pix * 652.), 0., 9.)).rgb; // one pixel can hold much of the sky
+  float fine = smoothstep(.06, .02, pix);
+#else
+  vec3 c = textureLod(uSky, uv, 0.).rgb; const float fine = 1.;
+#endif
   c = max(c - .006, 0.);
   float glow = dot(c, vec3(.3, .5, .2));
   // The picture is soft up close, so finer clouds are drawn into it, wherever there is enough light to see them by.
-  if (glow > .003){
+  if (glow > .003 && fine > 0.){
     vec3 q = d * 13.; float wisp;
 #ifdef LITE
     wisp = vnoise(q * 1.7) * .62 + vnoise(q * 5.1 + 3.) * .38;
 #else
     q += dnoise(q).yzw * .20; wisp = vnoise(q * 1.7) * .47 + vnoise(q * 4.3 + 3.) * .31 + vnoise(q * 13. + 5.) * .22;
 #endif
-    c *= mix(1., .52 + 1.02 * smoothstep(.22, .80, wisp), smoothstep(.003, .010, glow));
+    c *= mix(1., .52 + 1.02 * smoothstep(.22, .80, wisp), smoothstep(.003, .010, glow) * fine);
   }
   c = c * c * 1.9 + c * .36;
   c += starLayer(d, 46., .20, 1., pix) + starLayer(d, 128., .26, .34, pix);
   // Where the galaxy is thickest, stars too many to tell apart.
   if (glow > .015) c += starLayer(d, 330., .5, .30, pix) * smoothstep(.015, .16, glow);
-  return shifted(c, shift) * uSkyTint;
+  c = shifted(c, shift) * uSkyTint;
+#ifdef FASTEST
+  c += firstLight(seen);
+#endif
+  return c;
 }
 `;
 

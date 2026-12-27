@@ -14,6 +14,8 @@ const MIX: Record<string, number[]> = {
   voyage: [0.8, 0.9, 1.05, 1.1],
   inside: [0.8, 0, 0.45, 0.3],
   beyond: [1.0, 0, 0.35, 1.3],
+  gate: [1.0, 0.2, 0.9, 1.0],
+  tunnel: [1.1, 0.9, 1.1, 0.4],
 };
 // What each world sounds like up close. Bands of noise: [centre in Hz, width, level, how fast it swells, how much].
 const PLACE: Record<string, Surroundings> = {

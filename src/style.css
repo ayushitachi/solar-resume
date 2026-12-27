@@ -1395,6 +1395,7 @@ a.enter:hover {
   fill: #f4ecdc;
 }
 .stamp .mark {
+  visibility: visible; /* the scanner's marks share this name, and start hidden */
   fill: none;
   stroke: #3a2412;
   stroke-width: 2.1;
@@ -1471,6 +1472,51 @@ a.enter:hover {
 }
 .secret .enter {
   margin: 12px 22px 0 0;
+}
+
+/* the six cells of fuel */
+.cells {
+  display: inline-flex;
+  gap: 5px;
+  vertical-align: middle;
+}
+.cells i {
+  width: 15px;
+  height: 17px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: rgb(150 140 130 / 0.35);
+}
+.cells .has {
+  background: var(--tone);
+}
+.secret .cells {
+  margin-bottom: 10px;
+}
+.secret .cells i {
+  width: 21px;
+  height: 24px;
+}
+.sheet .cells .has,
+#toast .cells .has {
+  background: color-mix(in srgb, var(--tone) 72%, #3a2412);
+}
+.fuel {
+  flex: 1 1 100%;
+}
+.fuel b {
+  font:
+    400 21px/1.3 Marcellus,
+    serif;
+}
+.fuel .cells {
+  margin: 0 12px;
+}
+#toast .cells {
+  margin-top: 7px;
+}
+[data-mode='tunnel'] :is(#nav, #hint, header) {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* inside the black hole */

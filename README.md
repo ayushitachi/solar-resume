@@ -58,7 +58,8 @@ Cloudflare is described below.
 | `src/engine/deep.ts`                                                              | How the inside of the black hole looks                                                      |
 | `src/engine/log.ts`                                                               | The discovery log and its stamps                                                            |
 | `src/engine/sound.ts`                                                             | Music and effects                                                                           |
-| `src/engine/beyond.ts`                                                            | The look of the second system, through the black hole                                       |
+| `src/engine/beyond.ts`                                                            | The look of the second system, through the wormhole                                         |
+| `src/engine/gate.ts`                                                              | The wormhole gate, its cells of fuel, and the way through                                   |
 | `src/engine/rare.ts`                                                              | Rare events: a supernova, a whale and a lost signal                                         |
 | `server/`                                                                         | Answers on Cloudflare when an address has no file                                           |
 | `src/engine/jobs.ts`                                                              | Spreads heavy work over many frames                                                         |
@@ -67,12 +68,12 @@ Cloudflare is described below.
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
 
-The second system's words are in `src/content/beyond.ts` and the hidden messages are in `src/content/events.ts`. A fact with
+The second system's words are in `src/content/beyond.ts`, the gate's are in `src/content/gate.ts` and the hidden messages are in `src/content/events.ts`. A fact with
 an empty answer is left out of the page.
 
 ## Exploring a world
 
-Every world is one open landscape, on both sides of the black hole, and each has its own way to get about.
+Every world is one open landscape, on both sides of the wormhole, and each has its own way to get about.
 
 | World   | What it is                           | Ride                    |
 | ------- | ------------------------------------ | ----------------------- |
@@ -92,8 +93,8 @@ still go straight to it.
 
 ## Stories
 
-A landmark can carry a `story` in `src/content/worlds.ts` or `beyond.ts`. Nearly every
-landmark has one. A story has a `tale`, which belongs to the
+A landmark can carry a `story` in `src/content/worlds.ts`. Nearly every landmark of the first system has one. The three worlds of
+the second system are drafts: they are only for exploring, and hold no stories and nothing personal. A story has a `tale`, which belongs to the
 world, then the `work` it stands for, and four `steps` that show how it fits together. The people in a tale are invented.
 Everything in `work` and `steps` is true, so check it against the code when either one changes.
 
@@ -166,8 +167,18 @@ To try the Cloudflare version on your own computer, run
 ## The black hole's pull
 
 `pull()` in `src/engine/ship.ts` uses the Paczyński–Wiita formula, `GM / (r - rs)²`, with a sideways drag close in. At 80 units
-from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the second system, or
-to the secret inside once the discovery log is full.
+from the middle it beats the engine, and at 44 it beats boost, so nothing gets out. Falling in leads to the
+secret inside once the discovery log is full. Before that, it only costs the pilot a ship.
+
+## The wormhole gate
+
+A ring called Setu stands outside the orbits, and it is the only way to the second system and back. It runs on Hexalume, a made-up
+fuel. The first landing on each of the six worlds fills one cell, in that world's colour. The stamps in the discovery log are the
+fuel, so it is remembered between visits, and Start the log again empties the gate. With all six cells full the wormhole opens, and
+a visitor can go through from the gate's page or fly the ship into it.
+
+`gate.ts` draws it. The opening is one sphere that looks up the other system's sky with each ray turned further toward the edge, so
+it costs far less to draw than the black hole. Add `?gate` to the address to open it without any fuel.
 
 ## Gravity and light in space
 

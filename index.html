@@ -102,6 +102,7 @@
       </div>
       <p id="shipPull" hidden></p>
       <button class="enter" id="shipLand" hidden></button>
+      <button class="plain" id="shipScan">Scan for lost places (F)</button>
       <div class="acts">
         <button class="hold" id="shipBrake">Brake</button><button class="hold" id="shipBoost">Boost</button
         ><button class="hold" id="shipThrust">Thrust</button><button class="hold" id="shipBack">Look back</button>
@@ -142,6 +143,7 @@
       <div class="acts more">
         <button id="startVoyage" class="plain">One-minute voyage</button
         ><button id="startShip" class="plain">Fly your own ship</button
+        ><button id="scan" class="plain">Scan for lost places</button
         ><button id="openTime" class="plain">Living timeline</button
         ><button id="startDrift" class="plain">Orbit challenge</button
         ><button id="startLife" class="plain">Life of a star</button
@@ -217,6 +219,11 @@
       </div>
     </section>
 
+    <div id="hail" aria-hidden="true" hidden></div>
+    <section id="tail" aria-label="Following a ship" hidden>
+      <p role="status"><b id="tailName"></b><span id="tailWay"></span></p>
+      <button class="plain" id="tailStop">Stop following</button>
+    </section>
     <div id="visitor" hidden></div>
     <dialog id="guest" aria-labelledby="guestTitle">
       <div class="sheet">

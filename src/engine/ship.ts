@@ -170,6 +170,10 @@ export class Ship {
   /** The world this ship is parked at while its pilot is on the ground. */
   docked: string | null;
   near!: Beacon & { gap: number };
+  /** Places adrift that have no pull of their own but can be steered for and stopped at. */
+  sites: (Body & { pos: THREE.Vector3; door?: THREE.Vector3 })[] = [];
+  /** The place the ship is beside, how firmly it keeps pace with it, and how fast that is. */
+  private berth = { key: '', k: 0, v: new THREE.Vector3() };
   private pass: { key: string; v: number; clean: boolean; close: number } | null;
   speed: number;
   mesh: Shaded;
@@ -327,12 +331,30 @@ export class Ship {
       { key: 'hole', at: this.hole.at, radius: this.hole.rs * 2.6, v: V() },
     ];
   }
+  /** Beside something adrift, the ship falls round the Sun together with it, so there it feels as if both stood still. */
+  private moor() {
+    const { berth } = this,
+      was = berth.v.clone(),
+      key = berth.key;
+    berth.k = 0;
+    for (const s of this.sites) {
+      const k = 1 - smoothstep(this.pos.distanceTo(s.pos), s.radius * 1.7, s.radius * 3.6);
+      if (k <= berth.k) continue;
+      berth.k = k;
+      berth.key = s.key;
+      berth.v.set(...s.v).multiplyScalar(RATE);
+    }
+    if (berth.k && berth.key === key) this.vel.addScaledVector(berth.v.clone().sub(was), berth.k);
+    if (!berth.k) berth.key = '';
+  }
   /** Fly toward a world, slow down, and stop beside it. */
   private autopilot(all: Beacon[], dt: number): string | null {
-    const b = all.find((q) => q.key === this.course)!,
+    const b = all.find((q) => q.key === this.course) ?? this.adrift(this.course!),
       isHole = b.key === 'hole',
-      stop = isHole ? ORBIT : b.radius * 2.7 + 0.5,
-      to = b.at.clone().sub(this.pos),
+      door = this.sites.find((s) => s.key === b.key)?.door,
+      goal = door ?? b.at,
+      stop = isHole ? ORBIT : door ? 0.5 : b.radius * 2.7 + 0.5,
+      to = goal.clone().sub(this.pos),
       d = to.length();
     // Nothing can hover beside the hole for free, so slide into an orbit around it instead.
     const { rs, axis } = this.hole,
@@ -355,10 +377,23 @@ export class Ship {
           .sub(this.pos)
           .normalize();
     }
+    if (door) {
+      // Round the outside to the way in, if it is on the far side.
+      const along = clamp(b.at.clone().sub(this.pos).dot(dir), 0, d),
+        miss = this.pos.clone().addScaledVector(dir, along).sub(b.at);
+      if (along > 0 && along < d && miss.length() < b.radius * 1.7) {
+        if (miss.length() < 0.1) miss.set(0, 1, 0);
+        dir
+          .copy(b.at)
+          .addScaledVector(miss.normalize(), b.radius * 2.4)
+          .sub(this.pos)
+          .normalize();
+      }
+    }
     const want = clamp((d - stop) * 0.75, 0, d > 220 ? BOOST : 30),
       n = this.nose,
       turn = 1 - Math.exp(-dt * 2.1);
-    n.lerp(dir, turn).normalize();
+    n.lerp(door && d < 5 ? b.at.clone().sub(this.pos).normalize() : dir, turn).normalize(); // stop facing the way in
     const before = this.yaw;
     this.face(n);
     let dy = this.yaw - before;
@@ -366,7 +401,9 @@ export class Ship {
     if (dy < -Math.PI) dy += Math.PI * 2;
     this.turn.y += (dy / Math.max(dt, 1e-3) - this.turn.y) * (1 - Math.exp(-dt * 4));
     this.vel.lerp(
-      dir.multiplyScalar(want * smoothstep(n.dot(to.normalize()), -0.2, 0.9)).add(b.v),
+      dir
+        .multiplyScalar(want * (door && d < 5 ? 1 : smoothstep(n.dot(door ? dir : to.normalize()), -0.2, 0.9)))
+        .add(b.v),
       1 - Math.exp(-dt * 1.7),
     );
     this.fire += (clamp(want / 26, 0.15, 1.3) - this.fire) * (1 - Math.exp(-dt * 3));
@@ -382,6 +419,10 @@ export class Ship {
     }
     return null;
   }
+  private adrift(key: string): Beacon {
+    const s = this.sites.find((q) => q.key === key)!;
+    return { key, at: s.pos, radius: s.radius, v: V(...s.v).multiplyScalar(RATE) };
+  }
   /** Move on by dt. Returns what happened: { arrived, crashed, burned, fell, sling }. */
   update(dt: number): Events {
     const out: Events = {},
@@ -395,6 +436,13 @@ export class Ship {
       if (g < gap) {
         gap = g;
         near = b;
+      }
+    }
+    for (const s of this.sites) {
+      const g = s.pos.distanceTo(this.pos) - s.radius;
+      if (g < gap) {
+        gap = g;
+        near = this.adrift(s.key);
       }
     }
     this.near = { ...near, gap };
@@ -424,7 +472,9 @@ export class Ship {
           this.face(this.nose.lerp(this.hole.at.clone().sub(this.pos).normalize(), 1 - Math.exp(-dt * 0.8)));
         this.yaw += this.turn.y * dt;
         this.pitch = clamp(this.pitch + this.turn.x * dt, -1.35, 1.35);
+        this.moor();
         const nose = this.nose,
+          { k: held, v: pace } = this.berth,
           a = V(),
           push = i.thrust || i.boost ? THRUST * (i.boost ? LIFT : 1) : 0,
           // The speed limit gives way to whatever the hole gives you on the way down.
@@ -434,21 +484,30 @@ export class Ship {
           );
         for (let s = 0; s < n; s++) {
           this.pull(this.pos, 0, a);
-          this.vel.addScaledVector(a, h).addScaledVector(nose, push * h);
+          this.vel.addScaledVector(a, h * (1 - held)).addScaledVector(nose, push * h * (1 - held * 0.55));
           this.pos.addScaledVector(this.vel, h);
         }
         const v = this.vel.length();
         if (push) {
-          const side = this.vel.clone().addScaledVector(nose, -this.vel.dot(nose));
+          const drift = this.vel.clone().addScaledVector(pace, -held),
+            side = drift.addScaledVector(nose, -drift.dot(nose));
           this.vel.addScaledVector(side, -(1 - Math.exp((-dt * 1.1) / (1 + this.weight))));
         } // thrusters trim the drift, only while you push
         if (v > cap) this.vel.multiplyScalar(1 + (cap / v - 1) * (1 - Math.exp(-dt * (i.boost ? 2 : 0.5))));
         if (i.brake && deep > noReturn) {
-          const slow = (near.p && gap < near.radius * 5 + 4 ? near.v.clone() : V()) // near a world, brake to its pace
+          const slow = (held ? pace.clone() : near.p && gap < near.radius * 5 + 4 ? near.v.clone() : V()) // near a world, brake to its pace
             .sub(this.vel)
             .multiplyScalar(1 - Math.exp(-dt * 2.4));
           if (this.weight > 0.6) slow.clampLength(0, BRAKE * dt);
           this.vel.add(slow);
+        }
+        if (held) {
+          // Come in gently, and hold still when nobody is pushing.
+          const drift = this.vel.clone().sub(pace),
+            fast = drift.length(),
+            most = 5 + (1 - held) * 40,
+            ease = push ? (fast > most ? (1 - most / fast) * (1 - Math.exp(-dt * 5)) : 0) : 1 - Math.exp(-dt * held);
+          this.vel.addScaledVector(drift, -ease);
         }
         this.fire += ((push ? (i.boost ? 1.8 : 1) : 0.12) - this.fire) * (1 - Math.exp(-dt * 7));
       }
@@ -485,7 +544,7 @@ export class Ship {
       }
       if (this.pos.length() > 1500) out.lost = true;
     }
-    this.speed = this.vel.length();
+    this.speed = this.vel.clone().addScaledVector(this.berth.v, -this.berth.k).length(); // beside something adrift, as seen from there
     this.bank += (clamp(this.turn.y * 0.55, -0.9, 0.9) - this.bank) * (1 - Math.exp(-dt * 4));
     this.mesh.position.copy(this.pos);
     const pinch = this.strain * this.strain;

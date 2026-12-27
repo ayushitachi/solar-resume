@@ -217,6 +217,16 @@ the opening screen, without collecting any stamps.
 One comes along after about a minute of looking at the whole system, then every few minutes. Add `?event=whale`,
 `?event=supernova` or `?event=signal` to the address to bring one on at once.
 
+## Traffic, lost places and the scanner
+
+- **Traffic** (`traffic.ts`): cargo ships and explorers fly between the worlds and land. Click one to follow it down. A convoy
+  passes now and then, and jumps away from anyone who comes close. Each kind of ship is one draw call, and so are all the trails.
+- **Lost places** (`lost.ts`): a wreck in the asteroid belt, an abandoned station and a comet you can fly inside. They are on
+  real orbits. Their stories are in `src/content/lost.ts`, and every claim in them comes from the resume. The formulas that
+  stop the ship at a wall follow the shapes on screen, and the comet is made from its formula (`nets.ts`).
+- **The scanner** (`scanner.ts`): F, or a button, sends out a pulse. What answers is marked on the screen. For a pilot, the
+  nearest one not found yet keeps calling, and its call gets clearer on the way in.
+
 ## Keeping it smooth
 
 It uses Three.js directly, with no UI framework, because nearly all the time goes on drawing the scene.

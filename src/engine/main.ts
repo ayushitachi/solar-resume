@@ -36,7 +36,6 @@ import { Ship, RATE } from './ship';
 import { Relativity } from './relativity';
 import { Dilation } from './dilation';
 import { Drift } from './drift';
-import { StarLife } from './starlife';
 import { Inside } from './inside';
 import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
@@ -46,8 +45,6 @@ import { Metronome } from './tempo';
 import { fetchModels } from './figure';
 import { LOOKS } from './looks';
 import { voyageLog as log } from './log';
-import { Timeline } from './timeline';
-import { Visitors } from './visitors';
 import { Rare } from './rare';
 import { Traffic, type Craft } from './traffic';
 import { Lost, MOUTH, type Site as Stray } from './lost';
@@ -106,8 +103,6 @@ type Planet = Body &
     line: PathLine;
     spinAngle: number;
     grow: number;
-    /** How far it has grown at the date on the timeline, from 0 to 1. */
-    age: number;
     airSize: { uRadius: THREE.IUniform<number>; uOuter: THREE.IUniform<number> };
   };
 type Comet = Mover & { emit: number; size: number; head: Shaded; line: PathLine };
@@ -594,7 +589,7 @@ function build(p: Planet, countries: Country[], into: THREE.Scene) {
   }
   p.line = pathLine(new THREE.Color(w.color).convertSRGBToLinear());
   p.spinAngle = Math.random() * 6;
-  p.grow = p.age = 1;
+  p.grow = 1;
   into.add(p.group, p.line);
 }
 for (const p of gravity.planets) build(p, landAt(p.key).places, scene);
@@ -828,7 +823,7 @@ const PIECES = 4;
 function tear(c: Comet) {
   if (c.size < 1) return; // it is a piece already
   const body = gravity.tide(c.r);
-  if (!body || (body !== 'sun' && body.age < 0.5)) return;
+  if (!body) return;
   const to = body === 'sun' ? V() : V(...body.r),
     out = V(...c.r)
       .sub(to)
@@ -853,7 +848,6 @@ function tear(c: Comet) {
   );
 }
 function impact(c: { r: Triple }, body: Planet | 'sun') {
-  if (body !== 'sun' && body.age < 0.5) return; // it isn't there yet
   const at = V(...c.r),
     p = body === 'sun' ? null : body;
   const out = p ? at.clone().sub(p.pos).normalize() : at.clone().normalize();
@@ -939,8 +933,6 @@ const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
 const inner = { on: false, world: null as Inside | null, last: null as { x: number; y: number } | null }; // inside the black hole
 /** What is in the hole. Only for use once it has been entered. */
 const insides = () => inner.world!;
-/** The life of a star, once someone has asked for it. */
-let life: StarLife | null = null;
 const plunge = { k: 0, run: null as ReturnType<typeof animate> | null };
 /** Fall toward the black hole. */
 function startPlunge(ms: number) {
@@ -1069,7 +1061,7 @@ function view(mode: string) {
   if (mode === 'overview') {
     az += 0.12;
     pitch += 0.3;
-    dist *= (tall ? 285 : 150) * past.reach * (drift.on ? drift.reach : 1);
+    dist *= (tall ? 285 : 150) * (drift.on ? drift.reach : 1);
     sy = drift.on ? 0.09 : tall ? 0.05 : 0.015;
   } else if (mode === 'beyond') {
     az += 0.5;
@@ -1243,7 +1235,7 @@ function fly(mode: string, { seconds, instant }: Trip = {}): Promise<void> {
 const camPrev = V(),
   velocity = V();
 function moveCamera(dt: number) {
-  if (surface.on || inner.on || life?.on) return;
+  if (surface.on || inner.on) return;
   rig.gy += rig.vy * dt;
   rig.gp += rig.vp * dt;
   const drag = Math.exp(-dt * 3.2);
@@ -1336,17 +1328,9 @@ let panelTimer: Timer;
 /** Go to the whole system ('overview'), or to a world. */
 async function go(key: string, opts: Trip = {}): Promise<void> {
   if (film.on) return endVoyage(key);
-  if (past.on) {
-    closeTimeline();
-    if (key === 'overview') return;
-  }
   if (drift.on) {
     leaveDrift();
     if (key === 'overview') return;
-  }
-  if (life?.on) {
-    if (surface.busy) return;
-    await leaveLife();
   }
   if (key === 'beyond' || BEYOND.some((w) => w.key === key)) {
     if (!realm.far) return crossOver(key);
@@ -2135,8 +2119,8 @@ const tags = [...WORLDS, ...BEYOND, BACK].map((s) => {
 });
 const at2d = V(),
   ORIGIN = V();
-/** Is it in this system, and born yet? */
-const present = (t: { key: string; far: boolean }) => t.far === realm.far && past.size(t.key) > 0;
+/** Is it in this system? */
+const present = (t: { far: boolean }) => t.far === realm.far;
 function project(v: THREE.Vector3, cam = camera) {
   at2d.copy(v).project(cam);
   return { x: (at2d.x * 0.5 + 0.5) * innerWidth, y: (-at2d.y * 0.5 + 0.5) * innerHeight, z: at2d.z };
@@ -2172,7 +2156,7 @@ function placeTags() {
       const p = byKey[t.key],
         middle = t.key === 'sun' || t.key === STAR,
         pos = p ? p.pos : middle ? ORIGIN : HOLE.at,
-        radius = p ? p.radius * (p.ring ? 1.4 : 1) * p.age : middle ? SUN_RADIUS : HOLE.rs * 4;
+        radius = p ? p.radius * (p.ring ? 1.4 : 1) : middle ? SUN_RADIUS : HOLE.rs * 4;
       const d = pos.distanceTo(camera.position),
         s = project(pos),
         px = pixels(radius, d);
@@ -2590,11 +2574,9 @@ canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId);
   if (!p) {
     const on = !state.aiming && state.mode !== 'intro' && !!pick(e.clientX, e.clientY),
-      craft = on || state.aiming ? null : pickCraft(e.clientX, e.clientY, 16),
-      star = on || craft || !canRead() ? null : visitors.pick(e.clientX, e.clientY, 18);
-    if (star !== null || e.pointerType === 'mouse') visitors.read(star);
+      craft = on || state.aiming ? null : pickCraft(e.clientX, e.clientY, 16);
     if (e.pointerType === 'mouse') hailed = craft;
-    document.body.classList.toggle('over', on || !!craft || star !== null);
+    document.body.classList.toggle('over', on || !!craft);
     return;
   }
   const dx = e.clientX - p.x,
@@ -2671,7 +2653,6 @@ function release(e: PointerEvent) {
     else if (!key) {
       const craft = pickCraft(e.clientX, e.clientY, 24);
       if (craft) followCraft(craft);
-      else visitors.read(canRead() ? visitors.pick(e.clientX, e.clientY, 26) : null);
     }
   }
   if (pressed && performance.now() - pressed.t > 1200 && pressed.moved < 60) rig.vy = rig.vp = 0;
@@ -2697,8 +2678,7 @@ canvas.addEventListener(
 );
 /** The place under the pointer, even while it is moving. */
 function pick(x: number, y: number) {
-  if (surface.on || film.on || inner.on || drift.on || life?.on || state.mode === 'intro' || state.mode === 'ship')
-    return null;
+  if (surface.on || film.on || inner.on || drift.on || state.mode === 'intro' || state.mode === 'ship') return null;
   let best: string | null = null,
     score = 1;
   for (const t of tags) {
@@ -2738,24 +2718,8 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (life?.on) {
-    if (e.key === 'Escape') void go('overview');
-    else if (e.key === ' ' && !on('button, a')) {
-      e.preventDefault();
-      life.toggle();
-    }
-    return;
-  }
   if (drift.on) {
     if (drift.key(e.key, e.shiftKey)) e.preventDefault();
-    return;
-  }
-  if (past.on) {
-    if (e.key === 'Escape') closeTimeline();
-    else if (e.key === ' ' && !on('button, a')) {
-      e.preventDefault();
-      past.toggle();
-    }
     return;
   }
   if (walker() && !surface.busy) {
@@ -3324,95 +3288,19 @@ log.attach({
   forget: () => lost.forget(),
 });
 
-// ---------------------------------------------------------------- the living timeline
+// ---------------------------------------------------------------- the whole system in view
 /** Looking at a whole system, with nothing in the way. */
 const wide = () => state.mode === 'overview' || state.mode === 'beyond';
-/** Are visitor stars and rare events in view? They belong to the first system. */
+/** Can rare events be in view? They belong to the first system. */
 const canRead = () => state.mode === 'overview' && !film.on && !drift.on;
-const ORBIT_TIME = 1.1; // how far the planets move on for each month
-const era = { sun: 1, flash: glow([1, 0.8, 0.55], 1, 0), newest: null as Planet | null };
-era.flash.visible = false;
-const past = Object.assign(new Timeline(reduced, () => closeTimeline()), { reach: 1 });
-function openTimeline() {
-  if (past.on || surface.busy || state.mode !== 'overview') return;
-  cancelAim();
-  say('');
-  Object.assign(rig, { gy: 0, gp: 0, gd: 1, vy: 0, vp: 0 });
-  past.open();
-}
-function closeTimeline() {
-  past.close();
-  era.flash.visible = false;
-  $('openTime').focus({ preventScroll: true });
-}
-$('openTime').addEventListener('click', openTimeline);
-/** Move the date, and run the planets forward or back with it. */
-function turnTime(dt: number) {
-  for (const key of past.update(dt)) if (byKey[key]) beBorn(byKey[key]);
-  if (era.newest) era.flash.position.copy(era.newest.pos);
-  const by = clamp(past.moved * ORBIT_TIME, -0.14, 0.14) + (past.moved < 0 ? 0 : dt * 0.2);
-  return by < 0 ? gravity.rewind(-by) : gravity.advance(by);
-}
-function beBorn(p: Planet) {
-  if (reduced) return;
-  const { flash } = era,
-    u = flash.material.uniforms;
-  era.newest = p;
-  flash.position.copy(p.pos);
-  flash.visible = true;
-  u.uSize.value = p.radius * 5;
-  animate(u.uAmt, {
-    value: [1.5, 0],
-    duration: 1500,
-    ease: 'outQuad',
-    onComplete: () => {
-      flash.visible = false;
-    },
-  });
-  // Dust drawn in from all around.
-  for (let i = 0; i < (small ? 60 : 150); i++) {
-    const out = V(rnd(2), rnd(0.7), rnd(2))
-        .normalize()
-        .multiplyScalar(p.radius * (1.6 + Math.random() * 2.2)),
-      span = 0.7 + Math.random() * 0.8;
-    spark(
-      p.pos.clone().add(out).toArray(),
-      out
-        .clone()
-        .multiplyScalar(-0.8 / span)
-        .add(V(...p.v))
-        .toArray(),
-      [1, 0.76, 0.46],
-      0.22 + Math.random() * 0.3,
-      span,
-      1,
-      0.8,
-    );
-  }
-}
-/** Ease a world toward its size at this date. One that isn't born yet isn't drawn. */
-function ageing(p: Planet, dt: number) {
-  const want = past.size(p.key),
-    gap = want - p.age;
-  p.age = Math.abs(gap) < 0.002 ? want : p.age + gap * (still ? 1 : 1 - Math.exp(-dt * 3.4));
-  const size = Math.max(p.grow * p.age, 0.001);
+/** Keep a world at its size. One that has just been put back on its orbit grows from nothing. */
+function sizeUp(p: Planet) {
+  const size = Math.max(p.grow, 0.001);
   p.group.visible = p.line.visible = size > 0.004;
   p.group.scale.setScalar(size);
   const { uRadius, uOuter } = p.airSize;
   uRadius.value = p.radius * size;
   uOuter.value = p.radius * (p.radius > 3 ? 1.06 : 1.11) * size;
-}
-/** The universe itself: how far away we stand, how full the belt is and how large the Sun has grown. */
-function growSystem(dt: number) {
-  const k = past.on ? past.progress : 1,
-    ease = still ? 1 : 1 - Math.exp(-dt * 2.2),
-    reach = !past.on ? 1 : past.size('taito') ? 1 : past.size('shigoto') ? 0.62 : 0.32;
-  if (k === 1 && era.sun === 1 && past.reach === 1) return;
-  const near = (a: number, b: number) => (Math.abs(a - b) < 0.0008 ? b : a + (b - a) * ease);
-  past.reach = near(past.reach, reach);
-  era.sun = near(era.sun, lerp(0.6, 1, k));
-  sun.resize(era.sun);
-  rocks.geometry.instanceCount = Math.round(gravity.beltCount * k);
 }
 
 // ---------------------------------------------------------------- the orbit challenge
@@ -3461,66 +3349,9 @@ function pullShip(e: PointerEvent) {
   if (to) drift.drag(to);
 }
 
-// ---------------------------------------------------------------- the life of a star
-async function startLife() {
-  if (life?.on || surface.busy || state.mode !== 'overview') return;
-  surface.busy = true;
-  cancelAim();
-  say('');
-  life ??= new StarLife({ sky, glow, score, reduced, lite, closed: () => void go('overview') });
-  const { scene: stage, camera: eye } = life,
-    compiled = still ? null : within(8000, renderer.compileAsync(stage, eye));
-  if (!reduced && !still) await dim(1, 800, '#000');
-  await compiled;
-  flight.on = false;
-  flight.k = 1;
-  state.mode = 'life';
-  resetRig();
-  setPace('life');
-  scenePass.scene = stage;
-  scenePass.camera = eye;
-  grade.uniforms.uExposure.value = 1;
-  grade.uniforms.uWarp.value = 0;
-  setMode('life');
-  markNav('');
-  life.open();
-  $('lifePlay').focus({ preventScroll: true });
-  surface.busy = false;
-  if (reduced || still) lens.fade = 0;
-  else dim(0, 1600);
-}
-/** Back to the whole system. */
-async function leaveLife() {
-  surface.busy = true;
-  if (!reduced && !still) await dim(1, 600, '#000');
-  life!.close();
-  scenePass.scene = scene;
-  scenePass.camera = camera;
-  setPace('space');
-  cutTo('overview');
-  setMode('overview');
-  surface.busy = false;
-  if (reduced || still) lens.fade = 0;
-  else dim(0, 900);
-}
-$('startLife').addEventListener('click', () => startLife());
-
-// ---------------------------------------------------------------- visitor stars and rare events
-const visitors = new Visitors({
-  camera,
-  hole: HOLE.at,
-  time: U.uTime,
-  face(at) {
-    const d = at.clone().normalize(),
-      turn = Math.atan2(-d.x, -d.z) - 0.12 - 0.2, // a little to one side, so the Sun isn't in front
-      off = ((((turn - rig.gy + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-    rig.gy += off;
-    rig.gp = clamp(Math.asin(-d.y) - 0.3, -1.6, 1.25);
-    rig.vy = rig.vp = 0;
-  },
-});
+// ---------------------------------------------------------------- rare events
 const rare = new Rare(camera, score, glow([0.45, 0.9, 1], 9, 1), reduced);
-scene.add(visitors.points, rare.group);
+scene.add(rare.group);
 
 // ---------------------------------------------------------------- traffic, lost places and the scanner
 const lost = new Lost(gravity as Gravity, U, glow, lite);
@@ -3557,7 +3388,6 @@ function nameOf(key: string) {
 const canScan = () =>
   !realm.far &&
   !film.on &&
-  !past.on &&
   !drift.on &&
   !flight.on &&
   !surface.busy &&
@@ -3608,8 +3438,7 @@ function meetStrays() {
 
 /** The ship under the pointer, whose card is showing. */
 let hailed: Craft | null = null;
-const canHail = () =>
-  (wide() || state.mode === 'trail') && !realm.far && !film.on && !past.on && !drift.on && !flight.on;
+const canHail = () => (wide() || state.mode === 'trail') && !realm.far && !film.on && !drift.on && !flight.on;
 function pickCraft(x: number, y: number, reach: number) {
   if (!canHail()) return null;
   let best: Craft | null = null;
@@ -3683,13 +3512,13 @@ traffic.onEnd = (port, place) => {
 /** Run all of it. `step` is the planets' time, which may be fast, slow or stopped. */
 function runTraffic(step: number, dt: number) {
   const open = !realm.far && !surface.on && !inner.on,
-    shown = open && !past.on && !drift.on; // the challenge is only about the planets
+    shown = open && !drift.on; // the challenge is only about the planets
   if (traffic.shown !== shown) traffic.shown = lost.group.visible = shown;
   if (!open) {
     if (scanner.busy) scanner.stop();
     return;
   }
-  lost.update(past.on ? 0 : step, dt, camera.position);
+  lost.update(step, dt, camera.position);
   const own =
     state.paused || state.mode === 'intro'
       ? 0
@@ -3953,7 +3782,6 @@ const m4 = new THREE.Matrix4(),
   spinQ = new THREE.Quaternion(),
   UP = V(0, 1, 0);
 function simulate(dt: number) {
-  growSystem(dt);
   // While reading about a planet, time slows down so it stays in good light.
   const target = wide() || state.mode === 'trail' ? 1 : 0.07,
     { gravity } = realm;
@@ -3968,8 +3796,8 @@ function simulate(dt: number) {
     step = drift.step(dt);
     if (step > 0) gravity.advance(step);
     drift.update(dt, step);
-  } else if (step > 0 || past.on) {
-    for (const hit of past.on ? turnTime(dt) : gravity.advance(step)) {
+  } else if (step > 0) {
+    for (const hit of gravity.advance(step)) {
       if (hit.comet) {
         if (hit.body) impact(hit.comet, hit.body);
         dropComet(hit.comet);
@@ -3983,11 +3811,10 @@ function simulate(dt: number) {
         say(`${world(p.key).name} fell into the Sun, so it starts again from its first orbit.`);
       }
     }
-    if (step > 0)
-      for (const c of [...gravity.comets]) {
-        shed(c, Math.min(step, dt)); // its dust keeps to our time, however fast its own runs
-        if (!realm.far) tear(c);
-      }
+    for (const c of [...gravity.comets]) {
+      shed(c, Math.min(step, dt)); // its dust keeps to our time, however fast its own runs
+      if (!realm.far) tear(c);
+    }
   }
   runTraffic(step, dt);
   moveSparks(Math.max(step / dilation.rate, sparks.alive && !state.paused ? dt * 0.25 : 0));
@@ -3995,7 +3822,7 @@ function simulate(dt: number) {
   for (const p of gravity.planets) {
     p.pos.set(...p.r);
     p.group.position.copy(p.pos);
-    ageing(p, dt);
+    sizeUp(p);
     if (state.mode === p.key) {
       // Turn the world so its places face the visitor, wherever it is on its orbit.
       const want =
@@ -4013,16 +3840,13 @@ function simulate(dt: number) {
     p.u.uObjToWorld.value.setFromMatrix4(m4.makeRotationFromQuaternion(p.mesh.quaternion));
     gravity.orbitPoints(p, pointsOf(p.line), ORBIT_POINTS);
     p.line.geometry.attributes.position.needsUpdate = true;
-    const want =
-      p.age < 0.02
-        ? 0
-        : wide()
-          ? 0.52
-          : roaming()
-            ? 0.3 * (1 + ship.glance * (dilation.rate > 1.12 ? 1 : 0))
-            : state.mode === p.key
-              ? 0
-              : 0.12;
+    const want = wide()
+      ? 0.52
+      : roaming()
+        ? 0.3 * (1 + ship.glance * (dilation.rate > 1.12 ? 1 : 0))
+        : state.mode === p.key
+          ? 0
+          : 0.12;
     p.line.material.uniforms.uAlpha.value +=
       (want - p.line.material.uniforms.uAlpha.value) * (still ? 1 : 1 - Math.exp(-dt * 2));
   }
@@ -4053,28 +3877,18 @@ function simulate(dt: number) {
 function frame(dt: number) {
   state.elapsed += dt;
   U.uTime.value = state.elapsed + 40;
-  if (life?.on) {
-    const ease = 1 - Math.exp(-dt * 7);
-    rig.yaw += (rig.gy - rig.yaw) * ease;
-    rig.pitch += (rig.gp - rig.pitch) * ease;
-    rig.dist += (rig.gd - rig.dist) * ease;
-    life.update(dt, rig, narrow()); // the system waits meanwhile
-  } else simulate(dt);
+  simulate(dt);
   if (state.mode === 'ship') flyShip(dt);
   moveCamera(dt);
-  rare.update(
-    dt,
-    canRead() && !past.on && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden]), dialog[open]'),
-  );
+  rare.update(dt, canRead() && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden])'));
   if (!realm.far && !surface.on)
     scanner.update(
       dt,
-      (state.mode === 'overview' || state.mode === 'ship') && !film.on && !past.on && !drift.on && !flight.on,
+      (state.mode === 'overview' || state.mode === 'ship') && !film.on && !drift.on && !flight.on,
       state.mode === 'ship' ? ship.pos : null,
       controlsBox(),
     );
   placeHail();
-  visitors.update(canRead() && !flight.on, pace.ratio);
   if (inner.on) {
     insides().pixels = innerHeight * pace.ratio;
     insides().update(dt);
@@ -4104,12 +3918,11 @@ function frame(dt: number) {
   }
   U.uPix.value = (2 * Math.tan((camera.fov * Math.PI) / 360)) / (innerHeight * pace.ratio);
   U.uScale.value = (innerHeight * pace.ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360));
-  bloom.strength =
-    inner.on || life?.on
-      ? 0.5
-      : surface.on
-        ? (surface.ground?.look?.bloom ?? 0.36)
-        : lerp(0.24, 0.55, smooth(camera.position.distanceTo(HOLE.at), 250, 800));
+  bloom.strength = inner.on
+    ? 0.5
+    : surface.on
+      ? (surface.ground?.look?.bloom ?? 0.36)
+      : lerp(0.24, 0.55, smooth(camera.position.distanceTo(HOLE.at), 250, 800));
   Object.assign(grade.uniforms.uTime, { value: state.elapsed % 60 });
   grade.uniforms.uFade.value = lens.fade;
   grade.uniforms.uFadeCol.value.copy(lens.color);
@@ -4133,21 +3946,12 @@ let last = 0,
 const metronome = new Metronome();
 /** Words are open, and nobody is walking or flying behind them. */
 const reading = () =>
-  (!$('panel').hidden || !!document.querySelector('#log:not([hidden]), dialog[open]')) &&
+  (!$('panel').hidden || !!document.querySelector('#log:not([hidden])')) &&
   state.mode !== 'ship' &&
   !(walker() && !foot.reading);
 /** Something is under way that would show if it stopped or slowed down. */
 const moving = () =>
-  film.on ||
-  inner.on ||
-  past.on ||
-  drift.on ||
-  !!life?.on ||
-  flight.on ||
-  surface.busy ||
-  surface.drop > 0.001 ||
-  dive.k > 0 ||
-  plunge.k > 0;
+  film.on || inner.on || drift.on || flight.on || surface.busy || surface.drop > 0.001 || dive.k > 0 || plunge.k > 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
   if (document.hidden || document.body.classList.contains('reading')) {
@@ -4214,7 +4018,6 @@ ready.then(() => {
   if (still) return;
   last = performance.now();
   requestAnimationFrame(loop);
-  void visitors.load();
 });
 
 addEventListener('reading', (e) => {
@@ -4232,8 +4035,6 @@ if (still)
     relativity,
     drift,
     startDrift,
-    startLife,
-    life: () => life,
     startVoyage,
     runVoyage,
     endVoyage,
@@ -4258,13 +4059,9 @@ if (still)
     lens,
     surface,
     ready,
-    past,
-    openTimeline,
-    closeTimeline,
     realm,
     crossOver,
     rare,
-    visitors,
     traffic,
     lost,
     scanner,

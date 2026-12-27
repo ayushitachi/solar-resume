@@ -1957,6 +1957,9 @@ a.enter:hover {
     bottom: 96px;
     display: flex;
   }
+  body:not(.roaming):has(#panel:not([hidden]) .spots li.on .story) #map {
+    visibility: hidden;
+  }
 }
 #map {
   position: relative;

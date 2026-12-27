@@ -231,7 +231,9 @@ export abstract class Realm {
   }
   /** How bad a place is for a chart, for a world that has something to say about it. */
   protected unfit(p: XZ, from: XZ): number {
-    return Math.abs(this.height(p.x, p.z) - this.height(from.x, from.z)) > 5 ? 12 : 0;
+    const up = this.height(p.x, p.z) - this.height(from.x, from.z);
+    // One that stands uphill ends up behind the map.
+    return Math.abs(up) > 5 ? 12 : Math.max(0, up) * 2.5;
   }
 
   /** Copy the shape of the ground to where walking can use it. */

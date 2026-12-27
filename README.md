@@ -152,10 +152,13 @@ the Worker in the Cloudflare dashboard, go to Settings, then Builds, choose Conn
 | Build command     | `npm run build`       |
 | Deploy command    | `npx wrangler deploy` |
 | Root directory    | leave as it is        |
-| Preview builds    | off                   |
+| Preview builds    | on                    |
 
 The first deploy starts with the next push to `main`. If a build fails, the version that is already online stays there.
 The Worker's name must stay the same as `name` in `wrangler.jsonc`, and `.node-version` picks the Node version for the build.
+
+Every pull request gets its own preview link, which anyone who has it can open. A preview has no database, so stars don't work
+there and the real ones stay untouched.
 
 The domain and the `STARS_KEY` secret live in the Worker's own settings, and deploys leave both alone. `STARS_KEY` is the key of
 the approval page, at `<address>/approve.html#<key>`. To set it, make up a long one with no spaces and add it as a secret

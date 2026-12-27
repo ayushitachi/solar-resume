@@ -575,7 +575,7 @@ export const WORLDS: World[] = [
     topic: 'How it works',
     word: 'Basque: how',
     color: '#ffd9a0',
-    lead: 'Everything that moves here follows real gravity. Sizes and distances are compressed so they fit on a screen.',
+    lead: 'Everything that drifts here follows real gravity. Only ships have engines. Sizes and distances are compressed so they fit on a screen.',
     points: [
       'The black hole bends light with a simplified Schwarzschild model.',
       'Your ship feels the same gravity. The worlds pull harder on it than their real share, so a close pass bends your path.',

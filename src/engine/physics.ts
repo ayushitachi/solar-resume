@@ -56,7 +56,7 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     for (const p of this.planets) this.placeOnOrbit(p);
   }
 
-  placeOnOrbit(p: P, angle = p.phase) {
+  placeOnOrbit(p: Body, angle = p.phase) {
     // Start at a point on a real ellipse with the listed eccentricity and tilt.
     const th = (angle * Math.PI) / 180,
       w = (p.peri * Math.PI) / 180,
@@ -129,7 +129,7 @@ export class Gravity<P extends Body = Body, C extends Mover = Mover> {
     }
   }
 
-  pull(r: Triple, self: P | null, boost = 1): Triple {
+  pull(r: Triple, self: Body | null, boost = 1): Triple {
     const d2 = r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + 0.05,
       s = (-GM_SUN * this.sun) / (d2 * Math.sqrt(d2));
     const a: Triple = [r[0] * s, r[1] * s, r[2] * s];

@@ -24,6 +24,10 @@ interface Actions {
   visit: (key: string) => void;
   /** Go into the black hole. */
   enter: () => void;
+  /** The lost places: what to call each one, and whether it has been found. */
+  lost: () => { key: string; name: string; topic: string; found: boolean }[];
+  /** Lose them all again. */
+  forget: () => void;
 }
 
 export class Log {
@@ -32,6 +36,8 @@ export class Log {
   worlds: World[];
   private visit: Actions['visit'] = () => {};
   private enter: Actions['enter'] = () => {};
+  private lost: Actions['lost'] = () => [];
+  private forget: Actions['forget'] = () => {};
   private box: HTMLElement;
   private button: HTMLElement;
   private back: Element | null = null;
@@ -56,8 +62,8 @@ export class Log {
       if (e.target === this.box) this.close();
     });
   }
-  attach({ worlds, visit, enter }: Actions) {
-    Object.assign(this, { worlds, visit, enter });
+  attach({ worlds, visit, enter, lost, forget }: Actions) {
+    Object.assign(this, { worlds, visit, enter, lost, forget });
     for (const k of Object.keys(this.found)) if (!worlds.some((w) => w.key === k)) delete this.found[k];
     this.count();
   }
@@ -155,6 +161,20 @@ export class Log {
       li.append(b);
       grid.append(li);
     }
+    const lost = this.lost(),
+      strays = el('div', 'strays');
+    strays.append(
+      el('h3', '', `Lost places, ${lost.filter((l) => l.found).length} of ${lost.length} found`),
+      ...lost.map((l) => {
+        if (!l.found) return el('p', '', 'Still out there. Scan for it.');
+        const b = el('button', 'plain', `${l.name}, ${l.topic.replace('Lost place: ', '')}`);
+        b.addEventListener('click', () => {
+          this.close();
+          this.visit(l.key);
+        });
+        return b;
+      }),
+    );
     const foot = el('div', 'foot');
     if (left)
       foot.append(
@@ -172,16 +192,17 @@ export class Log {
       });
       foot.append(el('p', '', 'Every stamp is here. You can stop inside the black hole.'), b);
     }
-    if (this.size) {
+    if (this.size || lost.some((l) => l.found)) {
       const b = el('button', 'plain', 'Start the log again');
       b.addEventListener('click', () => {
         this.clear();
+        this.forget();
         this.close();
         this.open();
       });
       foot.append(b);
     }
-    sheet.append(head, grid, foot);
+    sheet.append(head, grid, strays, foot);
     this.box.replaceChildren(sheet);
     this.box.hidden = false;
     document.body.classList.add('logging');

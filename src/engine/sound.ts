@@ -485,6 +485,97 @@ export class Score {
     o.start(t);
     o.stop(t + 7.1);
   }
+  /** The scanner going out: one soft falling tone. */
+  ping() {
+    this.tones([[1180, 520, 0, 1.5, 0.07]]);
+  }
+  /** A ship jumping away: a rising rush, and then nothing. */
+  leap() {
+    this.tones([
+      [70, 760, 0, 1.15, 0.07],
+      [105, 1150, 0.05, 1.1, 0.03],
+      [90, 34, 1.12, 1.4, 0.16],
+    ]);
+  }
+  /** Gliding tones: [from in Hz, to, when it starts, how long it lasts, level]. */
+  private tones(all: [number, number, number, number, number][]) {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx;
+    for (const [from, to, start, long, level] of all) {
+      const t = c.currentTime + start,
+        o = c.createOscillator(),
+        g = c.createGain();
+      o.frequency.setValueAtTime(from, t);
+      o.frequency.exponentialRampToValueAtTime(to, t + long);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + long);
+      o.connect(g);
+      g.connect(this.tone);
+      o.start(t);
+      o.stop(t + long + 0.05);
+    }
+  }
+  /** Something lost, answering. Far away it is hiss with a dull, wavering tune in it. Close by the tune rings clear. */
+  call(notes: number[], clear: number, side = 0) {
+    if (!this.ctx || !this.on) return;
+    const c = this.ctx,
+      now = c.currentTime,
+      pan = c.createStereoPanner(),
+      air = c.createBiquadFilter(),
+      hiss = c.createBufferSource(),
+      band = c.createBiquadFilter(),
+      veil = c.createGain(),
+      long = 0.24 * notes.length + 0.5;
+    pan.pan.value = side;
+    pan.connect(this.tone);
+    air.type = 'lowpass';
+    air.frequency.value = 480 * 14 ** clear;
+    air.connect(pan);
+    if (!this.hiss) {
+      this.hiss = c.createBuffer(1, c.sampleRate, c.sampleRate);
+      const d = this.hiss.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    hiss.buffer = this.hiss;
+    hiss.loop = true;
+    band.type = 'bandpass';
+    band.frequency.value = 900;
+    band.Q.value = 0.8;
+    veil.gain.setValueAtTime(0, now);
+    veil.gain.linearRampToValueAtTime(0.075 * (1 - clear) ** 1.5, now + 0.12);
+    veil.gain.linearRampToValueAtTime(0, now + long);
+    hiss.connect(band);
+    band.connect(veil);
+    veil.connect(pan);
+    hiss.start(now);
+    hiss.stop(now + long);
+    notes.forEach((note, i) => {
+      const t = now + i * 0.24,
+        hz = 440 * 2 ** ((note + 12 - 69) / 12),
+        g = c.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.05 + 0.07 * clear, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(1e-4, t + 0.5 + clear * 1.3);
+      g.connect(air);
+      for (const [times, level] of [
+        [1, 1],
+        [2, 0.3 * clear],
+        [3.01, 0.14 * clear],
+      ]) {
+        const o = c.createOscillator(),
+          part = c.createGain();
+        o.frequency.value = hz * times;
+        o.detune.value = (Math.random() - 0.5) * 90 * (1 - clear); // out of tune until it is near
+        part.gain.value = level;
+        o.connect(part);
+        part.connect(g);
+        o.start(t);
+        o.stop(t + 1.9);
+      }
+    });
+  }
+  private hiss?: AudioBuffer;
   /** Close the sound down for a moment, as when falling through cloud. */
   muffle(seconds: number) {
     if (!this.ctx) return;

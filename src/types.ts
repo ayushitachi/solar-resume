@@ -52,6 +52,16 @@ export interface World {
   points?: string[];
   /** A label and its answer. One with an empty answer is left out. */
   facts?: [label: string, answer: string][];
+  story?: Story;
+}
+/** A piece of real work, told as part of the place it is found at. */
+export interface Story {
+  /** One paragraph that belongs to the world. */
+  tale: string;
+  /** One paragraph on what was really built, and how it works. */
+  work: string;
+  steps: [name: string, what: string][];
+  links?: Link[];
 }
 /** A world that can be landed on. */
 export type Land = World & { places: Place[] };

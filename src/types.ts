@@ -19,7 +19,7 @@ export interface Spot {
   text?: string;
 }
 
-/** A city, country or island on a world. */
+/** A valley, country or island on a world. */
 export interface Place {
   key: string;
   name: string;

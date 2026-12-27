@@ -286,7 +286,7 @@ export class Carver {
 }
 
 // ---------------------------------------------------------------- trees, one unit tall
-export type Kind = 'pine' | 'birch' | 'spruce' | 'giant' | 'bush' | 'fern' | 'sapling';
+export type Kind = 'pine' | 'birch' | 'spruce' | 'giant' | 'bush' | 'fern' | 'sapling' | 'broad';
 /** What each kind usually carries. */
 export const CARRIES: Record<Kind, Twig> = {
   pine: Twig.Pine,
@@ -296,6 +296,7 @@ export const CARRIES: Record<Kind, Twig> = {
   bush: Twig.Berry,
   fern: Twig.Fern,
   sapling: Twig.Birch,
+  broad: Twig.Oak,
 };
 /** Any direction, with a lean toward one. */
 const toward = (R: Dice, d: V3, loose: number) =>
@@ -430,6 +431,46 @@ export function plant(kind: Kind, near: boolean, seed: number): THREE.BufferGeom
         clump(c, R, on(t).add(V(0, -0.008, 0)), mid, near ? 0.074 : 0.135, 3, -0.15, 0.95);
     }
     clump(c, R, at(0.94), at(0.8), near ? 0.08 : 0.13, 4, 0.8);
+  } else if (kind === 'broad') {
+    // A short trunk under one full, round crown, as a tree grows where it has the field to itself.
+    const at = trunk(
+        [
+          [-0.03, 0.044],
+          [0, 0.032],
+          [0.03, 0.025],
+          [0.2, 0.021],
+          [0.42, 0.016],
+          [0.7, 0.007],
+        ],
+        0.05,
+        2,
+        near ? 9 : 5,
+      ),
+      mid = V(at(0.62).x, 0.6, at(0.62).z),
+      n = near ? 46 : 19,
+      lumps = Array.from({ length: 6 }, (_, i) => V(Math.cos(i * 2.4), R() * 1.3 - 0.4, Math.sin(i * 2.4)).normalize());
+    for (let i = 0; i < 6; i++) {
+      const a = i * 2.4 + R(),
+        from = at(0.24 + i * 0.045);
+      limb(from, V(mid.x + Math.cos(a) * 0.2, 0.5 + R() * 0.2, mid.z + Math.sin(a) * 0.2), 0.009, 0.05);
+    }
+    for (let i = 0; i < n; i++) {
+      const y = 1 - ((i + 0.5) / n) * 1.62,
+        a = i * 2.39996 + R() * 0.4,
+        flat = Math.sqrt(Math.max(0, 1 - y * y)),
+        way = V(Math.cos(a) * flat, y, Math.sin(a) * flat),
+        out = 0.8 + 0.34 * Math.max(...lumps.map((l) => l.dot(way))) ** 3 - R() * 0.12;
+      clump(
+        c,
+        R,
+        mid.clone().add(V(way.x * 0.3 * out, way.y * 0.33 * out, way.z * 0.3 * out)),
+        mid,
+        near ? 0.125 : 0.215,
+        near ? 4 : 3,
+        0.25,
+        0.8,
+      );
+    }
   } else if (kind === 'spruce') {
     const at = trunk(
         [

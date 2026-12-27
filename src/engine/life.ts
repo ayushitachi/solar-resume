@@ -135,7 +135,7 @@ void main(){ vec3 s = position, w; float k = aS.x, z = aS.y, size = .10;
 
 // How light falls on living things in each landscape, as shader constants: sunlight, fill, skin, lamp.
 const LOOK: [sun: string, fill: string, skin: string, lamp: string, weave: number][] = [
-  ['vec3(.30, .17, .09)', 'vec3(.80, .54, .34)', 'vec3(.42, .27, .19)', 'vec3(1., .60, .26)', 0],
+  ['SUNC', 'vec3(.16, .20, .20)', 'vec3(.46, .32, .24)', 'vec3(1., .66, .30)', 0],
   ['(sunlight() * .9)', 'vec3(.30, .28, .28)', 'vec3(.55, .42, .34)', 'vec3(1., .62, .28)', 0],
   ['vec3(3.2, 2.1, 1.35)', 'vec3(.26, .27, .30)', 'vec3(.50, .33, .22)', 'vec3(1., .66, .26)', 2],
   ['vec3(4.2, 2.5, 1.3)', 'vec3(.34, .20, .14)', 'vec3(.48, .32, .22)', 'vec3(1., .56, .20)', 0],

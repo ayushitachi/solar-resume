@@ -25,40 +25,40 @@ export const WORLDS: World[] = [
     name: 'Shigoto',
     topic: 'Work',
     word: 'Japanese, 仕事: work',
-    color: '#ffc27a',
-    lead: 'A world that never switches off. One city on two sides of a river: the capital for one team I have built with, the harbour town for the other.',
+    color: '#f0a3b4',
+    lead: 'A valley like old Japan, between a great white mountain and the sea. Islands float over a lake of cherry trees for one team I have built with, and stand in the bay for the other. Each one is shaped after a piece of work.',
     custom: {
       word: 'Otsukaresama',
       means: 'Japanese: thank you for your hard work',
-      text: 'People say it to each other at the end of every shift. Here the lanterns come on when they do.',
+      text: 'People say it to each other at the end of the day. Here they say it on the way home, under the red gates.',
     },
     places: [
       {
         key: 'pocketpills',
         name: 'PocketPills',
-        kind: 'The capital',
+        kind: 'The floating islands',
         lat: 12,
         lon: -24,
         size: 0.62,
-        tint: '#ffb45e',
+        tint: '#f0a3b4',
         folk: [
           {
             name: 'Ren',
             at: 1,
-            role: 'train driver',
-            says: 'This used to be one enormous building. Now Blogs, Drugs and Landing each run on their own line.',
+            role: 'island keeper',
+            says: 'This used to be one enormous rock. Now Blogs, Drugs and Landing each float on their own, and still fly in step.',
           },
           {
             name: 'Hana',
             at: 0,
-            role: 'lamplighter',
-            says: 'We moved the whole city from Angular to Next.js with 100K people walking these streets every day.',
+            role: 'gardener',
+            says: 'We moved the whole garden from Angular to Next.js, with 100K+ people walking through it every day.',
           },
           {
             name: 'Sora',
             at: 2,
-            role: 'gatekeeper',
-            says: 'Five ways in: B2B, Pass, Regular, Partial and Drug Partner. I just point people to the right door.',
+            role: 'guide',
+            says: 'Five falls, five ways in: B2B, Pass, Regular, Partial and Drug Partner. I just point people to the right one.',
           },
         ],
         lead: 'Software Development Engineer, September 2024 to now.',
@@ -97,7 +97,7 @@ export const WORLDS: World[] = [
       {
         key: 'feedants',
         name: 'FeedAnts',
-        kind: 'The harbour town',
+        kind: 'The bay',
         lat: -16,
         lon: 34,
         size: 0.4,
@@ -105,7 +105,7 @@ export const WORLDS: World[] = [
         folk: [
           {
             name: 'Kiri',
-            role: 'wire carrier',
+            role: 'boat hand',
             says: 'We used to haul each film across whole. Now we carry it in small pieces, and nobody waits.',
           },
           {
@@ -161,7 +161,7 @@ export const WORLDS: World[] = [
             name: 'Eero',
             at: 3,
             role: 'guide',
-            says: 'Ayush knows Angular from both sides: living in it, and moving a city out of it.',
+            says: 'Ayush knows Angular from both sides: living in it, and moving a whole valley out of it.',
           },
         ],
         lead: 'Everything a person sees and touches. Follow the light along the roots: that is a page, passing every tree it needs on its way to someone’s screen.',

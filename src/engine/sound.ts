@@ -19,11 +19,11 @@ const MIX: Record<string, number[]> = {
 const PLACE: Record<string, Surroundings> = {
   shigoto: {
     air: [
-      [110, 0.8, 0.5, 0.05, 0.3],
-      [620, 0.6, 0.05, 0.13, 0.7],
+      [480, 0.6, 0.1, 0.07, 0.7],
+      [1500, 0.5, 0.05, 0.04, 0.3],
     ],
-    bell: { notes: [523, 587, 784], every: 11, level: 0.02, ring: 3.5 },
-  }, // the hum of a city, a far-off temple bell
+    bell: { notes: [1568, 1760, 2093, 2349], every: 5, level: 0.009, ring: 0.5 },
+  }, // wind in the grass, falling water, a bird now and then
   taito: {
     air: [[420, 0.7, 0.1, 0.07, 0.6]],
     bell: { notes: [1175, 1397, 1568, 1760, 2093], every: 2.4, level: 0.016, ring: 1.8 },

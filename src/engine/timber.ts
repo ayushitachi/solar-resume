@@ -36,10 +36,10 @@ void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN + vec3(0., 1e-4, 0.)), c; float role = floor(vR.x + .5), open = vR.y, near = exp(-dist * .035), snow = vK.x;
   vec2 grain = fract(52.98 * fract(gl_FragCoord.xy * mat2(.0671, .00584, .00584, .0671)));
   if (role == 1.){
-    vec2 g = fwidth(vU) * 1024.; float far = max(log2(max(max(g.x, g.y), 1.)), 0.); vec4 t = texture2D(uTwigs, vU); if (t.a * (1. + far * .13) < .45) discard; // small copies lose their edges, so they are given some back
+    vec2 g = fwidth(vU) * 1024.; float far = max(log2(max(max(g.x, g.y), 1.)), 0.); vec4 t = texture2D(uTwigs, vU); if (t.a * (1. + far * FULL) < .45) discard; // small copies lose their edges, so they are given some back
     if (dist < 5.5 && grain.x > smoothstep(1.8, 5.5, dist)) discard; // never in the visitor's face
     vec2 cell = floor(vU * 4.); float which = cell.x + cell.y * 4., wood = smoothstep(.8, .95, t.b), petal = smoothstep(.3, .45, t.b) * smoothstep(.65, .55, t.b) * step(abs(which - 8.), .5), berry = smoothstep(.65, .7, t.b) * smoothstep(.85, .8, t.b) * step(abs(which - 5.), .5); vec3 leaf = vC * mix(vec3(.72, .86, .62), vec3(1.30, 1.10, .95), t.r * .6 + fract(vR.w * 13.) * .4) * (.42 + .78 * t.g);
-    leaf = mix(leaf, vec3(.80, .74, .72) * (.6 + .5 * t.g), petal); leaf = mix(leaf, vec3(.42, .03, .03), berry); leaf = mix(leaf, vec3(.10, .07, .05), wood); float white = snow * smoothstep(.10, .55, n.y + (t.g - .5) * .9 + (fract(vR.w * 5.) - .5) * .5); leaf = mix(leaf, vec3(.52, .58, .68), white);
+    leaf = mix(leaf, PETAL * (.6 + .5 * t.g), petal); leaf = mix(leaf, vec3(.42, .03, .03), berry); leaf = mix(leaf, vec3(.10, .07, .05), wood); float white = snow * smoothstep(.10, .55, n.y + (t.g - .5) * .9 + (fract(vR.w * 5.) - .5) * .5); leaf = mix(leaf, vec3(.52, .58, .68), white);
     float s = sunOn(vW, n, dist, vUp), face = dot(n, uSunDir), through = max(dot(rd, uSunDir), 0.); 
     c = leaf * (SUNC * s * (.62 * clamp(face * .75 + .35, 0., 1.)) + ambient(n) * (.30 + .95 * open * open)); // the middle of a crown is dark
     c += leaf * vec3(1.05, 1.1, .55) * SUNC * s * (.16 + .85 * pow(through, 3.)) * (1. - white) * (1. - wood) * open; // light comes through leaves
@@ -65,7 +65,7 @@ void main(){
     else if (role == 7.){ vec4 d = texture2D(uDetail, vec2(vW.x + vW.z, vW.y) * .9 + vR.w * 5.); a = mix(vec3(.070, .056, .048), vec3(.185, .152, .126), d.g * .6 + d.r * .4) * (.55 + .75 * vR.w); bump = (d.ba - .5) * near; }
     else { float r = length(vU), ringed = .5 + .5 * sin(r * 34. + texture2D(uDetail, vU * .3).r * 9.); a = mix(vec3(.20, .135, .080), vec3(.42, .300, .185), ringed * .6 + .2) * (.7 + .4 * vR.w); a = mix(a, vec3(.06, .042, .032), smoothstep(.86, .95, r)); }
     n = normalize(n + side * bump.x + over * bump.y);
-    float hold = role == 0. ? (vK.y > 3.5 ? .25 : 1.) : role == 6. ? 1.25 : role == 7. ? .85 : role == 2. ? .28 : .12, foot = role == 0. && vK.y < 3.5 ? smoothstep(vK.y > 2.5 ? 11. : 2.6, 0., vUp + (mid - .5) * 6.) * (.35 + .65 * smoothstep(.5, -.7, dot(n, normalize(vec3(uSunDir.x, 0., uSunDir.z))))) : 0.; // moss likes the foot of a tree, on the side away from the Sun
+    float hold = role == 0. ? (vK.y > 3.5 ? .25 : 1.) : role == 6. ? 1.25 : role == 7. ? .85 : role == 2. ? .28 : .12; hold *= MOSS; float foot = role == 0. && vK.y < 3.5 ? smoothstep(vK.y > 2.5 ? 11. : 2.6, 0., vUp + (mid - .5) * 6.) * (.35 + .65 * smoothstep(.5, -.7, dot(n, normalize(vec3(uSunDir.x, 0., uSunDir.z))))) : 0.; // moss likes the foot of a tree, on the side away from the Sun
     float moss = clamp(settled(n, mid, .35, .85) + foot * smoothstep(.25, .6, mid), 0., 1.) * hold; if (moss > .01){ vec4 f = texture2D(uDetail, (abs(n.y) > .5 ? vW.xz : vec2(vW.x - vW.z, vW.y)) * 1.7); a = mix(a, blend(seasonsAt(vW.xz), vec3(.085, .125, .026), vec3(.120, .115, .030), vec3(.060, .078, .040), vec3(.115, .165, .035)) * (.55 + .9 * f.g), clamp(moss, 0., .94)); n = normalize(n + vec3(f.b - .5, 0., f.a - .5) * moss * .9 * near); }
     float white = snow * smoothstep(.22, .50, n.y + (mid - .5) * .55 + .34 * dot(n.xz, WIND) * step(role, .5)); a = mix(a, vec3(.46, .52, .62), white);
     float s = sunOn(vW, n, dist, vUp), lit = max(dot(n, uSunDir), 0.) * s, foots = role == 0. ? mix(.45, 1., smoothstep(-.3, 2.2, vUp)) : 1.;
@@ -104,6 +104,7 @@ interface Making {
   grows?: boolean;
   fixed?: boolean;
   shadow?: boolean;
+  /** defines.FULL: how much small copies thicken, so that a far crown isn't thinner than a near one. */
   defines?: Record<string, string | number>;
 }
 const FIELDS: [name: string, size: number][] = [
@@ -158,6 +159,9 @@ export class Stand {
     this.set = {
       FIXED: fixed ? '1.' : '0.',
       GROWN: grows ? 1 : 0,
+      FULL: '.13',
+      MOSS: '1.',
+      PETAL: 'vec3(.80, .74, .72)',
       ...(grows ? { GROWS: 1 } : {}),
       ...defines,
     };
@@ -184,6 +188,13 @@ export class Stand {
     }
   }
   private set: Record<string, string | number>;
+
+  /** The height of the ground is known now, so hills no longer hide what stands on them. */
+  settle(height: (x: number, z: number) => number) {
+    if (this.set.FIXED === '1.') return;
+    for (const { center } of this.balls) center.y += height(center.x, center.z);
+    this.then.set(1e9, 0, 0);
+  }
 
   /** The shadows of all of them on the ground, as seen from above. For a picture that is drawn once. */
   inked(half: number): THREE.Mesh {

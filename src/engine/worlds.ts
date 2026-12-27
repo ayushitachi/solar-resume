@@ -60,23 +60,20 @@ Site site(vec3 n, float rough){
 float shore(float d){ return smoothstep(.012, -.012, d); }
 
 #if KIND == 0
-float height(vec3 n){ Site s = site(n, 1.); float wild = fbm7(n * 1.9 + 31.) - .60 - .3 * smoothstep(1.1, .5, s.near); float l = max(shore(s.d), shore(-wild)); return l * (.25 + .55 * ridged(n * 4.5)); }
+float ground(vec3 n, Site s){ float wild = fbm7(n * 1.9 + 31.) - .56 - .3 * smoothstep(1.1, .5, s.near); return max(shore(s.d), shore(-wild)); }
+float height(vec3 n){ return ground(n, site(n, 1.)) * (.22 + .60 * ridged(n * 4.5)); }
 void paint(vec3 n, out vec3 c, out float glow, out float water){
-  Site s = site(n, 1.); float wild = fbm7(n * 1.9 + 31.) - .60 - .3 * smoothstep(1.1, .5, s.near), land = max(shore(s.d), shore(-wild));
-  float inC = shore(s.d), f = fbm7(n * 12.);
-  c = mix(vec3(.10, .105, .115), vec3(.28, .235, .185), f) * (.65 + .6 * ridged(n * 7.));
-  c = mix(c, c * mix(vec3(1.), s.tint * 1.5, .35), inC);
-  vec3 sea = mix(vec3(.006, .018, .040), vec3(.022, .075, .105), smoothstep(.16, .0, s.d));
-  // Streets seen from orbit: a web of roads, thick near each capital, with towns at the knots.
-  vec3 k1 = cells(n * 15. + f * 2.2), k2 = cells(n * 42. + f * 3.), k3 = cells(n * 150.); float busy = smoothstep(.34, .66, fbm7(n * 6. + 13.));
-  float dens = inC * (exp(-s.near * 0. - max(s.d + .40, 0.) * 5.) * .9 + .30) + (1. - inC) * land * .10;
-  float web = smoothstep(.040, 0., k1.y - k1.x) * .55 + smoothstep(.070, 0., k2.y - k2.x) * .38 * busy;
-  float towns = smoothstep(.26, .0, k1.x) * .9 + smoothstep(.36, 0., k2.x) * step(.55, k2.z) * .8 * busy;
-  float lamps = smoothstep(.42, .0, k3.x) * step(.35, k3.z);
-  float capital = 0.; for (int i = 0; i < uCount; i++){ float a = acos(clamp(dot(n, uPlace[i].xyz), -1., 1.)); capital += exp(-a * a / (uPlace[i].w * uPlace[i].w * .030)); }
-  glow = land * clamp((web + towns) * (.22 + lamps * 1.4) * dens * (.35 + busy) + capital * (.35 + lamps * .9), 0., 1.);
-  float coast = smoothstep(.02, .0, abs(s.d + .012)) * inC; glow = max(glow, coast * lamps * .7);
-  c = mix(sea, c, land); water = 1. - land;
+  // Green land, bare heights with snow on them, sand by the sea, ice at the poles.
+  Site s = site(n, 1.); float land = ground(n, s), inC = shore(s.d), f = fbm7(n * 12.), high = ridged(n * 4.5), cold = abs(n.y) + (f - .5) * .3;
+  c = mix(vec3(.030, .085, .022), vec3(.125, .190, .045), smoothstep(.3, .7, f)) * (.75 + .5 * vnoise(n * 95.));
+  c = mix(c, vec3(.300, .245, .130), smoothstep(.52, .70, fbm7(n * 2.6 + 5.)) * (1. - inC) * .8);
+  c = mix(c, vec3(.170, .150, .125), smoothstep(.50, .72, high)); c = mix(c, vec3(.80, .85, .92), smoothstep(.70, .86, high + (f - .5) * .3 + smoothstep(.4, .9, cold) * .25));
+  float beach = smoothstep(.030, .0, abs(s.d + .008)); c = mix(c, vec3(.50, .42, .27), beach * inC * .7);
+  vec3 sea = mix(vec3(.006, .030, .085), vec3(.020, .190, .220), smoothstep(.14, .0, s.d));
+  c = mix(sea, c, land); float ice = smoothstep(.86, .93, cold); c = mix(c, vec3(.78, .85, .93), ice);
+  // A few villages, by the water where the work is.
+  vec3 k = cells(n * 60.); glow = inC * beach * smoothstep(.30, .0, k.x) * step(.6, k.z) * .5;
+  water = (1. - land) * (1. - ice);
 }
 #elif KIND == 1
 float lakes(vec3 n){ return smoothstep(.635, .665, fbm7(n * 4.2 + 21.)); }

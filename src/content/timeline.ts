@@ -9,8 +9,8 @@ export const BORN: Record<string, [when: When, size: number][]> = {
   sun: [['2020-10', 1]],
   yachay: [['2020-10', 1]],
   shigoto: [
-    ['2023-06', 0.45], // FeedAnts, one harbour town
-    ['2024-09', 1], // PocketPills, the capital
+    ['2023-06', 0.45], // FeedAnts, the bay
+    ['2024-09', 1], // PocketPills, the lake and its islands
   ],
   afrek: [['today', 1]],
   taito: [['today', 1]],
@@ -47,7 +47,7 @@ export const ERAS: Era[] = [
   {
     when: '2024-09',
     stop: 'PocketPills',
-    title: 'The big city',
+    title: 'The big valley',
     text: 'I join PocketPills, and the world of work grows to its full size.',
   },
   {

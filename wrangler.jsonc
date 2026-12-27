@@ -5,7 +5,9 @@
   "main": "server/worker.ts",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "dist" },
-  // Cloudflare makes this database the first time the site is deployed.
-  "d1_databases": [{ "binding": "DB", "database_name": "solar-resume-stars" }],
+  // Where visitor stars are kept. The id isn't secret, and it makes sure every deploy uses this same database.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "solar-resume-stars", "database_id": "ce674541-4d23-4c09-887d-83804bd5c97a" },
+  ],
   "observability": { "enabled": true },
 }

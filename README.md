@@ -34,6 +34,7 @@ Cloudflare runs both. Both are described below.
 | `src/engine/realm.ts`                                                           | What every landscape has in common                                                          |
 | `src/engine/city.ts`, `forest.ts`, `sea.ts`, `desert.ts`, `peaks.ts`, `cave.ts` | The six landscapes of the first system                                                      |
 | `src/engine/song.ts`, `reef.ts`, `reel.ts`                                      | The three landscapes of the second system                                                   |
+| `src/engine/chart.ts`                                                           | Charts painted on sails, which show how a piece of work fits together                       |
 | `src/engine/ride.ts`                                                            | What a ride is. `worm.ts`, `sail.ts` and `flyer.ts` hold the rides themselves               |
 | `src/engine/crowd.ts`                                                           | The villagers and how their day goes                                                        |
 | `src/engine/walker.ts`                                                          | The visitor, on foot or riding, and the camera behind them                                  |
@@ -90,6 +91,16 @@ Every world is one open landscape, on both sides of the black hole, and each has
 Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around. E gets on and off where that is possible. A
 click on the ground goes there. On a tablet, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
+
+## Stories
+
+A landmark can carry a `story` in `src/content/worlds.ts`. Srishti's seven have one. A story has a `tale`, which belongs to the
+world, then the `work` it stands for, and four `steps` that show how it fits together. The people in a tale are invented.
+Everything in `work` and `steps` is true, so check it against the code when either one changes.
+
+The steps are also painted on a sail beside the landmark, and a light runs along them. `src/engine/chart.ts` paints any four
+steps, but each world has to say where its charts stand, as `sea.ts` does. A local with no line of their own keeps a story:
+talking to them opens it.
 
 ## Powers (switched off)
 

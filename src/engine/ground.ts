@@ -1,6 +1,7 @@
 // Standing on a world. One terrain engine, nine landscapes: a city at night, a forest with four seasons, a sea that pours
 // into an abyss, dunes, a mountain above the clouds, a cave, a plain that rings, a reef and a cinema.
 import * as THREE from 'three';
+import type { Painting } from './chart';
 import type { Folk, Shaded, Triple, View } from '../types';
 import { NOISE } from './shaders';
 import { KINDS } from './worlds';
@@ -316,6 +317,8 @@ interface Plan {
   /** How many landmarks each place has. */
   countries: number[];
   folk?: Folk[];
+  /** The chart beside each landmark that has a story. */
+  charts?: (Painting | undefined)[];
 }
 
 /** Every world grows from this number. */
@@ -358,6 +361,7 @@ export class Ground {
   life: Life;
   /** The people here who have something to say. */
   folk: Folk[];
+  charts: (Painting | undefined)[];
   eye: THREE.Vector3;
   aim: THREE.Vector3;
   /** A view that takes over from the landmarks, as when listening to someone. */
@@ -370,7 +374,7 @@ export class Ground {
 
   constructor(
     worldKey: string,
-    { tints, countries, folk = [] }: Plan,
+    { tints, countries, folk = [], charts = [] }: Plan,
     moon: THREE.Texture,
     readonly level: Level,
   ) {
@@ -384,6 +388,7 @@ export class Ground {
     const look = (this.look = LOOKS[worldKey]);
     this.LAND = landFor(look);
     this.folk = folk;
+    this.charts = charts;
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = look?.mist ?? FOG[biome];

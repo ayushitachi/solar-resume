@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import type { Body, Folk, Land, Mover, Orbit, PathLine, Place, Shaded, Triple, Uniforms, World } from '../types';
+import type { Body, Folk, Land, Mover, Orbit, PathLine, Place, Shaded, Spot, Triple, Uniforms, World } from '../types';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as GL from './shaders';
 import { Gravity, SUN_RADIUS, type MoonPlan } from './physics';
@@ -943,7 +943,7 @@ const here = () => {
   const w = landAt(state.mode);
   return { w, place: placeOf(w, state.place!) };
 };
-type Site = { name: string; text?: string };
+type Site = Spot;
 /** Landmarks on the ground at a place. */
 const landmarks = (place: Place): Site[] => place.spots;
 /** On an open world, one landscape holds every place. This is where a place's own landmarks start in the list of them all. */
@@ -976,7 +976,14 @@ function groundFor(w: Land) {
       id,
       new Ground(
         w.key,
-        { tints: w.places.map((p) => p.tint), countries: w.places.map((p) => p.spots.length), folk: residents(w) },
+        {
+          tints: w.places.map((p) => p.tint),
+          countries: w.places.map((p) => p.spots.length),
+          folk: residents(w),
+          charts: w.places.flatMap((p) =>
+            p.spots.map((s) => s.story && { title: s.name, steps: s.story.steps.map(([name]) => name) }),
+          ),
+        },
         tex.moon,
         quality.level,
       ),
@@ -1541,8 +1548,12 @@ function standBeside(w: Land, place: Place, spot: number) {
     const s = spots[offset(w, place) + spot - 1],
       { ride } = g.realm,
       far = ride && g.walker.riding ? ride.stop : 22,
-      inward = Math.atan2(-s.x, -s.z) + 0.12;
-    g.walker.put(s.x + Math.sin(inward) * far, s.z + Math.cos(inward) * far, s);
+      inward = Math.atan2(-s.x, -s.z) + 0.12,
+      at = g.realm.stop?.(offset(w, place) + spot - 1) ?? {
+        x: s.x + Math.sin(inward) * far,
+        z: s.z + Math.cos(inward) * far,
+      };
+    g.walker.put(at.x, at.z, s);
   } else {
     const p = gates[c],
       t = trails[c];
@@ -1662,7 +1673,8 @@ function lookAround(w: Land, at: THREE.Vector3) {
       card.style.setProperty('--tone', place.tint);
       card.replaceChildren(
         el('b', '', spot.name),
-        el('p', '', spot.text ?? `One of the tools I use for ${place.name.toLowerCase()}.`),
+        el('p', '', spot.story?.tale ?? spot.text ?? `One of the tools I use for ${place.name.toLowerCase()}.`),
+        ...(spot.story ? [button('enter', 'How I built it', unfold)] : []),
         el('span', '', `${place.name}. ${foot.map!.found} of ${plot.spots.length} ${words.found} found.`),
       );
       if (fresh && !reduced) score.pluck(62 + ((best * 7) % 17), 0, 0.5);
@@ -1806,7 +1818,8 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
           const li = el('li'),
             b = button('', p.name, () => visitSpot(i + 1));
           li.append(b);
-          if (p.text) li.append(el('p', '', p.text));
+          if (p.story) li.append(storyOf(w as Land, place, i));
+          else if (p.text) li.append(el('p', '', p.text));
           return li;
         }),
       ),
@@ -1840,9 +1853,10 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
         s.points.map((t) => el('li', '', t)),
       ),
     );
-  if (place) {
+  const talkers = place?.folk.filter((f) => f.says);
+  if (talkers?.length) {
     const p = el('p', 'folk', 'Talk to ');
-    place.folk.forEach((f, i, all) => {
+    talkers.forEach((f, i, all) => {
       p.append(
         i ? (i === all.length - 1 ? ' or ' : ', ') : '',
         button('plain', f.name, () => meet(locals(w as Land).indexOf(f))),
@@ -1908,12 +1922,44 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   );
   box.querySelectorAll<HTMLElement>('.big').forEach((n) => countUp(n));
 }
+/** The story of a landmark, with a way on to the next one. */
+function storyOf(w: Land, place: Place, i: number) {
+  const { tale, work, steps, links = [] } = place.spots[i].story!,
+    box = el('div', 'story'),
+    inner = el('div'),
+    path = el('ol'),
+    ends = el('div', 'links'),
+    p = place.spots[i + 1] ? place : w.places[w.places.indexOf(place) + 1],
+    next = p === place ? i + 1 : 0;
+  for (const [name, what] of steps) {
+    const li = el('li');
+    li.append(el('b', '', name), el('span', '', what));
+    path.append(li);
+  }
+  for (const [text, href] of links) {
+    const a = el('a', '', text);
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    ends.append(a);
+  }
+  inner.append(el('p', 'tale', tale), el('h3', '', 'How I built it'), el('p', '', work), path, ends);
+  if (p?.spots[next].story) inner.append(button('enter', `Sail on: ${p.spots[next].name}`, () => travel(p, next + 1)));
+  box.append(inner);
+  return box;
+}
 function showSpot() {
-  [...$('panel').querySelectorAll('.spots li')].forEach((li, i) => {
+  [...$('panel').querySelectorAll('.spots > li')].forEach((li, i) => {
     const on = state.spot === i + 1;
     li.classList.toggle('on', on);
     li.firstElementChild!.setAttribute('aria-expanded', String(on));
-    if (on && !still) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!on || still) return;
+    // A story is long, so its first line goes to the top, once this one has opened and the last one has closed.
+    if (li.querySelector('.story'))
+      Promise.allSettled(li.parentElement!.getAnimations({ subtree: true }).map((a) => a.finished)).then(
+        () => state.spot === i + 1 && li.scrollIntoView({ block: 'start', behavior: 'smooth' }),
+      );
+    else li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });
   const w = state.place ? here().w : null,
     first = w ? offset(w, here().place) : 0;
@@ -2133,7 +2179,10 @@ function speak(i: number, asked?: boolean) {
   const { w } = here(),
     who = locals(w)[i],
     b = $('bubble');
-  if (!who) return;
+  if (!who?.says) {
+    talk.next = state.elapsed + 6;
+    return;
+  }
   b.replaceChildren(el('p', 'name', `${who.name}, ${who.role}`), el('p', '', who.says));
   b.setAttribute('aria-live', asked ? 'polite' : 'off');
   Object.assign(talk, { who: i, until: state.elapsed + (asked ? 5 : 3.5) + who.says.length * 0.055, w: 0 });
@@ -2145,6 +2194,13 @@ function hush() {
 }
 /** Go and stand in front of someone, then listen. */
 function meet(i: number) {
+  const { w } = here(),
+    who = locals(w)[i];
+  if (!who.says) {
+    // They keep the story of the landmark they stand beside.
+    const place = w.places.find((q) => q.folk.includes(who))!;
+    return void travel(place, (who.at ?? 0) + 1);
+  }
   const p = underfoot().life.people[i],
     me = walker();
   if (me) {

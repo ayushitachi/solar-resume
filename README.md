@@ -52,6 +52,8 @@ Cloudflare runs both. Both are described below.
 | `src/engine/magic.ts`                                                             | How powers look: blades, scars, fire, seals and the gate                                    |
 | `src/engine/loose.ts`, `solid.ts`                                                 | Loose things on the ground, how they move, and how a shape is cut in two                    |
 | `src/engine/ship.ts`                                                              | The ship and its autopilot                                                                  |
+| `src/engine/dilation.ts`, `relativity.ts`                                         | Slowed time near the black hole, and the view near the speed of light                       |
+| `src/engine/drift.ts`, `starlife.ts`                                              | The orbit challenge, and the life of a star                                                 |
 | `src/engine/inside.ts`                                                            | What is inside the black hole: its story, strings and beings                                |
 | `src/engine/deep.ts`                                                              | How the inside of the black hole looks                                                      |
 | `src/engine/log.ts`                                                               | The discovery log and its stamps                                                            |
@@ -188,6 +190,21 @@ to the secret inside once the discovery log is full.
 - **Eclipses** are worked out from the real positions and sizes, with soft edges because the Sun is wide.
 - **Stars** take their colour from their temperature by Planck's law. A heavier Sun burns hotter and whiter, and it lights the worlds
   in that colour. The change is larger than in nature, so that it can be seen.
+
+## Physics to play with
+
+- **Slowed time.** Near the black hole the ship's clock runs slow, so the planets race. `dilation.ts` uses the real law,
+  `1 / sqrt(1 - rs / r)`, raised to the power `EXAGGERATE`, because the true effect where a ship can hover is only a few percent.
+  A year is one real trip of Afrek round the Sun, and the planets do go round that often meanwhile. The years show on their globes
+  as spreading lights and growing ice. Reset orbits clears them.
+- **Near light speed.** `relativity.ts` bends the sky and shifts its colours with the exact formulas of special relativity. Only
+  the speed of light is made up: 162 units a second, just above full boost. Worlds change colour but stay where they are, so that
+  they can be steered by. Hold C to look back.
+- **Orbit challenge.** `drift.ts` works out the whole way ahead with the law that moves the planets, and the ship then follows it.
+  Levels are in `src/content/physics.ts`. Each starts from fixed places, so its `best` push always works. If you change an orbit, a
+  mass or `GM_SUN`, check them again: "Show me one that works" must say that it is on course.
+- **Life of a star.** `starlife.ts` has a scene of its own, and the solar system rests while it is open. Its words and figures, for
+  a star of 15 Suns, are in `src/content/physics.ts`.
 
 ## Inside the black hole
 

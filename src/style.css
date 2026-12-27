@@ -1118,12 +1118,16 @@ a.enter:hover {
 }
 #helm .acts {
   display: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  max-width: 288px;
 }
 .hold {
   min-height: 56px;
   min-width: 84px;
   padding: 0 14px;
+  white-space: nowrap;
   border: 1px solid rgb(243 237 226 / 0.45);
   border-radius: 28px;
   background: rgb(6 6 9 / 0.55);
@@ -1558,7 +1562,7 @@ a.enter:hover {
 }
 
 /* the living timeline */
-#timeline {
+.stage {
   position: fixed;
   z-index: 6;
   left: var(--edge);
@@ -1572,7 +1576,7 @@ a.enter:hover {
     0 0 24px #000,
     0 0 6px #000;
 }
-#timeline::before {
+.stage::before {
   content: '';
   position: fixed;
   z-index: -1;
@@ -1581,38 +1585,39 @@ a.enter:hover {
   pointer-events: none;
   background: linear-gradient(transparent, rgb(4 4 7 / 0.8));
 }
-#eraDate {
+.era > p:first-child {
   color: var(--gold);
   font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
-#eraTitle {
+.era h2 {
   font-size: clamp(36px, 5vw, 76px);
   line-height: 1.04;
 }
-#eraText {
+.era h2 + p {
   margin-top: 8px;
   max-width: 46ch;
   min-height: 3em;
   font-size: 18px;
   line-height: 1.5;
 }
-#timeline .acts {
+.stage .acts {
   display: flex;
   gap: 28px;
 }
-#playTime {
+#playTime,
+#lifePlay {
   min-width: 48px;
 }
 .track {
   grid-column: 1 / -1;
 }
-#stops {
+.stops {
   position: relative;
   height: 44px;
   margin: -8px 9px 0; /* the slider's thumb stops half its width from each end */
 }
-#stops > * {
+.stops > * {
   position: absolute;
   left: calc(var(--at) * 100%);
   transform: translateX(-50%);
@@ -1621,15 +1626,15 @@ a.enter:hover {
   white-space: nowrap;
   font-size: 15px;
 }
-#stops > :first-child {
+.stops > :first-child {
   transform: translateX(-9px);
   padding-left: 0;
 }
-#stops > :last-child {
+.stops > :last-child {
   transform: translateX(calc(-100% + 9px));
   padding-right: 0;
 }
-#stops > *::before {
+.stops > *::before {
   content: '';
   position: absolute;
   left: 50%;
@@ -1641,19 +1646,23 @@ a.enter:hover {
   background: var(--ink);
   pointer-events: none;
 }
-#stops > :first-child::before {
+.stops > :first-child::before {
   left: 9px;
 }
-#stops > :last-child::before {
+.stops > :last-child::before {
   left: auto;
   right: 5.5px;
 }
-#stops button:hover {
+.stops button:hover {
   color: var(--gold);
 }
 .dating #nav,
 .dating #hint,
-.dating #lab {
+.dating #lab,
+.drifting #nav,
+.drifting #hint,
+.drifting #lab,
+[data-mode='life'] #nav {
   opacity: 0;
   visibility: hidden;
 }
@@ -2190,31 +2199,31 @@ body:not(.roaming) #find,
   #hint {
     bottom: 318px;
   }
-  #timeline {
+  .stage {
     grid-template-columns: 1fr;
     gap: 6px;
   }
-  #eraText {
+  .era h2 + p {
     font-size: 16px;
   }
-  #stops > * {
+  .stops > * {
     font-size: 14px;
   }
   /* The names from work on stand close together, so each moves aside a little. Its dot stays on the date. */
-  #stops > button:not(:first-child, :last-child) {
+  .stops > button:not(:first-child, :last-child) {
     padding: 0 2px;
     transform: translateX(calc(var(--aside) * -1));
   }
-  #stops > button:not(:first-child, :last-child)::before {
+  .stops > button:not(:first-child, :last-child)::before {
     left: var(--aside);
   }
-  #stops > button:nth-of-type(2) {
+  .stops > button:nth-of-type(2) {
     --aside: 74%;
   }
-  #stops > button:nth-of-type(3) {
+  .stops > button:nth-of-type(3) {
     --aside: 62%;
   }
-  #stops > button:nth-of-type(4) {
+  .stops > button:nth-of-type(4) {
     --aside: 50%;
   }
   #omen,
@@ -2347,4 +2356,64 @@ body:not(.roaming) #find,
   *::after {
     transition-duration: 0.01s !important;
   }
+}
+
+/* physics you can see: clocks near the black hole, and the speed of light */
+#shipLight {
+  color: #a9cdf5;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#clocks p:not(#clockNote) {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 15px;
+}
+#clocks b {
+  min-width: 5.5em;
+  font:
+    400 22px/1.4 Marcellus,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+#clockTheirs {
+  color: var(--gold);
+}
+#clockNote {
+  font-size: 15px;
+}
+
+/* the orbit challenge */
+.drifting #space {
+  cursor: crosshair;
+}
+.drifting .tag {
+  pointer-events: none;
+}
+#drift .acts {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 28px;
+  max-width: 460px;
+}
+#driftState {
+  flex: 1 0 100%;
+  min-height: 1.5em;
+  text-align: right;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+#driftState.good {
+  color: #a5e6b4;
+}
+
+/* the life of a star */
+#lifeStops .on {
+  color: var(--gold);
+}
+#starlife .era h2 + p {
+  max-width: 58ch;
 }

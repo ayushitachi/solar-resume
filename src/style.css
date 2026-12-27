@@ -1605,8 +1605,7 @@ a.enter:hover {
   display: flex;
   gap: 28px;
 }
-#playTime,
-#lifePlay {
+#playTime {
   min-width: 48px;
 }
 .track {
@@ -1661,8 +1660,7 @@ a.enter:hover {
 .dating #lab,
 .drifting #nav,
 .drifting #hint,
-.drifting #lab,
-[data-mode='life'] #nav {
+.drifting #lab {
   opacity: 0;
   visibility: hidden;
 }
@@ -1726,98 +1724,6 @@ a.enter:hover {
   gap: 16px;
   color: var(--soft);
   font-size: 15px;
-}
-
-/* visitor stars */
-#visitor {
-  position: fixed;
-  z-index: 6;
-  left: 0;
-  top: 0;
-  width: max-content;
-  max-width: min(280px, calc(100vw - 24px));
-  padding: 10px 14px 12px;
-  background: rgb(6 6 9 / 0.94);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-#visitor b {
-  color: var(--gold);
-  font-weight: 500;
-}
-#guest {
-  margin: auto;
-  width: min(560px, calc(100vw - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  padding: 0;
-  border: 0;
-  background: #ece2cf;
-  overscroll-behavior: contain;
-}
-#guest::backdrop {
-  background: rgb(3 3 5 / 0.72);
-}
-#guestForm {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-}
-#guestForm label {
-  margin-top: 8px;
-  font-weight: 500;
-}
-#guestForm input {
-  min-height: 46px;
-  padding: 0 12px;
-  border: 1px solid #8b7b66;
-  border-radius: 0;
-  background: #f8f2e6;
-  color: inherit;
-  font: inherit;
-}
-#guestForm .small {
-  color: #5e5040;
-  font-size: 15px;
-}
-#guestForm .enter {
-  justify-self: start;
-  margin-top: 8px;
-}
-#guestNote:empty {
-  display: none;
-}
-.trap {
-  position: absolute;
-  left: -9999px;
-}
-#guest h3 {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid rgb(34 26 18 / 0.25);
-  font-size: 17px;
-  font-weight: 500;
-}
-#guests {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-#guests button {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
-  text-align: left;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-#guests button:hover {
-  background: rgb(34 26 18 / 0.06);
-}
-#guests b {
-  display: block;
-  font-weight: 600;
 }
 
 /* the resume: plain, light and quick */
@@ -2426,12 +2332,4 @@ body:not(.roaming) #find,
 }
 #driftState.good {
   color: #a5e6b4;
-}
-
-/* the life of a star */
-#lifeStops .on {
-  color: var(--gold);
-}
-#starlife .era h2 + p {
-  max-width: 58ch;
 }

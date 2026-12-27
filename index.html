@@ -148,8 +148,6 @@
         ><button id="scan" class="plain">Scan for lost places</button
         ><button id="openTime" class="plain">Living timeline</button
         ><button id="startDrift" class="plain">Orbit challenge</button
-        ><button id="startLife" class="plain">Life of a star</button
-        ><button id="openGuest" class="plain" hidden>Visitor stars</button
         ><button id="detail" class="plain">Detail: auto</button>
       </div>
       <div class="acts">
@@ -192,21 +190,6 @@
       </div>
     </section>
 
-    <section id="starlife" class="stage" aria-label="Life of a star" hidden>
-      <div class="era">
-        <p id="lifeFacts" aria-live="off"></p>
-        <h2 id="lifeTitle"></h2>
-        <p id="lifeText" aria-live="polite"></p>
-      </div>
-      <div class="acts">
-        <button class="plain" id="lifePlay">Play</button><button class="plain" id="lifeLeave">Leave</button>
-      </div>
-      <div class="track">
-        <input type="range" id="lifeAt" min="0" max="1000" step="1" aria-label="Age of the star" />
-        <div id="lifeStops" class="stops"></div>
-      </div>
-    </section>
-
     <div id="omen" hidden>
       <p id="omenText" role="status"></p>
       <button class="enter" id="omenGo" hidden>Tune in</button>
@@ -226,27 +209,6 @@
       <p role="status"><b id="tailName"></b><span id="tailWay"></span></p>
       <button class="plain" id="tailStop">Stop following</button>
     </section>
-    <div id="visitor" hidden></div>
-    <dialog id="guest" aria-labelledby="guestTitle">
-      <div class="sheet">
-        <div class="head">
-          <h2 id="guestTitle">Leave a star</h2>
-          <button class="plain" id="closeGuest">Close</button>
-        </div>
-        <form id="guestForm">
-          <label for="guestName">Your name</label>
-          <input id="guestName" name="name" maxlength="40" autocomplete="name" required />
-          <label for="guestMessage">A short message</label>
-          <input id="guestMessage" name="message" maxlength="140" autocomplete="off" required />
-          <p class="trap" aria-hidden="true"><input name="website" tabindex="-1" autocomplete="off" /></p>
-          <p class="small">Ayush reads every message first. After that, anyone who visits can see it.</p>
-          <button class="enter" id="guestSend">Send it up</button>
-          <p id="guestNote" role="status"></p>
-        </form>
-        <h3 id="guestsTitle"></h3>
-        <ul id="guests"></ul>
-      </div>
-    </dialog>
     <nav id="nav" aria-label="Places" hidden></nav>
     <noscript
       ><style>

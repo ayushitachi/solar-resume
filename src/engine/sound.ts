@@ -468,11 +468,11 @@ export class Score {
       }
     }
   }
-  /** The supernova: one deep note that sinks away, after a wait in seconds. */
-  boom(after = 1.6) {
+  /** The supernova: one deep note that sinks away. */
+  boom() {
     if (!this.ctx || !this.on) return;
     const c = this.ctx,
-      t = c.currentTime + after,
+      t = c.currentTime + 1.6,
       o = c.createOscillator(),
       g = c.createGain();
     o.frequency.setValueAtTime(92, t);

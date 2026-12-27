@@ -17,8 +17,8 @@ npm run lint
 npm run format
 ```
 
-`dist/` is a folder of static files, and any static host can serve it. Visitor stars also need a back end, and
-Cloudflare runs both. Both are described below.
+`dist/` is a folder of static files, and any static host can serve it. How it goes on
+Cloudflare is described below.
 
 ## How it is put together
 
@@ -53,16 +53,15 @@ Cloudflare runs both. Both are described below.
 | `src/engine/loose.ts`, `solid.ts`                                                 | Loose things on the ground, how they move, and how a shape is cut in two                    |
 | `src/engine/ship.ts`                                                              | The ship and its autopilot                                                                  |
 | `src/engine/dilation.ts`, `relativity.ts`                                         | Slowed time near the black hole, and the view near the speed of light                       |
-| `src/engine/drift.ts`, `starlife.ts`                                              | The orbit challenge, and the life of a star                                                 |
+| `src/engine/drift.ts`                                                             | The orbit challenge                                                                         |
 | `src/engine/inside.ts`                                                            | What is inside the black hole: its story, strings and beings                                |
 | `src/engine/deep.ts`                                                              | How the inside of the black hole looks                                                      |
 | `src/engine/log.ts`                                                               | The discovery log and its stamps                                                            |
 | `src/engine/sound.ts`                                                             | Music and effects                                                                           |
 | `src/engine/timeline.ts`                                                          | The living timeline: the date, its slider and its words                                     |
 | `src/engine/beyond.ts`                                                            | The look of the second system, through the black hole                                       |
-| `src/engine/visitors.ts`                                                          | Visitor stars, and the form to leave one                                                    |
 | `src/engine/rare.ts`                                                              | Rare events: a supernova, a whale and a lost signal                                         |
-| `server/`                                                                         | Keeps visitor stars, and lets their owner approve them                                      |
+| `server/`                                                                         | Answers on Cloudflare when an address has no file                                           |
 | `src/engine/jobs.ts`                                                              | Spreads heavy work over many frames                                                         |
 | `src/engine/tempo.ts`                                                             | Decides how often to draw: 60 times a second, less while reading, and not at all when away  |
 | `src/engine/pace.ts`                                                              | Picks a drawing resolution the device can keep up with                                      |
@@ -140,19 +139,9 @@ To add a world, extend `Realm`, give it a layout and the shape of its ground in 
 Its people, camels and tents are shapes described in code in `tools/sculpt/figures.mjs`, and each world lists its own in `tools/sculpt/worlds/`. After changing one, run
 `npm run sculpt -- explorer` to make that model again, or `npm run sculpt` for all of them, and commit what it writes.
 
-## Visitor stars
-
-`npm run dev` and `npm run preview` keep stars in `.data/stars.json`, which git ignores. Both print a link to the approval
-page. Its key is new each time, unless you set your own in the `STARS_KEY` environment variable. Nothing a visitor writes is
-shown to others until it is approved there.
-
-`server/stars.ts` is the whole back end. It takes a web `Request` and returns a `Response`, and only its `Store` differs:
-`file-store.ts` while working on it, `d1-store.ts` on Cloudflare. An address can leave five stars an hour. On a static host
-with no back end, the visitor stars button stays hidden.
-
 ## Put it online
 
-The site runs on a Cloudflare Worker called `solar-resume`, with the stars in a D1 database. Both have a free plan.
+The site runs on a Cloudflare Worker called `solar-resume`, which has a free plan.
 `wrangler.jsonc` holds the settings.
 
 Once the Worker is connected to this repository, every push to `main` builds the site and puts it online. To connect it, open
@@ -169,14 +158,11 @@ the Worker in the Cloudflare dashboard, go to Settings, then Builds, choose Conn
 The first deploy starts with the next push to `main`. If a build fails, the version that is already online stays there.
 The Worker's name must stay the same as `name` in `wrangler.jsonc`, and `.node-version` picks the Node version for the build.
 
-The domain and the `STARS_KEY` secret live in the Worker's own settings, and deploys leave both alone. `STARS_KEY` is the key of
-the approval page, at `<address>/approve.html#<key>`. To set it, make up a long one with no spaces and add it as a secret
-under Settings, then Variables and Secrets.
+The domain lives in the Worker's own settings, and deploys leave it alone.
 
-`npm run deploy` still puts a version online by hand, after `npx wrangler login`. To run your own copy, take `database_id` out of
-`wrangler.jsonc`, and the first deploy makes a new database.
+`npm run deploy` still puts a version online by hand, after `npx wrangler login`.
 
-To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in `.dev.vars` and run
+To try the Cloudflare version on your own computer, run
 `npm run build && npx wrangler dev`.
 
 ## The black hole's pull
@@ -206,8 +192,6 @@ to the secret inside once the discovery log is full.
 - **Orbit challenge.** `drift.ts` works out the whole way ahead with the law that moves the planets, and the ship then follows it.
   Levels are in `src/content/physics.ts`. Each starts from fixed places, so its `best` push always works. If you change an orbit, a
   mass or `GM_SUN`, check them again: "Show me one that works" must say that it is on course.
-- **Life of a star.** `starlife.ts` has a scene of its own, and the solar system rests while it is open. Its words and figures, for
-  a star of 15 Suns, are in `src/content/physics.ts`.
 
 ## Inside the black hole
 

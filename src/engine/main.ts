@@ -16,8 +16,8 @@ import { Painter, globeShader, direction, type Paintable, type Site as Country }
 import { Ground } from './ground';
 import { Trailmap } from './trailmap';
 import { Score } from './sound';
-import { PowerBar } from './powerbar';
-import { SpellSound } from './spellsound';
+// POWERS OFF: import { PowerBar } from './powerbar';
+// POWERS OFF: import { SpellSound } from './spellsound';
 import { Ship, RATE } from './ship';
 import { Inside } from './inside';
 import { STORY, STRINGS } from '../content/inside';
@@ -1475,20 +1475,21 @@ const foot = {
   /** The landmark beside the visitor, counted over the whole world, or -1. */
   beside: -1,
   heard: -1,
-  taught: false,
+  // POWERS OFF: taught: false,
   /** The last note the ground played, and when. */
   note: undefined as number | undefined,
   rang: 0,
   map: null as Trailmap | null,
 };
-const spells = new SpellSound(score),
-  bar = new PowerBar(
-    $('powers'),
-    () => (walker() && !surface.busy ? underfoot().powers : undefined),
-    () => {
-      walker()!.roaming = true; // the words make way, as they do for a step
-    },
-  );
+// POWERS OFF. The visitor's powers are switched off, not gone. The README says how to bring them back.
+// const spells = new SpellSound(score),
+//   bar = new PowerBar(
+//     $('powers'),
+//     () => (walker() && !surface.busy ? underfoot().powers : undefined),
+//     () => {
+//       walker()!.roaming = true; // the words make way, as they do for a step
+//     },
+//   );
 function arriveOnFoot(w: Land, place: Place, spot: number) {
   const g = underfoot();
   $('foot').hidden = false;
@@ -1496,13 +1497,14 @@ function arriveOnFoot(w: Land, place: Place, spot: number) {
   foot.map.show(w, g.realm);
   g.walker.onRound = () => say(`You have been right round ${w.name}.`, 5000);
   g.walker.riding = !!g.realm.ride;
-  g.powers.onCue = (cue, much) => spells.play(cue, much);
-  bar.show(true);
+  // POWERS OFF: g.powers.onCue = (cue, much) => spells.play(cue, much);
+  // POWERS OFF: bar.show(true);
   showMount();
   standBeside(w, place, spot);
   if (!still && !reduced) setTimeout(() => surface.on && say(g.realm.words[small ? 'touch' : 'keys'], 9000), 4200);
-  if (!still) teach();
+  // POWERS OFF: if (!still) teach();
 }
+
 // ---------------------------------------------------------------- the story
 /** A few words in the middle of the screen, for the start and the end of a chapter. */
 let chapterTimer: Timer;
@@ -1537,15 +1539,16 @@ const telling: Telling = {
   },
 };
 
-/** Say once that there are powers. */
-function teach() {
-  if (foot.taught) return;
-  foot.taught = true;
-  const words = small
-    ? 'You have powers here. Tap Slash, or hold Pull and let go to throw.'
-    : 'You have powers here. F or a right click slashes. Hold G to pull things in, and let go to throw them.';
-  setTimeout(() => walker() && say(words, 9000), 14000);
-}
+// POWERS OFF
+// /** Say once that there are powers. */
+// function teach() {
+//   if (foot.taught) return;
+//   foot.taught = true;
+//   const words = small
+//     ? 'You have powers here. Tap Slash, or hold Pull and let go to throw.'
+//     : 'You have powers here. F or a right click slashes. Hold G to pull things in, and let go to throw them.';
+//   setTimeout(() => walker() && say(words, 9000), 14000);
+// }
 /** Put the visitor in front of a landmark, or at the entrance of a country when the spot is 0. */
 function standBeside(w: Land, place: Place, spot: number) {
   const g = underfoot(),
@@ -1627,9 +1630,9 @@ function leaveFoot() {
   document.body.classList.remove('roaming');
   $('foot').hidden = true;
   $('find').hidden = true;
-  bar.show(false);
+  // POWERS OFF: bar.show(false);
   surface.ground?.walker?.halt();
-  surface.ground?.powers.halt();
+  // POWERS OFF: surface.ground?.powers.halt();
   foot.beside = foot.heard = -1;
 }
 /** What the visitor has come across. */
@@ -1699,8 +1702,9 @@ function onFoot(dt: number) {
   const want = foot.reading && !$('panel').hidden ? -0.17 : 0;
   foot.side = still || reduced ? want : foot.side + (want - foot.side) * Math.min(1, dt * 3.5);
   me.update(still ? 0 : dt, { drop: surface.drop, tall: narrow(), side: foot.side, calm: reduced });
-  underfoot().powers.update(still ? 0 : dt, reduced);
-  bar.update();
+  // POWERS OFF: underfoot().powers.update(still ? 0 : dt, reduced);
+  // POWERS OFF: bar.update();
+  underfoot().scatter(still ? 0 : dt); // the powers did this while they were on
   underfoot().live(state.elapsed + 20, dt);
   foot.map?.move(me.at, me.turn);
   if (me.roaming) lookAround(here().w, me.at);
@@ -2417,7 +2421,8 @@ canvas.addEventListener('pointerdown', (e) => {
     inner.last = { x: e.clientX, y: e.clientY };
     return pluckNear(e);
   }
-  if (walker() && e.button === 2) return slashAt(e);
+  // POWERS OFF: if (walker() && e.button === 2) return slashAt(e);
+  if (walker() && e.button === 2) return;
   if (walker()) return walker()!.press(e);
   if (state.mode === 'ship') {
     stick.id = e.pointerId;
@@ -2501,16 +2506,17 @@ canvas.addEventListener('pointermove', (e) => {
     rig.vy = rig.vp = 0;
   }
 });
-/** A right click cuts whatever is under the pointer. */
-function slashAt(e: PointerEvent) {
-  if (surface.busy) return;
-  const { powers, camera: eye } = underfoot();
-  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-  ray.setFromCamera(ndc, eye);
-  if (powers.cast('slash', powers.point(ray.ray))) walker()!.roaming = true;
-}
+// POWERS OFF
+// /** A right click cuts whatever is under the pointer. */
+// function slashAt(e: PointerEvent) {
+//   if (surface.busy) return;
+//   const { powers, camera: eye } = underfoot();
+//   ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+//   ray.setFromCamera(ndc, eye);
+//   if (powers.cast('slash', powers.point(ray.ray))) walker()!.roaming = true;
+// }
 canvas.addEventListener('contextmenu', (e) => {
-  if (walker()) e.preventDefault();
+  if (walker()) e.preventDefault(); // a menu would swallow the keys being held
 });
 function release(e: PointerEvent) {
   const me = walker();
@@ -2616,7 +2622,7 @@ addEventListener('keydown', (e) => {
   if (walker() && !surface.busy) {
     if (walker()!.key(e.key, true)) return e.preventDefault();
     if (e.key.toLowerCase() === 'e' && !e.repeat) return swap();
-    if (bar.key(e.key, true, e.repeat)) return e.preventDefault();
+    // POWERS OFF: if (bar.key(e.key, true, e.repeat)) return e.preventDefault();
     if (e.key === 'Escape' && !foot.reading) return unfold();
   }
   const order = (realm.far ? BEYOND : WORLDS).map((s) => s.key),
@@ -2637,13 +2643,13 @@ addEventListener('keydown', (e) => {
 
 addEventListener('keyup', (e) => {
   walker()?.key(e.key, false);
-  if (walker()) bar.key(e.key, false);
+  // POWERS OFF: if (walker()) bar.key(e.key, false);
 });
 addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
 addEventListener('blur', () => {
   held.clear();
   walker()?.halt();
-  if (walker()) underfoot().powers.halt();
+  // POWERS OFF: if (walker()) underfoot().powers.halt();
 });
 
 // ---------------------------------------------------------------- the ship

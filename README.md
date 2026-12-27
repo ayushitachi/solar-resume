@@ -2,6 +2,7 @@
 
 My portfolio as a small solar system you can fly through. Every world is a part of my work, and you can land on it.
 The plain resume is one click away, and it is ordinary HTML, so search engines and link previews can read it.
+Phones open the resume only, and never download the solar system. Tablets and computers get both.
 
 ## Run it
 
@@ -17,7 +18,7 @@ npm run format
 ```
 
 `dist/` is a folder of static files, and any static host can serve it. Visitor stars also need a back end, and
-`npm run deploy` puts both on Cloudflare. Both are described below.
+Cloudflare runs both. Both are described below.
 
 ## How it is put together
 
@@ -84,7 +85,7 @@ Every world is one open landscape, on both sides of the black hole, and each has
 | Eiga    | An open-air cinema on a silver moon  | A dragon                |
 
 Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around. E gets on and off where that is possible. A
-click on the ground goes there. On a phone, drag on the left to move and on the right to look. The buttons for each place
+click on the ground goes there. On a tablet, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
 
 ## The story
@@ -93,9 +94,17 @@ One mystery, the missing song, runs through the worlds. Its words are in `src/co
 world with a chapter gives its `Realm` a `tale`, and has an entry in `CHAPTERS`. The log keeps the notes and clues. "Start the log
 again" also starts the story again. Afrek is the only chapter so far.
 
-## Powers
+## Powers (switched off)
 
-They work on every world, on foot and on a ride. The buttons are in the lower right corner.
+The powers are commented out, so nobody can use or see them. Everything needed to bring them back is still here:
+
+1. Search `src` and `index.html` for `POWERS OFF` and uncomment what is there.
+2. Take out what stands in for them: `loose` and `scatter` in `ground.ts`, the call to `scatter`, and the plain `return` for a
+   right click in `main.ts`.
+
+`powers.ts`, `powerbar.ts`, `spellsound.ts` and `magic.ts` are whole, but nothing loads them, so they are not in the built site.
+
+When they are on, they work on every world, on foot and on a ride. The buttons are in the lower right corner.
 
 | Power | Key                        | What it does                                                          |
 | ----- | -------------------------- | --------------------------------------------------------------------- |
@@ -131,17 +140,29 @@ with no back end, the visitor stars button stays hidden.
 
 ## Put it online
 
-The site runs on Cloudflare Workers, with the stars in a D1 database. Both have a free plan. `wrangler.jsonc` holds the
-settings. The first time needs a Cloudflare account:
+The site runs on a Cloudflare Worker called `solar-resume`, with the stars in a D1 database. Both have a free plan.
+`wrangler.jsonc` holds the settings.
 
-```sh
-npx wrangler login                    # opens the browser
-npm run deploy                        # builds, makes the database, and prints the site's address
-npx wrangler secret put STARS_KEY     # asks for the key of the approval page: make up a long one with no spaces, and keep it
-```
+Once the Worker is connected to this repository, every push to `main` builds the site and puts it online. To connect it, open
+the Worker in the Cloudflare dashboard, go to Settings, then Builds, choose Connect, and pick this repository with:
 
-The approval page is then at `<address>/approve.html#<key>`. After that, `npm run deploy` puts each new version online. The
-first deploy may add the database's id to `wrangler.jsonc`. It isn't secret, so commit it.
+| Setting           | Value                 |
+| ----------------- | --------------------- |
+| Production branch | `main`                |
+| Build command     | `npm run build`       |
+| Deploy command    | `npx wrangler deploy` |
+| Root directory    | leave as it is        |
+| Preview builds    | off                   |
+
+The first deploy starts with the next push to `main`. If a build fails, the version that is already online stays there.
+The Worker's name must stay the same as `name` in `wrangler.jsonc`, and `.node-version` picks the Node version for the build.
+
+The domain and the `STARS_KEY` secret live in the Worker's own settings, and deploys leave both alone. `STARS_KEY` is the key of
+the approval page, at `<address>/approve.html#<key>`. To set it, make up a long one with no spaces and add it as a secret
+under Settings, then Variables and Secrets.
+
+`npm run deploy` still puts a version online by hand, after `npx wrangler login`. To run your own copy, take `database_id` out of
+`wrangler.jsonc`, and the first deploy makes a new database.
 
 To try the Cloudflare version on your own computer, put `STARS_KEY=anything` in `.dev.vars` and run
 `npm run build && npx wrangler dev`.

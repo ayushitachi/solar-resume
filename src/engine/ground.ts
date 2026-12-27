@@ -18,7 +18,8 @@ import { plates, Song, SONG } from './song';
 import { OCEAN } from './ocean';
 import { Sea, water } from './sea';
 import { detail } from './detail';
-import { Powers } from './powers';
+// POWERS OFF: import { Powers } from './powers';
+import { Loose } from './loose';
 import { Prints } from './prints';
 import { type Look, lookColours, lookLight } from './look';
 import { LOOKS } from './looks';
@@ -345,8 +346,9 @@ export class Ground {
   mist: number;
   /** The visitor, where they can move about. */
   walker: Walker;
-  /** What the visitor can do besides walk. */
-  powers: Powers;
+  // POWERS OFF: powers: Powers; // what the visitor can do besides walk
+  /** The stones, crates and logs that lie about. The powers own these when they are on. */
+  loose: Loose;
   /** Settles when this ground can be shown without a pause. */
   ready?: Promise<void>;
   settled = false;
@@ -471,7 +473,8 @@ export class Ground {
     this.life = new Life(this, worldKey, folk, this.LAND);
     this.realm.settle(folk);
     this.walker = new Walker(this, this.realm, this.LAND);
-    this.powers = new Powers(this, this.realm, this.LAND);
+    // POWERS OFF: this.powers = new Powers(this, this.realm, this.LAND);
+    this.loose = new Loose(this, this.realm, this.LAND);
     this.eye = this.views[0].eye.clone();
     this.aim = this.views[0].aim.clone();
   }
@@ -750,9 +753,15 @@ export class Ground {
       });
     this.realm.update(dt, c.position);
   }
+  /** Keep loose things lying about wherever the visitor goes. */
+  scatter(dt: number) {
+    const { walker, realm } = this;
+    this.loose.update(dt, walker.carried ? realm.ride!.seat : walker.at, null, walker.yaw);
+  }
   dispose() {
     this.realm.dispose();
-    this.powers.dispose();
+    // POWERS OFF: this.powers.dispose();
+    this.loose.dispose();
     this.bakeTarget?.dispose();
     this.shadows?.dispose();
     this.prints?.dispose();

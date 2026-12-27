@@ -28,7 +28,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#050507" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="./textures/sky.webp" as="image" crossorigin />
+    <!-- Not on phones, which only get the resume. See PHONE in boot.ts. -->
+    <link
+      rel="preload"
+      href="./textures/sky.webp"
+      as="image"
+      crossorigin
+      media="not all and (pointer: coarse), (min-device-width: 701px) and (min-device-height: 701px)"
+    />
   </head>
   <body data-mode="loading">
     <canvas
@@ -67,7 +74,7 @@
       <button class="enter" id="mount" hidden></button>
       <button class="enter" id="words">Explore</button>
     </section>
-    <section id="powers" aria-label="Powers" hidden></section>
+    <!-- POWERS OFF <section id="powers" aria-label="Powers" hidden></section> -->
     <div id="find" role="status" hidden></div>
     <div id="chapter" role="status"></div>
     <div id="stick" aria-hidden="true"><i></i></div>

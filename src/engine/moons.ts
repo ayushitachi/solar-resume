@@ -54,7 +54,7 @@ void main(){
 }`,
 };
 
-type World = Body & { group: THREE.Object3D; age: number; u: Uniforms };
+type World = Body & { group: THREE.Object3D; u: Uniforms };
 interface Kit {
   map: THREE.Texture;
   power: THREE.IUniform;
@@ -95,16 +95,14 @@ export class Moons {
     this.gravity.moons.forEach((m, i) => {
       const mesh = this.meshes[i],
         { host } = m,
-        there = host.age > 0.5,
         slot = seen.get(host) ?? 0;
       seen.set(host, slot + 1);
-      mesh.visible = there;
       mesh.position.set(...m.r);
       mesh.scale.setScalar(m.radius);
       // It keeps one face to its world, as our Moon does.
       mesh.rotation.y = Math.atan2(host.r[0] - m.r[0], host.r[2] - m.r[2]) - Math.PI / 2;
-      mesh.material.uniforms.uHost.value.set(...host.r, there ? host.radius : 0);
-      host.u.uMoon.value[slot].set(...m.r, there ? m.radius : 0);
+      mesh.material.uniforms.uHost.value.set(...host.r, host.radius);
+      host.u.uMoon.value[slot].set(...m.r, m.radius);
     });
   }
 }

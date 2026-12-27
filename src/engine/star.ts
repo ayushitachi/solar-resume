@@ -281,12 +281,6 @@ export class Star {
       size: 0.65 + Math.random() * 0.75,
     };
   }
-  /** Grow or shrink the star. Used while the timeline looks back at its youth. */
-  resize(k: number) {
-    this.mesh.scale.set(k, k * this.kind.squash, k);
-    this.corona.material.uniforms.uSun.value = this.kind.radius * k;
-    this.corona.material.uniforms.uSize.value = this.kind.radius * 11 * k;
-  }
   update(now: number) {
     this.mesh.rotation.y = now * TURN;
     this.regions.forEach((r, i) => {

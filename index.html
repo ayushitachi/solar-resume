@@ -146,7 +146,6 @@
         <button id="startVoyage" class="plain">One-minute voyage</button
         ><button id="startShip" class="plain">Fly your own ship</button
         ><button id="scan" class="plain">Scan for lost places</button
-        ><button id="openTime" class="plain">Living timeline</button
         ><button id="startDrift" class="plain">Orbit challenge</button
         ><button id="detail" class="plain">Detail: auto</button>
       </div>
@@ -157,22 +156,6 @@
       </div>
     </section>
     <p id="hint" role="status"></p>
-
-    <section id="timeline" class="stage" aria-label="Living timeline" hidden>
-      <div class="era" aria-live="polite">
-        <p id="eraDate" aria-live="off"></p>
-        <h2 id="eraTitle"></h2>
-        <p id="eraText"></p>
-      </div>
-      <div class="acts">
-        <button class="plain" id="playTime">Play</button
-        ><button class="plain" id="leaveTime">Close the timeline</button>
-      </div>
-      <div class="track">
-        <input type="range" id="when" step="1" aria-label="Date" />
-        <div id="stops" class="stops"></div>
-      </div>
-    </section>
 
     <section id="drift" class="stage" aria-label="Orbit challenge" hidden>
       <div class="era">

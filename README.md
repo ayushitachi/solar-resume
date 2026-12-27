@@ -58,7 +58,6 @@ Cloudflare is described below.
 | `src/engine/deep.ts`                                                              | How the inside of the black hole looks                                                      |
 | `src/engine/log.ts`                                                               | The discovery log and its stamps                                                            |
 | `src/engine/sound.ts`                                                             | Music and effects                                                                           |
-| `src/engine/timeline.ts`                                                          | The living timeline: the date, its slider and its words                                     |
 | `src/engine/beyond.ts`                                                            | The look of the second system, through the black hole                                       |
 | `src/engine/rare.ts`                                                              | Rare events: a supernova, a whale and a lost signal                                         |
 | `server/`                                                                         | Answers on Cloudflare when an address has no file                                           |
@@ -68,9 +67,8 @@ Cloudflare is described below.
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
 
-Dates for the timeline are in `src/content/timeline.ts`, the second system's words are in `src/content/beyond.ts` and the
-hidden messages are in `src/content/events.ts`. A fact with an empty answer is
-left out of the page.
+The second system's words are in `src/content/beyond.ts` and the hidden messages are in `src/content/events.ts`. A fact with
+an empty answer is left out of the page.
 
 ## Exploring a world
 
@@ -227,8 +225,9 @@ It uses Three.js directly, with no UI framework, because nearly all the time goe
 - **Shaders compile early**, in the background where the browser can, and each object is drawn once out of sight. The first
   frame of a landing then has nothing new to do.
 - **Each scene has its own resolution.** `Pace` lowers it only where a device falls behind.
-- **Less is drawn on slower devices.** `Quality` picks a level for the device, and the Detail button beside the timeline
-  overrides it. If the lowest resolution is still too slow, distant figures lose detail first, then the next landing drops a level.
+- **Less is drawn on slower devices.** `Quality` picks a level for the device, and the Detail button beside the orbit
+  challenge overrides it. If the lowest resolution is still too slow, distant figures lose detail first, then the next landing
+  drops a level.
 - **Broken pixels stay put.** One invalid number in a shader makes one bad pixel, and the glow pass can spread it into a black
   screen. The glow and the final grade both skip such pixels. New shaders should still clamp anything that goes into `pow()`.
 

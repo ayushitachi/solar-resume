@@ -1561,7 +1561,7 @@ a.enter:hover {
   cursor: default;
 }
 
-/* the living timeline */
+/* a title and words along the bottom of the screen */
 .stage {
   position: fixed;
   z-index: 6;
@@ -1605,59 +1605,6 @@ a.enter:hover {
   display: flex;
   gap: 28px;
 }
-#playTime {
-  min-width: 48px;
-}
-.track {
-  grid-column: 1 / -1;
-}
-.stops {
-  position: relative;
-  height: 44px;
-  margin: -8px 9px 0; /* the slider's thumb stops half its width from each end */
-}
-.stops > * {
-  position: absolute;
-  left: calc(var(--at) * 100%);
-  transform: translateX(-50%);
-  min-height: 44px;
-  padding: 0 6px;
-  white-space: nowrap;
-  font-size: 15px;
-}
-.stops > :first-child {
-  transform: translateX(-9px);
-  padding-left: 0;
-}
-.stops > :last-child {
-  transform: translateX(calc(-100% + 9px));
-  padding-right: 0;
-}
-.stops > *::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -15.5px;
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border-radius: 50%;
-  background: var(--ink);
-  pointer-events: none;
-}
-.stops > :first-child::before {
-  left: 9px;
-}
-.stops > :last-child::before {
-  left: auto;
-  right: 5.5px;
-}
-.stops button:hover {
-  color: var(--gold);
-}
-.dating #nav,
-.dating #hint,
-.dating #lab,
 .drifting #nav,
 .drifting #hint,
 .drifting #lab {
@@ -2129,26 +2076,6 @@ body:not(.roaming) #find,
   }
   .era h2 + p {
     font-size: 16px;
-  }
-  .stops > * {
-    font-size: 14px;
-  }
-  /* The names from work on stand close together, so each moves aside a little. Its dot stays on the date. */
-  .stops > button:not(:first-child, :last-child) {
-    padding: 0 2px;
-    transform: translateX(calc(var(--aside) * -1));
-  }
-  .stops > button:not(:first-child, :last-child)::before {
-    left: var(--aside);
-  }
-  .stops > button:nth-of-type(2) {
-    --aside: 74%;
-  }
-  .stops > button:nth-of-type(3) {
-    --aside: 62%;
-  }
-  .stops > button:nth-of-type(4) {
-    --aside: 50%;
   }
   #omen,
   #signal {

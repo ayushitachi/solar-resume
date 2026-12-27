@@ -32,7 +32,7 @@ export interface Spot {
   story?: Story;
 }
 
-/** A city, country or island on a world. */
+/** A valley, country or island on a world. */
 export interface Place {
   key: string;
   name: string;

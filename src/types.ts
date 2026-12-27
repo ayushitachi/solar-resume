@@ -8,15 +8,28 @@ export type Stat = [figure: string, meaning: string];
 export interface Folk {
   name: string;
   role: string;
-  says: string;
+  /** What they say when a visitor comes by. Someone who keeps a story needs none: talking to them opens it. */
+  says?: string;
   /** The landmark they stand beside, counted from 0. */
   at?: number;
+}
+
+/** What a landmark stands for: a piece of real work, told as part of its world. */
+export interface Story {
+  /** The world's part. The people in it are invented. */
+  tale: string;
+  /** What was built and how it works. All of it is true. */
+  work: string;
+  /** The way through it, in four steps: a few words that are painted on the chart beside the landmark, and what happens there. */
+  steps: [name: string, what: string][];
+  links?: Link[];
 }
 
 /** A landmark. */
 export interface Spot {
   name: string;
   text?: string;
+  story?: Story;
 }
 
 /** A city, country or island on a world. */
@@ -53,15 +66,6 @@ export interface World {
   /** A label and its answer. One with an empty answer is left out. */
   facts?: [label: string, answer: string][];
   story?: Story;
-}
-/** A piece of real work, told as part of the place it is found at. */
-export interface Story {
-  /** One paragraph that belongs to the world. */
-  tale: string;
-  /** One paragraph on what was really built, and how it works. */
-  work: string;
-  steps: [name: string, what: string][];
-  links?: Link[];
 }
 /** A world that can be landed on. */
 export type Land = World & { places: Place[] };

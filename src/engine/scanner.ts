@@ -108,15 +108,15 @@ export class Scanner {
     this.far = Infinity;
     this.mesh.visible = false;
     for (const m of this.marks) m.until = 0;
-    this.place(false, null);
+    this.place(false, null, null);
   }
   private call(m: Mark, away: number) {
     const s = this.p.copy(m.site.pos).project(this.to.camera),
       side = clamp(s.z > 1 ? -s.x : s.x, -1, 1) * 0.7;
     this.to.call(m.site.place.call, 1 - smoothstep(away, 8, 120), side);
   }
-  /** `pilot` is where the visitor's ship is, if they are flying it. */
-  update(dt: number, shown: boolean, pilot: THREE.Vector3 | null) {
+  /** `controls` is the part of the screen to stay out of. `pilot` is where the visitor's ship is, if they are flying it. */
+  update(dt: number, shown: boolean, pilot: THREE.Vector3 | null, controls: DOMRect | null) {
     this.now += dt;
     if (this.far < REACH) {
       this.far += dt * SPEED * (1 + this.far / 160);
@@ -151,13 +151,14 @@ export class Scanner {
         this.call(near, d);
       }
     }
-    this.place(shown, pilot);
+    this.place(shown, pilot, controls);
   }
   /** Pin the marks over what answered, or at the edge of the screen on the side it lies. */
-  private place(shown: boolean, pilot: THREE.Vector3 | null) {
+  private place(shown: boolean, pilot: THREE.Vector3 | null, controls: DOMRect | null) {
     const { camera } = this.to,
       w = innerWidth,
-      h = innerHeight;
+      h = innerHeight,
+      arrows: { x: number; y: number }[] = [];
     for (const m of this.marks) {
       const left = m.until - this.now,
         away = pilot ? pilot.distanceTo(m.site.pos) : 0,
@@ -175,11 +176,19 @@ export class Scanner {
         const k = 1 / Math.max(Math.abs(x) / edgeX, Math.abs(y) / edgeY, 1e-3);
         x *= k;
         y *= k;
-        if (x > 0.3) y = Math.max(y, 0.12); // clear of the controls
+      }
+      // Words over the controls couldn't be read, and would be in the way. Point at it from above them instead.
+      const top = controls?.width ? 1 - ((controls.y - 40) / h) * 2 : -1,
+        under = !!controls?.width && (x * 0.5 + 0.5) * w > controls.x - 170 && y < top;
+      if (under) y = top;
+      if (out || under) {
+        // Arrows can end up in the same corner, so they stack upward.
+        while (arrows.some((a) => Math.abs(a.x - x) * w < 640 && Math.abs(a.y - y) * h < 90)) y += 94 / h;
+        arrows.push({ x, y });
       }
       m.node.classList.toggle('left', x > 0.6);
-      m.node.classList.toggle('out', out);
-      m.node.style.setProperty('--turn', `${Math.atan2(x * w, y * h).toFixed(2)}rad`);
+      m.node.classList.toggle('out', out || under);
+      m.node.style.setProperty('--turn', `${(under && !out ? Math.PI : Math.atan2(x * w, y * h)).toFixed(2)}rad`);
       m.node.style.transform = `translate(${((x * 0.5 + 0.5) * w).toFixed(1)}px, ${((0.5 - y * 0.5) * h).toFixed(1)}px)`;
       m.node.style.opacity = String(clamp(left / 4, 0, 1));
       const text = `${m.site.found ? m.site.place.name : 'Something lost'}|${pilot ? `${away.toFixed(0)} away` : m.site.found ? 'You have been here' : 'Not found yet'}`;

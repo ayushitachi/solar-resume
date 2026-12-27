@@ -628,6 +628,118 @@ body:has(#panel:not([hidden]))::before {
   opacity: 1;
   padding-bottom: 14px;
 }
+/* A landmark's story opens in place, however long it is. */
+#panel .spots:has(.story) {
+  max-width: 460px;
+}
+.spots li:has(.story) {
+  scroll-margin-top: 106px;
+}
+.spots li:has(.story) > button {
+  font:
+    400 22px/1.25 Marcellus,
+    serif;
+  min-height: 52px;
+}
+.story {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.4s,
+    opacity 0.4s,
+    visibility 0.4s;
+}
+.spots .on .story {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+}
+.story > div {
+  overflow: hidden;
+}
+.spots .story p,
+.spots .on .story p {
+  max-height: none;
+  padding: 0;
+  opacity: 1;
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.spots .story .tale {
+  color: var(--ink);
+  font-size: 17px;
+}
+.story h3 {
+  margin: 20px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tone);
+}
+.story ol {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.story ol li {
+  position: relative;
+  border: 0;
+  padding: 0 0 14px 38px;
+  counter-increment: step;
+}
+.story ol li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--tone);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--tone);
+}
+.story ol li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 27px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--hair);
+}
+.story ol b,
+.story ol span {
+  display: block;
+  line-height: 1.45;
+}
+.story ol b {
+  font-weight: 500;
+}
+.story ol span {
+  font-size: 15px;
+  color: var(--soft);
+}
+.story .links {
+  margin: 4px 0 0;
+}
+#panel .story .enter {
+  width: auto;
+  min-height: 44px;
+  margin: 18px 0 24px;
+  padding: 8px 18px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+}
+#panel .story .enter:hover {
+  color: #17110a;
+}
 .points {
   margin: 24px 0 0;
   padding: 0;
@@ -1978,6 +2090,21 @@ body:not(.roaming) #find,
   margin: 7px 0 8px;
   font-size: 16px;
   line-height: 1.45;
+}
+#find .enter {
+  display: block;
+  min-height: 44px;
+  margin: 12px 0 12px;
+  padding: 8px 18px;
+}
+/* and stays clear of the words about a place */
+[data-mode='ground']:not(.roaming):has(#panel:not([hidden])) #hint {
+  left: max(47vw, 560px);
+}
+/* what is said about steering makes way for what was found */
+.roaming:has(#find:not([hidden])) #hint {
+  top: 84px;
+  bottom: auto;
 }
 #find span {
   font-size: 14px;

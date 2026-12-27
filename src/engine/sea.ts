@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Folk } from '../types';
 import { DISK, DROP, FALLS, HEAVY_WORLD, MIST, RISING, SPRAY, WELL } from './abyss';
+import { Charts } from './chart';
 import { Crowd, type Resident } from './crowd';
 import { Act, type Cloth, Figures, Rig } from './figure';
 import type { Ground } from './ground';
@@ -101,6 +102,7 @@ export class Sea extends Realm {
   private still: Figures[] = [];
   private wheel?: Fleet;
   private waiting?: Fleet;
+  private charts?: Charts;
   private clock = 0;
   private ship!: { fleet: Fleet; at: THREE.Matrix4; go: { value: number }; where: THREE.Vector4 };
 
@@ -209,6 +211,10 @@ export class Sea extends Realm {
         this.homes.push({ x: f.x + Math.sin(a) * f.r * 0.66, z: f.z + Math.cos(a) * f.r * 0.66, raft });
       }
     });
+    for (const { x, z } of this.sails) {
+      this.solids.put(x, z, 4);
+      this.bounds.put(x, z, 6, 9);
+    }
     for (const h of this.homes) {
       const f = RAFTS[h.raft],
         a = Math.atan2(h.x - f.x, h.z - f.z);
@@ -232,6 +238,28 @@ export class Sea extends Realm {
   /** The sea never keeps still, so there is nothing to copy. */
   override bake() {
     return [() => this.crowd.place()];
+  }
+
+  /** Beyond a drop, looking back at it over the edge. In front of a heavy world. */
+  override stop(landmark: number): XZ {
+    const s = this.plot.spots[landmark];
+    if (landmark > 3) {
+      const a = Math.atan2(-s.x, -s.z) + 0.12;
+      return { x: s.x + Math.sin(a) * 48, z: s.z + Math.cos(a) * 48 };
+    }
+    const a = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) - (landmark ? 0 : 0.9); // a village lies behind the first
+    return { x: s.x + Math.sin(a) * 47, z: s.z + Math.cos(a) * 47 };
+  }
+  /** Where the charts float: ahead of a visitor who has stopped, and to the right. */
+  private get sails(): XZ[] {
+    return this.plot.spots.flatMap((s, i) => {
+      if (!this.ground.charts[i]) return [];
+      const from = this.stop(i),
+        d = Math.hypot(s.x - from.x, s.z - from.z),
+        x = (s.x - from.x) / d,
+        z = (s.z - from.z) / d;
+      return [{ x: from.x + x * 20 - z * 11.5, z: from.z + z * 20 + x * 11.5 }];
+    });
   }
 
   furnish(life: Life) {
@@ -283,6 +311,13 @@ export class Sea extends Realm {
     CRAGS.forEach((c, i) => rocks.set(i, c.x, -9.5, c.z, i * 2.4, 0, c.tall, 0));
     this.still = [isles, rocks];
 
+    this.charts = new Charts(
+      ground,
+      LAND,
+      this.sails,
+      ground.charts.filter((c) => c !== undefined),
+    );
+
     // Fishing canoes, each on its own round, with someone at the back.
     const rounds: Omit<Canoe, 'fleet' | 'i'>[] = [];
     for (let i = 0, n = life.n(34); i < n * 3 && rounds.length < n; i++) {
@@ -300,7 +335,8 @@ export class Sea extends Realm {
           Math.hypot(p.x, p.z) < RIM - 8 &&
           Math.hypot(p.x - ABYSS.x, p.z - ABYSS.z) > ABYSS.r + 44 &&
           !RAFTS.some((f) => Math.hypot(p.x - f.x, p.z - f.z) < f.r + 9) &&
-          !HEAVY.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 46),
+          !HEAVY.some((h) => Math.hypot(p.x - h.x, p.z - h.z) < 46) &&
+          !this.sails.some((c) => Math.hypot(p.x - c.x, p.z - c.z) < 13),
       );
       if (free) rounds.push(c);
     }
@@ -477,6 +513,7 @@ export class Sea extends Realm {
     super.update(dt, eye);
     this.fish(eye);
     this.breach();
+    this.charts?.update(dt, eye, (x, z) => this.height(x, z));
     const s = this.plot.spots[2],
       turn = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) + 0.35;
     this.wheel?.set(
@@ -570,6 +607,10 @@ export class Sea extends Realm {
       );
     });
     this.pods!.send();
+  }
+
+  override dispose() {
+    this.charts?.dispose();
   }
 
   paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {

@@ -40,6 +40,7 @@ Cloudflare runs both. Both are described below.
 | `src/engine/walker.ts`                                                            | The visitor, on foot or riding, and the camera behind them                                  |
 | `src/engine/figure.ts`                                                            | Sculpted people and animals, and how they walk, ride and sit                                |
 | `src/engine/look.ts`, `looks/`                                                    | The new look: what a world can set, and one file for each world                             |
+| `src/engine/grotto.ts`, `mirror.ts`, `skiff.ts`, `fern.ts`                        | Kōrero's light and stone, its reflections, its boat and its ferns                           |
 | `src/engine/rug.ts`                                                               | A floor that is fine up close and keeps still as the camera moves                           |
 | `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                                 | Cast shadows, marks left in the sand, and fine surface patterns                             |
 | `src/engine/quality.ts`                                                           | How much to draw on this device                                                             |
@@ -60,6 +61,7 @@ Cloudflare runs both. Both are described below.
 | `src/engine/rare.ts`                                                              | Rare events: a supernova, a whale and a lost signal                                         |
 | `server/`                                                                         | Keeps visitor stars, and lets their owner approve them                                      |
 | `src/engine/jobs.ts`                                                              | Spreads heavy work over many frames                                                         |
+| `src/engine/tempo.ts`                                                             | Decides how often to draw: 60 times a second, less while reading, and not at all when away  |
 | `src/engine/pace.ts`                                                              | Picks a drawing resolution the device can keep up with                                      |
 
 To change what the site says, edit `src/content/worlds.ts`, and the resume in `index.html`.
@@ -191,6 +193,9 @@ One comes along after about a minute of looking at the whole system, then every 
 
 It uses Three.js directly, with no UI framework, because nearly all the time goes on drawing the scene.
 
+- **It draws no more than it needs.** `Metronome` in `tempo.ts` holds drawing to about 60 pictures a second, and 30 while someone
+  reads a panel. It stops when the window has been without focus for five seconds, until the pointer or the focus comes back.
+  Without this, a 120 Hz screen keeps the graphics card working flat out.
 - **Terrain is worked out once.** Height, slope and shadow go into a texture when you approach a place. Drawing reads that
   texture instead of repeating the sums for every pixel of every frame.
 - **Heavy work is sliced.** Painting globes and preparing landscapes run a piece at a time through `Jobs`.

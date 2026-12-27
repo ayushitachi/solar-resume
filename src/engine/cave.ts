@@ -1,40 +1,45 @@
 // Kōrero, the world for getting in touch: a still sea inside a cave so big that it has weather. Glow-worms cover the roof
-// and the water repeats them. Three lighthouses stand where the roof is open. When one of them speaks, a ring of light
+// and the water repeats them. Three lighthouses stand where the Moon shines in. When one of them speaks, a ring of light
 // runs out over the water, and the next one answers when it arrives.
 import * as THREE from 'three';
 import type { Folk } from '../types';
 import { Crowd, type Resident } from './crowd';
+import { fern } from './fern';
+import { Act, type Cloth, Figures, Rig } from './figure';
 import type { Ground } from './ground';
-import type { Being, Life } from './life';
-import { boat, C, house, person, V } from './models';
+import {
+  COLUMN,
+  FERN,
+  FIRES,
+  GROTTO_ROOF,
+  GROTTO_THINGS,
+  GROTTO_WATER,
+  HALO,
+  HOLES,
+  ISLES,
+  LEVEL,
+  LIGHTS,
+  SHORE,
+  THREADS,
+  TOOTH,
+} from './grotto';
+import type { Life } from './life';
+import { Mirror } from './mirror';
+import { C, V } from './models';
 import { curve, type Layout, Realm, type XZ } from './realm';
-import { Boat, skiff, WAKE_GLSL } from './sail';
+import { type Aboard, Skiff, Skiffs } from './skiff';
 
 const RIM = 330;
-const LEVEL = -0.8; // the water
-const LIGHTS = [
-  { x: -96, z: -8 },
-  { x: 8, z: -128 },
-  { x: 112, z: 14 },
-];
-/** Smaller islands, where people live. */
-const ISLES = [
-  { x: -34, z: 74, r: 17 },
-  { x: 92, z: 122, r: 20 },
-  { x: -176, z: 82, r: 18 },
-  { x: -128, z: -132, r: 21 },
-  { x: 142, z: -120, r: 18 },
-  { x: -36, z: 206, r: 18 },
-  { x: 226, z: -10, r: 15 },
-];
-const ROOF = 74;
+/** Where the lamp sits in a lighthouse one unit tall. */
+const LAMP = 0.878;
+const TAU = Math.PI * 2;
 
 export function cavern(): Layout {
   const v2 = (x: number, z: number) => new THREE.Vector2(x, z),
     v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z),
     gates = [v2(-72, 74), v2(16, -44), v2(82, 86)];
   return {
-    spots: LIGHTS.map((s, i) => ({ ...s, top: [38, 45, 36][i] })),
+    spots: LIGHTS.map((s) => ({ ...s })),
     gates,
     hearts: LIGHTS.map((s) => v2(s.x, s.z)),
     trails: [
@@ -54,100 +59,58 @@ export function cavern(): Layout {
   };
 }
 
-const f1 = (n: number) => n.toFixed(1),
-  at2 = (p: XZ) => `vec2(${f1(p.x)}, ${f1(p.z)})`;
-export const CAVE = /* glsl */ `
-#if BIOME == 5
-float isles(vec2 p){
-  float w = (vnoise(vec3(p * .055, 2.)) - .5) * 12. + (vnoise(vec3(p * .19, 5.)) - .5) * 4., d = 1e3;
-  ${LIGHTS.map((s) => `d = min(d, distance(p, ${at2(s)}) - 23.);`).join(' ')}
-  ${ISLES.map((s) => `d = min(d, distance(p, ${at2(s)}) - ${f1(s.r)});`).join(' ')}
-  return mix(2.6, -6., smoothstep(-7., 8., d + w * .8)) + (vnoise(vec3(p * .3, 1.)) - .5) * .8;
-}
-float open(vec2 p){ float d = 1e3; ${LIGHTS.map((s) => `d = min(d, distance(p, ${at2(s)}));`).join(' ')} return d + (vnoise(vec3(p * .07, 8.)) - .5) * 20.; }
-/** The underside of the roof. */
-float roof(vec2 p){
-  float o = open(p), big = vnoise(vec3(p * .013, 4.)), mid = vnoise(vec3(p * .05, 6.)), teeth = pow(max(vnoise(vec3(p * .17, 7.)), 0.), 4.) * 46. * smoothstep(.45, .7, big + (mid - .5) * .5);
-  return ${f1(ROOF)} + (big - .5) * 46. + (mid - .5) * 15. - teeth * smoothstep(30., 60., o) + 46. * square(smoothstep(52., 24., o));
-}
-/** Glow-worms: points of light on the roof, thickest in drifts. far: metres to the eye, so that points never get too small to draw. */
-float worms(vec2 p, float far){
-  float drift = smoothstep(.36, .72, vnoise(vec3(p * .024, 3.)) * .65 + vnoise(vec3(p * .09, 9.)) * .35), s = 0.;
-  for (int k = 0; k < 2; k++){ float cell = k == 0 ? 3.1 : 1.3; vec2 q = p / cell + float(k) * 17.3; vec3 h = hash33(vec3(floor(q), 5.)); float size = max(k == 0 ? .17 : .08, far * .0011), r = length(fract(q) - .5 - (h.xy - .5) * .6) * cell;
-    float fade = smoothstep(cell * .42, cell * .22, size); if (fade <= 0.){ s += .05 * drift; continue; } s += step(h.z, .25 + drift * .7) * exp(-r * r / (size * size)) * min(1., square((k == 0 ? .30 : .13) / size)) * fade * (.55 + .45 * sin(uTime * (.5 + h.x) + h.y * 40.)) * (k == 0 ? 1.5 : 1.) + (1. - fade) * .05 * drift; }
-  return s * (.15 + drift);
-}
-/** The rings of light that carry a conversation from one lighthouse to the next. */
-vec3 talk(vec2 p, vec3 tones[3]){
-  vec3 c = vec3(0.); vec2 at[3]; ${LIGHTS.map((s, i) => `at[${i}] = ${at2(s)};`).join(' ')}
-  for (int i = 0; i < 3; i++){ float t = mod(uTime * .9 - float(i) * 7., 21.), d = distance(p, at[i]), r = t * 23., back = (r - d) / 9.; float front = exp(-square((d - r) / 1.7)), tail = back > 0. ? exp(-back) * .28 * (.5 + .5 * sin(d * 1.3)) : 0.; c += tones[i] * (front + tail) * exp(-r / 120.) * smoothstep(21., 15., t); }
-  return c;
-}
-const vec3 TONES[3] = vec3[3](vec3(1., .66, .28), vec3(.30, .72, 1.), vec3(1., .40, .55));
-const vec3 WORM = vec3(.22, .86, 1.);
-/** Light that reaches a point from the lighthouses, the openings above them, and the worms. */
-vec3 cavelight(vec3 q, vec3 n){
-  vec3 c = vec3(.045, .115, .155) * (.55 - .45 * n.y) + vec3(.012, .030, .046); vec2 at[3]; ${LIGHTS.map((s, i) => `at[${i}] = ${at2(s)};`).join(' ')}
-  for (int i = 0; i < 3; i++){ vec3 l = vec3(at[i].x, 30., at[i].y) - q; float d2 = dot(l, l); c += TONES[i] * vec3(1., .85, .7) * (.35 + .65 * max(dot(n, l) / sqrt(d2 + .01), 0.)) * 2.4 / (1. + d2 / 420.); vec2 o = q.xz - at[i]; c += vec3(.55, .66, 1.) * max(n.y, 0.) * exp(-dot(o, o) / 900.) * .55; }
-  return c;
-}
-vec3 cavestone(vec3 q, vec3 n, float close){
-  vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z; float a = vnoise(q * .23) * .6 + vnoise(q * .9 + 3.) * .4, b = vnoise(vec3(q.xz * .8, q.y * 2.6)), g = close > .04 ? vnoise(q * 5.) : .5;
-  return mix(vec3(.13, .12, .13), vec3(.46, .40, .36), a * .6 + b * .4) * (.75 + .5 * g) * (1. - .35 * smoothstep(.55, .75, b));
-}
-#endif
-`;
-export const CAVE_FLOOR = /* glsl */ `
-#if BIOME == 5
-${WAKE_GLSL}
-vec3 grotto(vec2 p, vec3 n, vec3 rd, float h0, float close, float dist){
-  vec3 rings = talk(p, TONES), c;
-  if (h0 > SEA){
-    float f = vnoise(vec3(p * .35, 2.)) * .6 + vnoise(vec3(p * 3., 2.)) * .4, wet = smoothstep(.9, -.7, h0); vec3 q = vec3(p.x, h0, p.y), rock = cavestone(q, n, close);
-    rock = mix(rock, mix(vec3(.055, .125, .060), vec3(.17, .25, .09), f), smoothstep(.62, .88, n.y + (f - .5) * .3) * smoothstep(-.1, 1.2, h0)); // moss and fern under the openings
-    c = rock * (1. - .5 * wet) * cavelight(q, n) * 3.6; float tuft = smoothstep(.72, .9, vnoise(vec3(p * 2.2, 7.))); c += WORM * tuft * smoothstep(.4, 1.6, h0) * .05; c += rings * .10 * wet;
-    c += WORM * smoothstep(.55, .0, abs(h0 - SEA)) * (.10 + .16 * vnoise(vec3(p * 1.2, uTime * .6)));
-  } else {
-    // Black water that carries the roof upside down.
-    vec3 w = normalize(vec3((vnoise(vec3(p * vec2(.5, .8), uTime * .32)) - .5) * .055, 1., (vnoise(vec3(p * vec2(.7, 1.0), uTime * .36 + 5.)) - .5) * .055) + vec3(rings.g, 0., rings.b) * .02), r = reflect(rd, w); r.y = max(abs(r.y), .02);
-    float t = (${f1(ROOF - 6)} - SEA) / r.y, far = t + dist, fr = .16 + .84 * pow(1. - min(max(dot(w, -rd), 0.), 1.), 3.); vec2 q = p + r.xz * t; float air = exp(-pow(far * uFog, 1.25));
-    vec3 up = haze(r) + WORM * worms(q, far) * 6.5 * air; if (min(min(distance(q, ${at2(LIGHTS[0])}), distance(q, ${at2(LIGHTS[1])})), distance(q, ${at2(LIGHTS[2])})) < 42. && open(q) < 30.) up = mix(up, heavenIn(r, 1.), air); c = mix(vec3(.002, .016, .026), up, fr);
-    // The lighthouses, drawn out into columns of light on the water.
-    ${LIGHTS.map((s, i) => `{ vec2 l = ${at2(s)} - p, v = rd.xz / max(length(rd.xz), .001); float along = dot(l, v), side = abs(l.x * v.y - l.y * v.x); if (along > 0. && side < 9.) c += TONES[${i}] * exp(-side * side / (1.5 + along * .10)) * (.4 + 1.2 * vnoise(vec3(p.x * .7, p.y * 1.4, uTime * .5))) * .75 / (1. + along * .018); }`).join('\n    ')}
-    if (rings.r + rings.b > .004) c += rings * (1.1 + 1.1 * vnoise(vec3(p * 1.1, uTime * .5)));
-    // Living light: stirred by the boat, along the shores, and in slow shoals far down.
-    float trail = wake(p); if (trail > .003){ float spark = vnoise(vec3(p * 2.4, uTime * .7)); c += vec3(.10, .80, 1.) * trail * (.18 + 1.5 * smoothstep(.45, .85, spark * .6 + .4 * vnoise(vec3(p * 7., uTime)))); }
-    float rim = smoothstep(-3.6, -.8, h0); if (rim > 0.) c += vec3(.08, .55, .80) * rim * rim * (.12 + .75 * smoothstep(.45, .8, vnoise(vec3(p * .9, uTime * .4)))) * .55;
-    float shoal = smoothstep(.70, .86, vnoise(vec3(p * .085 + vec2(uTime * .05, 0.), 4. + uTime * .015))); if (shoal > 0.){ vec2 f = p * .9 + vec2(uTime * .8, uTime * .3); vec3 h = hash33(vec3(floor(f), 2.)); c += vec3(.12, .55, .75) * shoal * exp(-dot(fract(f) - .5 - (h.xy - .5) * .6, fract(f) - .5 - (h.xy - .5) * .6) * 26.) * (1. - fr) * step(h.z, .5) * .8; }
-  }
-  return c;
-}
-#endif
-`;
-const FAN = `float deep = pow(max(position.y * .5 + .5, 0.), 1.9) * 900. - 40.; vec2 q = vec2(position.x * (60. + max(deep, 0.) * FAN), -deep); float c = cos(uYaw), s = sin(uYaw); vec2 p = vec2(q.x * c + q.y * s, -q.x * s + q.y * c) + cameraPosition.xz;`;
-const OVERHEAD = {
-  vertex: `varying vec3 vW, vN; void main(){ ${FAN} float e = .8 + max(deep, 0.) * .01, h = roof(p); vW = vec3(p.x, h, p.y); vN = vec3(roof(p + vec2(e, 0.)) - h, -e, roof(p + vec2(0., e)) - h); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: /* glsl */ `varying vec3 vW, vN; void main(){ vec2 p = vW.xz; float o = open(p); if (o < 27.) discard; vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist; vec3 n = normalize(vN);
-  vec3 c = mix(vec3(.16, .15, .155), vec3(.42, .37, .34), vnoise(vW * .5)) * cavelight(vW, n) * 1.5 + WORM * worms(p, dist) * 5. * smoothstep(27., 46., o) + WORM * .012; c += vec3(.42, .40, .62) * smoothstep(42., 27., o) * .35; c += talk(p, TONES) * .22; gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.); }`,
-};
-/** Pillars of stone between the water and the roof, narrow in the middle. */
-const PILLAR = {
-  vertex: /* glsl */ `attribute vec4 aA; varying vec3 vN, vW; void main(){ float t = position.y, a = atan(position.z, position.x), k = abs(t * 2. - .92), wide = aA.z * (.42 + 1.5 * pow(k, 3.2)), top = roof(aA.xy) + 8., y = mix(-7., top, t); vec2 d = position.xz; vec3 q = vec3(aA.x + d.x * wide, y, aA.y + d.y * wide); float lump = (vnoise(vec3(d * 1.6 + aA.w, y * .09)) - .5) * .7 + (vnoise(vec3(d * 4. + aA.w, y * .22)) - .5) * .28; q.xz += d * wide * lump; vN = vec3(d.x, (t < .46 ? 1. : -1.) * k * k * .9, d.y); vW = q; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }`,
-  fragment: /* glsl */ `varying vec3 vN, vW; void main(){ vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), s = vec3(vnoise(vec3(vW.xz * .9, vW.y * .3)), 0., vnoise(vec3(vW.zx * .9, vW.y * .3 + 7.))) - vec3(.5, 0., .5); n = normalize(n + s * .8); vec3 c = cavestone(vW, n, exp(-dist * .02)) * cavelight(vW, n) * 2.2; float up = smoothstep(18., 60., vW.y); c += WORM * worms(vec2(atan(vN.z, vN.x) * 9., vW.y), dist) * up * 3.2; c += talk(vW.xz, TONES) * exp(-max(vW.y, 0.) * .16) * .35; c += WORM * .10 * exp(-max(vW.y + .8, 0.) * 1.4); gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.); }`,
-};
-/** Threads that the worms let down, with beads of light on them. */
-const THREADS = {
-  vertex: /* glsl */ `attribute vec4 aA; varying float vT, vK; void main(){ vec2 p = aA.xy; float len = 2. + aA.z * 9.; vT = position.y; vK = open(p) < 32. ? 0. : aA.w; vec3 w = vec3(p.x + sin(uTime * .6 + aA.w * 40.) * vT * .3, roof(p) - vT * len, p.y); vK *= exp(-distance(w, cameraPosition) * .012); gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-  fragment: `varying float vT, vK; void main(){ float bead = smoothstep(.6, 1., sin(vT * 60. - uTime * .7 + vK * 30.)); gl_FragColor = vec4(WORM * vK * (.10 + .9 * bead) * (1. - vT * .6), 1.); }`,
-};
-/** Daylight that falls through an opening. */
-const SHAFT = {
-  vertex: `attribute vec4 aA; varying vec3 vN, vW; varying float vY; void main(){ vY = position.y; float r = mix(30., 23., vY); vN = vec3(position.x, 0., position.z); vW = vec3(aA.x + position.x * r + (1. - vY) * 10., vY * 110. - 1., aA.y + position.z * r + (1. - vY) * 8.); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
-  fragment: `varying vec3 vN, vW; varying float vY; void main(){ vec3 rd = normalize(vW - cameraPosition); float a = pow(abs(dot(normalize(vN), normalize(vec3(rd.x, 0., rd.z) + 1e-4))), 2.4) * smoothstep(0., .5, vY + .12) * smoothstep(1., .75, vY), ray = .45 + .55 * vnoise(vec3(atan(vN.z, vN.x) * 7., uTime * .10, 2.)); gl_FragColor = vec4(vec3(.42, .52, .95) * a * ray * .085, 1.); }`,
-};
+// Oilskin, flax and wool, dyed with what grows by the water. The trims are the only warm colours.
+const ROBES = ['#9a8b5c', '#74866f', '#55788a', '#a8834a'],
+  TRIMS = ['#a85c38', '#3f6c7a', '#c09a58', '#86504a'];
+/** The paint on each lighthouse, and the colour of its lamp. */
+const PAINT = ['#b0522c', '#3c6f86', '#a03a3c'],
+  FLAME = [
+    [1, 0.6, 0.24],
+    [0.42, 0.74, 1],
+    [1, 0.42, 0.4],
+  ].map(([r, g, b]) => new THREE.Color(r, g, b));
 
-const ROBES = ['#6a3a2c', '#34505c', '#7a5a3e', '#5a3350', '#8a4a34'],
-  TRIMS = ['#d9a866', '#b04a38', '#e6dcc4'];
+/** What stands still: which kind, and for each one its place, size, turn, look and how deep it is set into the ground. */
+type Stood = { x: number; z: number; size: number; turn: number; cloth: Cloth; sink?: number; gone?: boolean };
+/** A boat that somebody else is rowing. */
+interface Ferry {
+  way: THREE.Vector2[];
+  long: number;
+  from: number;
+  pace: number;
+  size: number;
+  aboard: Aboard;
+}
+
+/** Points of light with a glow round them. Unlike those in life.ts, these can move and look straight at you. */
+class Halos {
+  private at: THREE.BufferAttribute;
+  private tone: THREE.BufferAttribute;
+  constructor(ground: Ground, LAND: string, n: number) {
+    this.at = new THREE.BufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage);
+    this.tone = new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage);
+    const g = new THREE.BufferGeometry()
+        .setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+        .setAttribute('aA', this.at)
+        .setAttribute('aC', this.tone),
+      m = new THREE.Points(
+        g,
+        ground.material(
+          { vertexShader: LAND + HALO.vertexShader, fragmentShader: LAND + HALO.fragmentShader },
+          { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
+        ),
+      );
+    m.frustumCulled = false;
+    m.renderOrder = 5;
+    ground.scene.add(m);
+  }
+  /** wide: metres from one side of the glow to the other. */
+  set(i: number, p: THREE.Vector3, wide: number, c: THREE.Color, bright = 1) {
+    this.at.setXYZW(i, p.x, p.y, p.z, wide);
+    this.tone.setXYZ(i, c.r * bright, c.g * bright, c.b * bright);
+    this.at.needsUpdate = this.tone.needsUpdate = true;
+  }
+}
 
 export class Cave extends Realm {
   readonly words = {
@@ -158,89 +121,155 @@ export class Cave extends Realm {
     off: 'Step ashore',
     no: 'Steer closer to an island first.',
   };
-  private homes: (XZ & { fire: XZ })[] = [];
-  private fires: XZ[] = [];
+  private homes: (XZ & { fire: XZ; turn: number; size: number })[] = [];
+  private columns: number[][] = [];
+  private still: { figures: Figures; list: Stood[]; floats?: boolean }[] = [];
+  private ferns: {
+    list: number[][];
+    places: THREE.InstancedBufferAttribute;
+    geometry: THREE.InstancedBufferGeometry;
+  }[] = [];
+  private ferries: Ferry[] = [];
+  private fleet?: Skiffs;
+  private rowers?: Figures;
+  private halos?: Halos;
+  private lamps: THREE.Vector3[] = LIGHTS.map((s) => V(s.x, s.top * LAMP, s.z));
+  private doors: THREE.Vector3[] = [];
+  private reach = LIGHTS.map(() => 200);
+  private mirror?: Mirror;
+  private own?: Skiff;
+  private to = new THREE.Vector3();
 
   constructor(ground: Ground, LAND: string) {
     super(ground, LAND, RIM, 0);
-    const R = this.R;
-    ground.uniforms.uBody = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 9999, 0, 0)) };
-    const add = (
-      g: THREE.BufferGeometry,
-      s: { vertex: string; fragment: string },
-      at?: number[][],
-      extra: THREE.ShaderMaterialParameters = {},
-      line = false,
-    ) => {
-      let geometry = g;
-      if (at) {
-        const many = new THREE.InstancedBufferGeometry();
-        many.index = g.index;
-        many.setAttribute('position', g.attributes.position);
-        many.setAttribute('aA', new THREE.InstancedBufferAttribute(new Float32Array(at.flat()), 4));
-        many.instanceCount = at.length;
-        geometry = many;
+    const { uniforms, level } = ground;
+    uniforms.uBody = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 9999, 0, 0)) };
+    uniforms.uLamps = { value: this.lamps.map((p) => new THREE.Vector4(p.x, p.y, p.z, 200)) };
+    uniforms.uBeams = { value: LIGHTS.map(() => new THREE.Vector3(1, 0, 0)) };
+    uniforms.uLantern = { value: new THREE.Vector4(0, -999, 0, 0) };
+    uniforms.uPx ??= { value: 400 };
+
+    const taps = [0, 3, 6][level],
+      water = this.put(new THREE.PlaneGeometry(2600, 2600, 12, 12), GROTTO_WATER, taps ? { MIRROR: taps } : {});
+    water.renderOrder = 0.5; // before the floor, which is mostly under it
+    if (taps) this.mirror = new Mirror(ground.scene, uniforms, water, LEVEL, level > 1 ? 0.5 : 0.4);
+    this.stone();
+    LIGHTS.forEach((s) => this.solids.put(s.x, s.z, s.top * 0.112, 6));
+    this.settleIn();
+  }
+
+  private put(
+    geometry: THREE.BufferGeometry,
+    s: { vertexShader: string; fragmentShader: string },
+    defines: Record<string, string | number> = {},
+    extra: THREE.ShaderMaterialParameters = {},
+    line = false,
+  ) {
+    const { ground, LAND } = this,
+      m = ground.material(
+        { vertexShader: LAND + s.vertexShader, fragmentShader: LAND + s.fragmentShader },
+        { side: THREE.DoubleSide, ...extra },
+        defines,
+      ),
+      mesh = line ? new THREE.LineSegments(geometry, m) : new THREE.Mesh(geometry, m);
+    mesh.frustumCulled = false;
+    ground.scene.add(mesh);
+    return mesh;
+  }
+  /** Many copies of one shape, with four numbers for each. */
+  private many(g: THREE.BufferGeometry, at: number[][]) {
+    const out = new THREE.InstancedBufferGeometry(),
+      places = new THREE.InstancedBufferAttribute(new Float32Array(at.flat()), 4);
+    out.index = g.index;
+    for (const k in g.attributes) out.setAttribute(k, g.attributes[k]);
+    out.setAttribute('aA', places);
+    out.instanceCount = at.length;
+    return { geometry: out, places };
+  }
+
+  /** The roof, and the stone between it and the water. */
+  private stone() {
+    const R = this.R,
+      { high, level } = this.ground,
+      { gates, trails } = this.plot,
+      seg = [90, 150, 250][level];
+    this.put(new THREE.PlaneGeometry(2, 2, seg, seg), GROTTO_ROOF).renderOrder = 1;
+
+    /** How far a place is from the moonlight, all the way up to the hole that it comes through. */
+    const shaft = (x: number, z: number) =>
+      Math.min(
+        ...[...LIGHTS.map((s) => ({ ...s, r: SHORE })), ...ISLES].map((s, i) => {
+          const dx = HOLES[i].x - s.x,
+            dz = HOLES[i].z - s.z,
+            t = Math.min(1, Math.max(0, ((x - s.x) * dx + (z - s.z) * dz) / (dx * dx + dz * dz)));
+          return Math.hypot(x - s.x - dx * t, z - s.z - dz * t) - s.r;
+        }),
+      );
+    const clear = (x: number, z: number, r: number) =>
+      shaft(x, z) > 9 + r &&
+      gates.every((g) => Math.hypot(g.x - x, g.y - z) > 16 + r) &&
+      trails.every((t) => t.every((q) => Math.hypot(q.x - x, q.y - z) > 9 + r)) &&
+      this.columns.every((q) => Math.hypot(q[0] - x, q[1] - z) > 18 + (r + q[2]) * 1.4);
+    const grow = (n: number, from: number, reach: number, wide: () => number) => {
+      for (let i = 0, k = 0; i < 900 && k < n; i++) {
+        const a = R() * TAU,
+          far = from + Math.sqrt(R()) * reach,
+          r = wide(),
+          x = Math.cos(a) * far,
+          z = Math.sin(a) * far;
+        if (clear(x, z, r)) k = this.columns.push([x, z, r, R() * 50]) && k + 1;
       }
-      const m = ground.material({ vertexShader: LAND + s.vertex, fragmentShader: LAND + s.fragment }, extra),
-        mesh = line ? new THREE.LineSegments(geometry, m) : new THREE.Mesh(geometry, m);
-      mesh.frustumCulled = false;
-      ground.scene.add(mesh);
-      return mesh;
     };
-    const seg = ground.high ? 220 : 120;
-    add(new THREE.PlaneGeometry(2, 2, seg, seg), OVERHEAD, undefined, { side: THREE.DoubleSide }).renderOrder = 1;
-    // Pillars, clear of the islands and of the ways between them.
-    const pillars: number[][] = [],
-      clear = (x: number, z: number, room: number) =>
-        LIGHTS.every((s) => Math.hypot(s.x - x, s.z - z) > 46 + room) &&
-        ISLES.every((s) => Math.hypot(s.x - x, s.z - z) > s.r + 14 + room) &&
-        this.plot.gates.every((g) => Math.hypot(g.x - x, g.y - z) > 16 + room) &&
-        this.plot.trails.every((t) => t.every((q) => Math.hypot(q.x - x, q.y - z) > 9 + room)) &&
-        pillars.every((q) => Math.hypot(q[0] - x, q[1] - z) > 34);
-    for (let i = 0; i < 900 && pillars.length < 34; i++) {
-      const a = R() * 6.283,
-        far = 30 + Math.sqrt(R()) * 300,
-        x = Math.cos(a) * far,
-        z = Math.sin(a) * far,
-        r = 5 + R() * 6;
-      if (clear(x, z, r)) pillars.push([x, z, r, R() * 50]);
+    // A few giants first, and then the rest in what is left.
+    grow(5, 60, 230, () => 15 + R() * 6);
+    grow(32, 30, 330, () => 5 + R() * R() * 8);
+    for (const [x, z, r] of this.columns) this.solids.put(x, z, r * 1.05, 6);
+    const tubes = (round: number, long: number) => new THREE.PlaneGeometry(1, 1, round, long).translate(0.5, 0.5, 0);
+    this.put(this.many(high ? tubes(48, 64) : tubes(30, 40), this.columns).geometry, COLUMN);
+
+    const teeth: number[][] = [];
+    for (let i = 0; i < 500 && teeth.length < (high ? 80 : 40); i++) {
+      const x = (R() - 0.5) * 620,
+        z = (R() - 0.5) * 620,
+        r = 3 + R() * R() * 7;
+      if (shaft(x, z) > r && this.columns.every((q) => Math.hypot(q[0] - x, q[1] - z) > r + q[2]))
+        teeth.push([x, z, r * (3 + R() * 3.5), r]);
     }
-    for (const [x, z, r] of pillars) this.solids.put(x, z, r * 1.25, 6);
-    add(new THREE.CylinderGeometry(1, 1, 1, ground.high ? 30 : 18, 26, true).translate(0, 0.5, 0), PILLAR, pillars, {
-      side: THREE.DoubleSide,
-    });
-    const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
-    add(
-      new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 0], 3)),
+    this.put(this.many(high ? tubes(22, 26) : tubes(12, 12), teeth).geometry, TOOTH);
+    this.put(
+      this.many(
+        new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 0], 3)),
+        Array.from({ length: [600, 1400, 3400][level] }, () => [(R() - 0.5) * 640, (R() - 0.5) * 640, R() ** 2, R()]),
+      ).geometry,
       THREADS,
-      Array.from({ length: ground.high ? 5200 : 1600 }, () => [(R() - 0.5) * 640, (R() - 0.5) * 640, R() ** 2, R()]),
-      glow,
+      {},
+      { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
       true,
     ).renderOrder = 4;
-    add(
-      new THREE.CylinderGeometry(1, 1, 1, 40, 8, true).translate(0, 0.5, 0),
-      SHAFT,
-      LIGHTS.map((s) => [s.x, s.z, 0, 0]),
-      { ...glow, side: THREE.DoubleSide },
-    ).renderOrder = 4;
+  }
 
-    LIGHTS.forEach((s) => this.solids.put(s.x, s.z, 4.2, 6));
-    const camp = (x: number, z: number, n: number, far: number) => {
-      const fire = { x, z },
-        from = R() * 6.283;
-      this.fires.push(fire);
-      this.solids.put(x, z, 1.1);
+  /** Decide where people live. */
+  private settleIn() {
+    const R = this.R;
+    ISLES.forEach((s, k) => {
+      const n = s.r > 17.5 ? 5 : 4,
+        from = R() * TAU,
+        fire = FIRES[LIGHTS.length + k];
       for (let i = 0; i < n; i++) {
-        const a = from + (i / n) * 5.2;
-        this.homes.push({ x: x + Math.sin(a) * far, z: z + Math.cos(a) * far, fire });
+        const a = from + (i / n) * 5.4,
+          far = s.r * (0.56 + R() * 0.06),
+          x = s.x + Math.sin(a) * far,
+          z = s.z + Math.cos(a) * far;
+        this.homes.push({ x, z, fire, turn: Math.atan2(s.x - x, s.z - z) + (R() - 0.5) * 0.3, size: 4.9 + R() * 0.7 });
       }
-    };
-    for (const s of ISLES) camp(s.x, s.z, s.r > 17.5 ? 5 : 4, s.r * 0.55);
-    LIGHTS.forEach((s) => {
-      const a = Math.atan2(-s.x, 60 - s.z);
-      camp(s.x + Math.sin(a) * 11, s.z + Math.cos(a) * 11, 0, 0);
     });
-    for (const h of this.homes) this.solids.put(h.x, h.z, 2.5);
+    for (const f of FIRES) this.solids.put(f.x, f.z, 1.1);
+    for (const h of this.homes) this.solids.put(h.x, h.z, 3.1);
+  }
+
+  private place(figures: Figures, s: Stood, i: number) {
+    const y = super.height(s.x, s.z) - (s.sink ?? 0) * s.size;
+    figures.set(i, s.x, y, s.z, s.turn, 0, s.gone ? 0 : s.size, 0);
   }
 
   /** The top of the water, where there is water. */
@@ -248,78 +277,249 @@ export class Cave extends Realm {
     return Math.max(LEVEL, super.height(x, z));
   }
   override wet = (x: number, z: number) => super.height(x, z) < LEVEL + 0.15;
-  /** Rowing boats are left here for anyone. */
-  furnish(life: Life) {
-    const R = this.R,
-      { spots } = this.plot;
-    life.add(
-      house(0.72),
-      this.homes.map((h) => ({
-        at: [h.x, h.z],
-        y: -0.25,
-        size: 3.6 + R() * 0.7,
-        turn: Math.atan2(h.fire.x - h.x, h.fire.z - h.z),
-        tint: C(life.pick(['#8a5a42', '#7a4a38', '#a0785a'])),
-        trim: C(life.pick(['#5a2f26', '#4a3a30', '#6a3f2c'])),
-      })),
+
+  private set(model: string, near: number, list: Stood[], defines: Record<string, string | number>, floats = false) {
+    const figures = new Figures(
+      this.ground,
+      this.LAND,
+      model,
+      list.map((s) => s.cloth),
+      { rig: Rig.Still, near, far: near * 1.7, defines, fragment: 'MATTER' in defines ? GROTTO_THINGS : undefined },
     );
-    for (const f of this.fires) {
-      life.light(f.x, 0.6, f.z, -4.6, C('#ff8a3a'), 0);
-      life.light(f.x, 1.2, f.z, 5, C('#ff9a4a'), 0);
+    this.still.push({ figures, list, floats });
+    return figures;
+  }
+
+  furnish(life: Life) {
+    const { R, ground, LAND } = this,
+      { high } = ground,
+      cloth = (tint: string, trim = tint): Cloth => ({ tint: C(tint), trim: C(trim) }),
+      lamp = C('#ffb870');
+
+    this.set(
+      'korero-lighthouse',
+      150,
+      LIGHTS.map((s, i) => ({
+        x: s.x,
+        z: s.z,
+        size: s.top,
+        turn: Math.atan2(-s.x, 60 - s.z),
+        cloth: { tint: FLAME[i], trim: C(PAINT[i]) },
+        sink: 0.006,
+      })),
+      { MATTER: 1, MOSSY: '1.' },
+    );
+    this.set(
+      'korero-hut',
+      40,
+      this.homes.map((h) => ({
+        ...h,
+        cloth: cloth(
+          life.pick(['#7a624c', '#8a7058', '#6c6a62', '#92704e']),
+          life.pick(['#8a7a52', '#7a6c4a', '#96845a']),
+        ),
+        sink: 0.03,
+      })),
+      { MATTER: 2, MOSSY: '1.', LAMPLIT: 'vec3(.41, .44, .80)' },
+    );
+    this.doors = this.homes.map((h) => {
+      const sin = Math.sin(h.turn),
+        cos = Math.cos(h.turn);
+      return V(h.x + (cos * 0.41 + sin * 0.78) * h.size, 0.44 * h.size, h.z + (cos * 0.78 - sin * 0.41) * h.size);
+    });
+    this.set(
+      'hearth',
+      30,
+      FIRES.map((f, i) => ({ ...f, size: 1.7, turn: i, cloth: cloth('#3a3f40', '#4a4438'), sink: 0.03 })),
+      { DUSTY: '.3' },
+    );
+
+    // Fallen blocks along the shores, and stone that is still growing.
+    const blocks: Stood[] = [],
+      spires: Stood[] = [],
+      banks = [...LIGHTS.map((s) => ({ x: s.x, z: s.z, r: SHORE })), ...ISLES];
+    for (const s of banks) {
+      for (let i = 0, n = high ? 15 : 9; i < n; i++) {
+        const a = (i / n) * TAU + R() * 0.3,
+          far = s.r + R() * R() * 9 - 1,
+          size = 1.2 + R() * R() * 3.4,
+          at = { x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far };
+        if (this.solids.inside(at.x, at.z, size * 0.6)) continue;
+        (i % 5 === 3 ? spires : blocks).push({
+          ...at,
+          size: i % 5 === 3 ? size * 1.2 : size,
+          turn: R() * TAU,
+          cloth: cloth('#888888'),
+          sink: 0.1,
+        });
+        this.solids.put(at.x, at.z, size * 0.5, 3.5);
+      }
     }
-    // A string of lamps from each light down to its own shore.
-    spots.forEach((s, i) => {
-      for (const k of [-1, 0, 1]) {
-        const a = Math.atan2(-s.x, 60 - s.z) + k * 0.9;
-        life.cord(V(s.x, s.top * 0.8, s.z), V(s.x + Math.sin(a) * 25, 3.4, s.z + Math.cos(a) * 25), 5, 12, (p) => {
-          life.hang(p, 0.5);
-          life.light(p.x, p.y - 0.6, p.z, 1.6, C(['#ffcf8a', '#9fd8ff', '#ffb0c0'][i]));
+    const loose = [blocks.length, spires.length]; // the ones that a visitor's powers can break
+    // More of them stand in the shallows round the columns.
+    this.columns.forEach(([x, z, r], i) => {
+      for (let k = 0; k < (i < 5 ? 4 : 1); k++) {
+        const a = R() * TAU,
+          size = 2.5 + R() * 2.5;
+        blocks.push({
+          x: x + Math.sin(a) * r * 1.02,
+          z: z + Math.cos(a) * r * 1.02,
+          size,
+          turn: R() * TAU,
+          cloth: cloth('#888888'),
+          sink: 0.2,
         });
       }
     });
-    // Boats go back and forth between the lights, carrying lamps.
-    const boats: Being[] = [];
-    for (let i = 0; i < life.n(34); i++) {
-      const a = life.pick([...ISLES, ...LIGHTS.map((s) => ({ ...s, r: 24 }))]),
-        t = R() * 6.283,
-        x = a.x + Math.sin(t) * (a.r + 14),
-        z = a.z + Math.cos(t) * (a.r + 14),
-        far = 50 + R() * 70,
-        b = t + (R() - 0.5) * 1.4,
-        to: [number, number] = [x + Math.sin(b) * far, z + Math.cos(b) * far],
-        free = (px: number, pz: number) =>
-          !this.solids.inside(px, pz, 5) &&
-          LIGHTS.every((s) => Math.hypot(s.x - px, s.z - pz) > 33) &&
-          ISLES.every((s) => Math.hypot(s.x - px, s.z - pz) > s.r + 10);
-      if ([0, 0.15, 0.3, 0.45, 0.6, 0.8, 1].every((k) => free(x + (to[0] - x) * k, z + (to[1] - z) * k)))
-        boats.push({
-          at: [x, z],
-          to,
-          speed: 1.6 + R() * 1.4,
-          size: 3.8 + R(),
-          fixed: 1,
-          y: LEVEL,
-          tint: C('#5a3220'),
-          trim: C(life.pick(ROBES)),
-          lamp: { o: [0, 2.4, 3], size: 4 },
+    [
+      this.set('korero-boulder', 26, blocks, { MATTER: 0, MOSSY: '1.' }),
+      this.set('korero-spire', 26, spires, { MATTER: 0, MOSSY: '.5' }),
+    ].forEach((figures, k) =>
+      [blocks, spires][k].slice(0, loose[k]).forEach((s, i) => {
+        const { x, z, size } = s;
+        this.props.push({
+          x,
+          z,
+          r: size * 0.45,
+          h: size * [0.6, 0.9][k],
+          tint: C('#6f7a78'),
+          hide: (gone) => {
+            s.gone = gone;
+            this.place(figures, s, i);
+          },
+        });
+      }),
+    );
+
+    this.plant(banks);
+
+    // A string of lamps from each light down to its own shore, on both sides of the door.
+    LIGHTS.forEach((s, i) => {
+      for (const k of [-1, 1]) {
+        const a = Math.atan2(-s.x, 60 - s.z) + k * 0.8,
+          sin = Math.sin(a),
+          cos = Math.cos(a);
+        life.cord(
+          V(s.x + sin * s.top * 0.08, s.top * 0.81, s.z + cos * s.top * 0.08),
+          V(s.x + sin * 24, 3.2, s.z + cos * 24),
+          5,
+          11,
+          (p) => {
+            life.hang(p, 0.5);
+            life.light(p.x, p.y - 0.6, p.z, 1.5, C(['#ffd6a0', '#a8dcff', '#ffb8a4'][i]));
+          },
+        );
+      }
+    });
+    for (const f of FIRES) {
+      life.light(f.x, 0.7, f.z, -4.6, C('#ffa860'), 0);
+      life.light(f.x, 0.8, f.z, 6, C('#ffc48a'), 0);
+    }
+
+    // One small flame for every message that is on its way.
+    const bowls: Stood[] = [];
+    for (let i = 0; i < 400 && bowls.length < life.n(64); i++) {
+      const a = R() * TAU,
+        far = 24 + Math.sqrt(R()) * 230,
+        x = Math.cos(a) * far,
+        z = Math.sin(a) * far;
+      if (this.away(x, z, 7) && !this.solids.inside(x, z, 3))
+        bowls.push({
+          x,
+          z,
+          size: 1 + R() * 0.5,
+          turn: R() * TAU,
+          cloth: cloth(life.pick(['#7a5236', '#8a6a48']), '#c88a4a'),
         });
     }
-    life.add(boat(false), boats, 2);
-    // Floating lamps, one for every message on its way.
-    for (let i = 0; i < life.n(150); i++) {
-      const a = R() * 6.283,
-        r = 30 + Math.sqrt(R()) * 240,
-        x = Math.cos(a) * r,
-        z = Math.sin(a) * r;
-      if (
-        LIGHTS.every((s) => Math.hypot(s.x - x, s.z - z) > 32) &&
-        ISLES.every((s) => Math.hypot(s.x - x, s.z - z) > s.r + 9) &&
-        !this.solids.inside(x, z, 3)
-      )
-        life.light(x, LEVEL + 0.35, z, 1.9, C(life.pick(['#ffb45e', '#ffc98a', '#ff9a6a'])));
+    this.set('korero-floater', 24, bowls, { MATTER: 2, MOSSY: '0.' }, true);
+    for (const b of bowls) life.light(b.x, LEVEL + 0.35 * b.size, b.z, 1.7, lamp);
+
+    this.launch(life);
+    this.halos = new Halos(ground, LAND, LIGHTS.length + 1 + this.ferries.length + this.homes.length);
+    life.birds(12, -96, -8, 16, 50, 1.3, C('#8a8f90'));
+    life.birds(12, 112, 14, 16, 48, 1.3, C('#8a8f90'));
+  }
+
+  /** Is this far enough from every shore? */
+  private away(x: number, z: number, room: number) {
+    return (
+      LIGHTS.every((s) => Math.hypot(s.x - x, s.z - z) > SHORE + room) &&
+      ISLES.every((s) => Math.hypot(s.x - x, s.z - z) > s.r + room)
+    );
+  }
+
+  /** Ferns wherever the Moon reaches and nobody walks. */
+  private plant(banks: (XZ & { r: number })[]) {
+    const R = this.R,
+      { level } = this.ground,
+      small: number[][] = [],
+      tall: number[][] = [];
+    for (const s of banks) {
+      for (let i = 0, n = [10, 28, 64][level]; i < n; i++) {
+        const a = R() * TAU,
+          far = s.r * Math.sqrt(0.18 + 0.72 * R()),
+          x = s.x + Math.sin(a) * far,
+          z = s.z + Math.cos(a) * far;
+        if (this.solids.inside(x, z, 0.7) || FIRES.some((f) => Math.hypot(f.x - x, f.z - z) < 5)) continue;
+        small.push([x, z, R() * TAU, 1 + R() * R() * 1.5]);
+      }
+      for (let i = 0, k = 0; i < 40 && k < 3; i++) {
+        const a = R() * TAU,
+          far = s.r * (0.72 + R() * 0.16),
+          x = s.x + Math.sin(a) * far,
+          z = s.z + Math.cos(a) * far;
+        if (this.solids.inside(x, z, 2)) continue;
+        k = tall.push([x, z, R() * TAU, 0.85 + R() * 0.5]) && k + 1;
+        this.solids.put(x, z, 0.5);
+      }
     }
-    life.birds(14, -96, -8, 16, 50, 1.4, C('#e6dcd0'));
-    life.birds(14, 112, 14, 16, 48, 1.4, C('#e6dcd0'));
+    for (const [shape, list] of [
+      [fern(level > 1 ? 11 : 8, level > 1 ? 13 : 8, 1, 0), small],
+      [fern(level > 1 ? 24 : 13, level > 1 ? 24 : 12, 2.9, 3.8), tall],
+    ] as const) {
+      const { geometry, places } = this.many(shape, list),
+        mesh = this.put(geometry, FERN);
+      places.setUsage(THREE.DynamicDrawUsage);
+      this.ground.shadows?.cast(mesh as THREE.Mesh);
+      this.ferns.push({ list, geometry, places });
+    }
+  }
+
+  /** Boats that go round between the islands, each with somebody at the oar. */
+  private launch(life: Life) {
+    const { R, ground, LAND } = this,
+      hulls: Cloth[] = [],
+      crew: Cloth[] = [];
+    for (let i = 0; i < 600 && this.ferries.length < life.n(18); i++) {
+      const x = (R() - 0.5) * 420,
+        z = (R() - 0.5) * 420,
+        a = 20 + R() * 45,
+        b = 20 + R() * 45,
+        turn = R() * TAU,
+        way = Array.from({ length: 61 }, (_, k) => {
+          const t = (k / 60) * TAU * (i % 2 ? 1 : -1),
+            u = Math.cos(t) * a,
+            v = Math.sin(t) * b + Math.sin(t * 2) * a * 0.18;
+          return new THREE.Vector2(
+            x + u * Math.cos(turn) - v * Math.sin(turn),
+            z + u * Math.sin(turn) + v * Math.cos(turn),
+          );
+        });
+      if (!way.every((p) => this.away(p.x, p.y, 13) && !this.solids.inside(p.x, p.y, 5))) continue;
+      this.ferries.push({
+        way,
+        long: way.reduce((s, p, k) => s + (k ? p.distanceTo(way[k - 1]) : 0), 0),
+        from: R(),
+        pace: 2.6 + R() * 1.6,
+        size: 4.6 + R() * 0.9,
+        aboard: { lamp: V(), helm: V() },
+      });
+      hulls.push({ tint: C(life.pick(['#54402f', '#4a4a42', '#5f4632'])), trim: C(life.pick(TRIMS)) });
+      crew.push({ tint: C(life.pick(ROBES)), trim: C(life.pick(TRIMS)) });
+    }
+    this.fleet = new Skiffs(ground, LAND, hulls, 40);
+    this.rowers = new Figures(ground, LAND, 'korero-pilot', crew);
   }
 
   settle(folk: Folk[]) {
@@ -328,23 +528,23 @@ export class Cave extends Realm {
     for (let i = 0; i < (ground.high ? 84 : 38); i++) {
       const h = this.homes[i % this.homes.length],
         { fire } = h,
-        isle = ISLES.find((s) => s.x === fire.x)!,
-        door = Math.atan2(fire.x - h.x, fire.z - h.z),
-        a = R() * 6.283,
-        b = R() * 6.283,
-        edge = isle.r * (0.72 + R() * 0.12);
+        isle = ISLES.find((s) => s.x === fire.x && s.z === fire.z)!,
+        a = R() * TAU,
+        b = R() * TAU,
+        edge = isle.r * (0.78 + R() * 0.1),
+        rest = 2.8 + R() * 0.8;
       people.push({
-        home: { x: h.x + Math.sin(door) * 3.2, z: h.z + Math.cos(door) * 3.2 },
+        home: { x: h.x + Math.sin(h.turn) * 4.6, z: h.z + Math.cos(h.turn) * 4.6 },
         work: {
           x: fire.x + Math.sin(a) * edge,
           z: fire.z + Math.cos(a) * edge,
           see: { x: fire.x + Math.sin(a) * 99, z: fire.z + Math.cos(a) * 99 },
         },
-        rest: { x: fire.x + Math.sin(b) * 3, z: fire.z + Math.cos(b) * 3, see: fire },
+        rest: { x: fire.x + Math.sin(b) * rest, z: fire.z + Math.cos(b) * rest, see: fire },
       });
     }
     this.crowd = new Crowd(ground, this, this.LAND, folk, {
-      model: person('korero'),
+      models: ['korero-keeper', 'korero-pilot'],
       robes: ROBES,
       trims: TRIMS,
       speakers: folk.map((f, i) => {
@@ -354,27 +554,136 @@ export class Cave extends Realm {
       }),
       people,
     });
-    const boat = new Boat(this, ground, this.LAND, {
-      model: skiff(),
-      tint: '#9a6238',
-      trim: '#e8b070',
-      size: 5.8,
-      seat: V(0, -0.06, -0.42),
-      pace: 11,
-      rush: 25,
-      agile: 1.25,
-      back: 14,
-      low: 0.06,
-      stern: 0.55,
-      reach: 40,
-      stop: 44,
+    this.own = new Skiff(this, ground, this.LAND);
+    this.own.blocked = (x, z) => super.height(x, z) > LEVEL - 1.1;
+    this.ride = this.own;
+  }
+
+  override update(dt: number, eye: THREE.Vector3) {
+    super.update(dt, eye);
+    this.sweep(dt);
+    this.row();
+    this.shine();
+    const time = this.ground.uniforms.uTime.value as number;
+    for (const { figures, list, floats } of this.still) {
+      if (floats)
+        list.forEach((s, i) =>
+          figures.set(i, s.x, LEVEL + Math.sin(time * 0.9 + i) * 0.03, s.z, s.turn + time * 0.03, 0, s.size, 0),
+        );
+      figures.send();
+    }
+    // Only the ferns that are close, and not behind the camera.
+    const e = this.ground.camera.matrixWorld.elements,
+      far = 130 * this.ground.detail;
+    this.ferns.forEach(({ list, places, geometry }, k) => {
+      let n = 0;
+      for (const f of list) {
+        const dx = f[0] - eye.x,
+          dz = f[1] - eye.z,
+          d = Math.hypot(dx, dz);
+        if (d > far * (k ? 3 : 1) || (d > 18 && dx * e[8] + dz * e[10] > 0)) continue;
+        places.setXYZW(n++, f[0], f[1], f[2], f[3]);
+      }
+      geometry.instanceCount = n;
+      places.needsUpdate = true;
     });
-    boat.blocked = (x, z) => super.height(x, z) > LEVEL - 1.1;
-    this.ride = boat;
+  }
+
+  /** Turn the three beams. Each one stops at the first column it meets. */
+  private sweep(dt: number) {
+    const { uniforms } = this.ground,
+      time = uniforms.uTime.value as number;
+    this.lamps.forEach((p, i) => {
+      const a = -time * (0.2 + i * 0.03) - i * 2.1 - 0.6,
+        d = (uniforms.uBeams.value as THREE.Vector3[])[i].set(Math.cos(a), -0.05, -Math.sin(a)).normalize();
+      let free = 260;
+      for (const [x, z, r] of this.columns) {
+        const dx = x - p.x,
+          dz = z - p.z,
+          s = dx * d.x + dz * d.z,
+          off = Math.abs(dx * d.z - dz * d.x),
+          wide = r * 0.62;
+        if (s > 0 && off < wide) free = Math.min(free, s - Math.sqrt(wide * wide - off * off));
+      }
+      this.reach[i] = dt ? Math.min(free + 6, this.reach[i] + dt * 160) : free;
+      (uniforms.uLamps.value as THREE.Vector4[])[i].set(p.x, p.y, p.z, this.reach[i]);
+    });
+  }
+
+  /** Move the other boats along, and out of the way of the visitor's. */
+  private row() {
+    const { guest, room } = this.crowd,
+      time = this.ground.uniforms.uTime.value as number;
+    this.ferries.forEach((f, i) => {
+      const n = f.way.length - 1,
+        k = (((time * f.pace) / f.long + f.from) % 1) * n,
+        j = Math.min(n - 1, Math.floor(k)),
+        t = k - j,
+        a = f.way[j],
+        b = f.way[j + 1],
+        c = f.way[((j + 1) % n) + 1],
+        turn = Math.atan2((b.x - a.x) * (1 - t) + (c.x - b.x) * t, (b.y - a.y) * (1 - t) + (c.y - b.y) * t);
+      let x = a.x + (b.x - a.x) * t,
+        z = a.y + (b.y - a.y) * t;
+      const dx = x - guest.x,
+        dz = z - guest.z,
+        d = Math.hypot(dx, dz) || 1,
+        push = room ? Math.max(0, room + 6 - d) ** 2 / (room + 6) : 0;
+      x += (dx / d) * push;
+      z += (dz / d) * push;
+      this.fleet!.set(i, x, z, turn, f.size, 0, 0, f.aboard);
+      const { helm } = f.aboard;
+      this.rowers!.set(i, helm.x, helm.y, helm.z, turn, Act.Scull, f.size * 0.414, 0);
+    });
+    this.fleet!.send();
+    this.rowers!.send();
+  }
+
+  /** The visitor's lantern, and the glow round every lamp. */
+  private shine() {
+    const { ground, halos, to } = this,
+      { walker, camera, uniforms } = ground,
+      own = this.own!,
+      flame = C('#ffb870');
+    if (walker) {
+      const { at, turn } = walker,
+        lantern = uniforms.uLantern.value as THREE.Vector4;
+      if (walker.riding)
+        lantern.set(own.seat.x - Math.sin(turn) * 1.6, own.seat.y + 3.4, own.seat.z - Math.cos(turn) * 1.6, 2.2);
+      else lantern.set(at.x - Math.sin(turn) * 0.9, at.y + 2.9, at.z - Math.cos(turn) * 0.9, 1.3);
+    }
+    let n = 0;
+    this.lamps.forEach((p, i) => {
+      const d = (uniforms.uBeams.value as THREE.Vector3[])[i],
+        look = Math.max(0, to.copy(camera.position).sub(p).normalize().dot(d)); // brightest when it turns this way
+      halos!.set(n++, p, 10 + 34 * look ** 8, FLAME[i], 0.8 + 2.4 * look ** 12);
+    });
+    halos!.set(n++, own.lamp, 3.4, flame);
+    for (const f of this.ferries) halos!.set(n++, f.aboard.lamp, 3, flame);
+    for (const p of this.doors) halos!.set(n++, p, 2.6, flame, 0.8);
+  }
+
+  override prepare(renderer: THREE.WebGLRenderer) {
+    this.mirror?.draw(renderer, this.ground.camera);
+  }
+  override dispose() {
+    this.mirror?.dispose();
+  }
+
+  override bake(renderer: THREE.WebGLRenderer) {
+    return [
+      ...super.bake(renderer),
+      () => {
+        for (const { figures, list, floats } of this.still)
+          if (!floats) list.forEach((s, i) => this.place(figures, s, i));
+        LIGHTS.forEach((s, i) => (this.lamps[i].y = super.height(s.x, s.z) + s.top * (LAMP - 0.006)));
+        this.homes.forEach((h, i) => (this.doors[i].y = super.height(h.x, h.z) + 0.41 * h.size));
+      },
+    ];
   }
 
   paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {
-    c.fillStyle = '#0a2634';
+    c.fillStyle = '#07202a';
     c.fillRect(0, 0, size, size);
     const disc = (p: XZ, r: number, tone: string) => {
       c.fillStyle = tone;
@@ -382,9 +691,10 @@ export class Cave extends Realm {
       c.arc(at(p.x), at(p.z), at(r) - at(0), 0, 7);
       c.fill();
     };
+    for (const [x, z, r] of this.columns) disc({ x, z }, r, '#1b3a42');
     LIGHTS.forEach((s, i) => {
       disc(s, 46, ['#3a3326', '#1d3c52', '#40303a'][i]);
-      disc(s, 23, '#5d7a52');
+      disc(s, SHORE, '#5d7a52');
     });
     ISLES.forEach((s) => disc(s, s.r, '#4f6a4a'));
   }

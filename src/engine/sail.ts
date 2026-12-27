@@ -82,30 +82,6 @@ export function ship(): THREE.BufferGeometry {
     }
   return build(...out);
 }
-/** A rowing boat with its oars out, and a lamp hung over the front. */
-export function skiff(): THREE.BufferGeometry {
-  return build(
-    [hull(0.27, 0.24, 0.17), BODY],
-    [hull(0.28, 0.05, 0.17).translate(0, 0.014, 0), TRIM],
-    [
-      new THREE.CircleGeometry(1, 24)
-        .rotateX(-Math.PI / 2)
-        .scale(0.25, 1, 0.84)
-        .translate(0, -0.05, 0),
-      SKIN,
-    ],
-    ...[-0.62, -0.05, 0.4].map((z): Piece => [box(0.5 - Math.abs(z) * 0.22, 0.025, 0.1, 0, 0.015, z), TRIM]),
-    [rod(V(0, 0.15, 0.96), V(0, 0.62, 1.04), 0.016, 0.01), DARK],
-    [rod(V(0, 0.61, 1.04), V(0, 0.58, 1.2), 0.01), DARK],
-    [ball(0.055, 0.075, 0.055, 0, 0.49, 1.2, 8), LIGHT],
-    [rod(V(0, 0.15, -0.95), V(0, 0.3, -1.03), 0.024, 0.014), TRIM],
-    ...[1, -1].flatMap((s): Piece[] => [
-      [rod(V(s * 0.12, 0.1, -0.1), V(s * 0.66, -0.06, 0.02), 0.014, 0.012), SKIN],
-      [box(0.2, 0.015, 0.07, s * 0.72, -0.075, 0.03), SKIN],
-    ]),
-  );
-}
-
 export interface Rig {
   /** What it looks like: a model with two colours, or something that draws itself. */
   model?: THREE.BufferGeometry;

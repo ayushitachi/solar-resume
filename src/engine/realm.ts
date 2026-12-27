@@ -2,6 +2,7 @@
 // lives there and what carries the visitor.
 import * as THREE from 'three';
 import type { Folk, View } from '../types';
+import { Charts, type Stand } from './chart';
 import type { Crowd } from './crowd';
 import type { Ground, Landmark } from './ground';
 import type { Life } from './life';
@@ -153,8 +154,87 @@ export abstract class Realm {
   }
   /** The note a piece of ground plays as the visitor crosses it, counted up from 0. */
   note?(x: number, z: number): number;
+  /** Where a visitor stops for a landmark: in front of it, on the side nearest the middle of the world. */
+  stop(landmark: number): XZ {
+    const s = this.plot.spots[landmark],
+      far = this.ride?.stop ?? 22,
+      a = Math.atan2(-s.x, -s.z) + 0.12;
+    return { x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far };
+  }
   /** Too deep to walk. */
   wet: (x: number, z: number) => boolean = () => false;
+
+  /** How the charts beside the landmarks are held up. */
+  protected held: Stand = 'posts';
+  /** Metres between the ground and the foot of a chart that stands on posts, for people who fly past. */
+  protected raised = 0;
+  protected charts?: Charts;
+  /** Make a chart for each landmark that has a story. They go where they belong once the ground is known. */
+  hang() {
+    const paintings = this.ground.charts.flatMap((painting, landmark) => (painting ? [{ painting, landmark }] : []));
+    if (paintings.length)
+      this.charts = new Charts(
+        this.ground,
+        this.LAND,
+        this.held,
+        paintings.map((p) => p.painting),
+      );
+    this.boards = paintings.map((p) => p.landmark);
+  }
+  /** Which landmark each chart belongs to. */
+  protected boards: number[] = [];
+  /** Put every chart beside its landmark: ahead of a visitor who has stopped there, to the right, and clear of everything. */
+  hoist() {
+    const { charts, solids, ride } = this;
+    if (!charts) return;
+    // Whoever flies looks over the trees.
+    const things = ride?.flies ? this.bounds : solids;
+    const back = ride?.back ?? 7.4,
+      ahead = 10 + back * 0.42,
+      size = (back + ahead) / 44, // so that it looks as big from every ride
+      half = 7.4 * size;
+    this.boards.forEach((landmark, i) => {
+      const s = this.plot.spots[landmark],
+        from = this.stop(landmark),
+        d = Math.hypot(s.x - from.x, s.z - from.z),
+        x = (s.x - from.x) / d,
+        z = (s.z - from.z) / d,
+        at = (on: number, side: number): XZ => ({ x: from.x + x * on - z * side, z: from.z + z * on + x * side });
+      let best = at(ahead, 11.5 * size),
+        least = Infinity;
+      for (let on = -8; on <= 8; on += 2)
+        for (let off = -4; off <= 6; off += 1) {
+          const far = ahead + on * size,
+            side = 11.5 * size + off * size * 1.5,
+            p = at(far, side),
+            crowded = things.inside(p.x, p.z, half) ? 40 : 0;
+          // Whatever stands between the visitor and the chart hides a part of it.
+          let hidden = 0;
+          for (const across of [-0.7, 0, 0.7])
+            for (let t = 0.12; t < 0.95; t += 0.06) {
+              const q = at(far * t, (side + across * half) * t);
+              if (things.inside(q.x, q.z, 0.2)) {
+                hidden += 9;
+                break;
+              }
+            }
+          const cost = Math.abs(on) + Math.abs(off) * 1.4 + crowded + hidden + this.unfit(p, from);
+          if (cost < least) {
+            least = cost;
+            best = p;
+          }
+        }
+      charts.put(i, best, from, size, (a, b) => this.height(a, b), this.raised);
+      if (this.held === 'raft') solids.put(best.x, best.z, 4 * size);
+      else if (this.held === 'posts') for (const p of charts.feet(i)) solids.put(p.x, p.z, 0.35);
+    });
+  }
+  /** How bad a place is for a chart, for a world that has something to say about it. */
+  protected unfit(p: XZ, from: XZ): number {
+    const up = this.height(p.x, p.z) - this.height(from.x, from.z);
+    // One that stands uphill ends up behind the map.
+    return Math.abs(up) > 5 ? 12 : Math.max(0, up) * 2.5;
+  }
 
   /** Copy the shape of the ground to where walking can use it. */
   bake(renderer: THREE.WebGLRenderer): (() => void)[] {
@@ -209,8 +289,11 @@ export abstract class Realm {
     away.forEach((k, i) => tint.add(this.shade.copy(colours[i % colours.length]).multiplyScalar(k / sum)));
     tint.lerp(this.shade.setScalar(1), 0.12);
     this.crowd.update(dt);
+    this.charts?.update(dt, eye, (x, z) => this.height(x, z));
   }
   /** Pictures of its own that a world has to draw before each frame. */
   prepare?(renderer: THREE.WebGLRenderer): void;
-  dispose(): void {}
+  dispose(): void {
+    this.charts?.dispose();
+  }
 }

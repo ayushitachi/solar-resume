@@ -32,17 +32,17 @@ Three rules decide most questions:
 
 ## World by world
 
-| World   | Light                                       | Colours, then accent                | The enormous thing                      | What to rebuild first                                     |
-| ------- | ------------------------------------------- | ----------------------------------- | --------------------------------------- | --------------------------------------------------------- |
-| Afrek   | Low side Sun through dust                   | Pale gold, slate blue. Orange       | Wild worms, cliffs, a ringed giant      | Done                                                      |
-| Shigoto | Street glow from below, a thin moon above   | Wet black, sodium amber. Red        | Towers lost in cloud, slow air traffic  | Done                                                      |
-| Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow    | Trees as wide as houses                 | Done                                                      |
-| Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper           | The edge of the abyss, a wall of water  | Done                                                      |
-| Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red         | Summits behind the summit               | Done                                                      |
-| Kōrero  | Glow-worms, and three lighthouse beams      | Ink blue, teal. Lamp orange         | A roof as high as a sky                 | Rock columns, beams in mist, still water with reflections |
-| Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass              | Instruments the size of mountains       | Done                                                      |
-| Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral         | A whale passing at the edge of sight    | Done                                                      |
-| Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens | Earth, close and huge, over the craters | Done                                                      |
+| World   | Light                                       | Colours, then accent                 | The enormous thing                      | What to rebuild first |
+| ------- | ------------------------------------------- | ------------------------------------ | --------------------------------------- | --------------------- |
+| Afrek   | Low side Sun through dust                   | Pale gold, slate blue. Orange        | Wild worms, cliffs, a ringed giant      | Done                  |
+| Shigoto | High morning Sun, big clouds, a pale moon   | Meadow green, blossom pink. Gate red | A white mountain, islands that float    | Done                  |
+| Taito   | Sun shafts through one break in the canopy  | Moss, bark brown. Lantern yellow     | Trees as wide as houses                 | Done                  |
+| Srishti | Sun on the horizon, storm on the other side | Steel grey, pearl. Copper            | The edge of the abyss, a wall of water  | Done                  |
+| Yachay  | Clear high Sun, cloud light from below      | Stone, snow blue. Woven red          | Summits behind the summit               | Done                  |
+| Kōrero  | Glow-worms, moonlight, three lamp beams     | Ink blue, teal. Lamp orange          | A roof as high as a sky                 | Done                  |
+| Wimbo   | A pale rose Sun through fine dust           | Rose grey, plum. Brass               | Instruments the size of mountains       | Done                  |
+| Taith   | Sun rays from the surface, dark below       | Deep blue, pale sand. Coral          | A whale passing at the edge of sight    | Done                  |
+| Eiga    | Hard white Sun and a black sky              | Silver, black. The light of screens  | Earth, close and huge, over the craters | Done                  |
 
 ## Keeping it light
 

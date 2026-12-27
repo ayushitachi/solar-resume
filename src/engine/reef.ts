@@ -2,6 +2,7 @@
 // old brass diving helmets, and visitors ride a manta ray. A tall ship lies at anchor above one of the two stops.
 import * as THREE from 'three';
 import type { Folk } from '../types';
+import type { Stand } from './chart';
 import { Crowd, type Resident } from './crowd';
 import type { Ground } from './ground';
 import { fan, grass, Growth, kelp, type Kind, type Rooted } from './growth';
@@ -126,6 +127,10 @@ const CORALS: [name: string, smallest: number, largest: number, colours: [string
 ];
 
 export class Reef extends Realm {
+  protected override held: Stand = 'floats';
+  protected override unfit(p: XZ, from: XZ) {
+    return this.height(p.x, p.z) > this.height(from.x, from.z) + 6 ? 12 : 0;
+  }
   readonly words = {
     found: 'stops',
     touch: 'Drag on the left to steer the manta ray, and on the right to look around. Push further to swim faster.',

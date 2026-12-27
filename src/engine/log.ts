@@ -1,10 +1,12 @@
 // The discovery log: one stamp for each world someone has set foot on.
 import type { World } from '../types';
+import { FUEL } from '../content/gate';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MARKS: Record<string, string> = {
   // drawn on a 100 by 100 square, middle at 50,50
-  shigoto: 'M24 68V48h10v20M38 68V32h12v36M54 68V42h9v26M67 68V52h9v16M20 68h60M41 38h2M41 45h2M46 38h1M46 45h1',
+  shigoto:
+    'M32 42Q50 34 68 42L58 56 51 64 44 55ZM50 38V30M50 30a5 5 0 1 0-.1 0M62 48V68M24 72q6-5 13 0t13 0 13 0 13 0M20 56l4-4 5 5M72 34l3 2 3-2',
   taito:
     'M46 72 47 50H53L54 72M50 50V40M50 24C60 24 66 30 64 36 70 40 66 48 58 47 54 51 46 51 42 47 34 48 30 40 36 36 34 30 40 24 50 24ZM40 60H60M42 60V56M58 60V56M30 72H70M24 72V60M20 60 24 50 28 60ZM76 72V60M72 60 76 50 80 60Z',
   srishti:
@@ -24,6 +26,14 @@ interface Actions {
   visit: (key: string) => void;
   /** Go into the black hole. */
   enter: () => void;
+  /** Go to the wormhole gate. */
+  gate: () => void;
+  /** Told whenever the number of stamps changes. */
+  counted: () => void;
+  /** The lost places: what to call each one, and whether it has been found. */
+  lost: () => { key: string; name: string; topic: string; found: boolean }[];
+  /** Lose them all again. */
+  forget: () => void;
 }
 
 export class Log {
@@ -32,6 +42,10 @@ export class Log {
   worlds: World[];
   private visit: Actions['visit'] = () => {};
   private enter: Actions['enter'] = () => {};
+  private gate: Actions['gate'] = () => {};
+  private counted: Actions['counted'] = () => {};
+  private lost: Actions['lost'] = () => [];
+  private forget: Actions['forget'] = () => {};
   private box: HTMLElement;
   private button: HTMLElement;
   private back: Element | null = null;
@@ -56,8 +70,8 @@ export class Log {
       if (e.target === this.box) this.close();
     });
   }
-  attach({ worlds, visit, enter }: Actions) {
-    Object.assign(this, { worlds, visit, enter });
+  attach({ worlds, visit, enter, gate, counted, lost, forget }: Actions) {
+    Object.assign(this, { worlds, visit, enter, gate, counted, lost, forget });
     for (const k of Object.keys(this.found)) if (!worlds.some((w) => w.key === k)) delete this.found[k];
     this.count();
   }
@@ -74,6 +88,25 @@ export class Log {
   count() {
     this.button.textContent = `Log ${this.size}/${this.worlds.length}`;
     this.button.setAttribute('aria-label', `Discovery log, ${this.size} of ${this.worlds.length} stamps`);
+    this.counted();
+  }
+  /** Which cells of the gate hold fuel: one for each world, in the order of the list. */
+  get cells() {
+    return this.worlds.map((w) => !!this.found[w.key]);
+  }
+  /** The six cells as a row of small lights. */
+  gauge(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'cells';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', `${FUEL}: ${this.size} of ${this.worlds.length} cells full`);
+    for (const w of this.worlds) {
+      const cell = document.createElement('i');
+      cell.style.setProperty('--tone', w.color);
+      cell.classList.toggle('has', !!this.found[w.key]);
+      box.append(cell);
+    }
+    return box;
   }
   /** Returns true when this world is new. */
   earn(key: string, place: string): boolean {
@@ -155,33 +188,54 @@ export class Log {
       li.append(b);
       grid.append(li);
     }
+    const lost = this.lost(),
+      strays = el('div', 'strays');
+    strays.append(
+      el('h3', '', `Lost places, ${lost.filter((l) => l.found).length} of ${lost.length} found`),
+      ...lost.map((l) => {
+        if (!l.found) return el('p', '', 'Still out there. Scan for it.');
+        const b = el('button', 'plain', `${l.name}, ${l.topic.replace('Lost place: ', '')}`);
+        b.addEventListener('click', () => {
+          this.close();
+          this.visit(l.key);
+        });
+        return b;
+      }),
+    );
     const foot = el('div', 'foot');
-    if (left)
+    const fuel = el('p', 'fuel'),
+      leave = (cls: string, text: string, to: () => void) => {
+        const b = el('button', cls, text);
+        b.addEventListener('click', () => {
+          this.close();
+          to();
+        });
+        return b;
+      };
+    fuel.append(
+      el('b', '', FUEL),
+      this.gauge(),
+      left
+        ? `Each world you land on fills a cell. ${left === this.worlds.length ? `All ${left} open` : left === 1 ? 'One more opens' : `${left} more open`} the wormhole gate, and the way inside the black hole.`
+        : 'Every cell is full. The wormhole gate is open, and you can stop inside the black hole.',
+    );
+    foot.append(fuel);
+    if (!left)
       foot.append(
-        el(
-          'p',
-          '',
-          `Land on ${left === this.worlds.length ? 'every world' : left === 1 ? 'one more world' : `${left} more worlds`} and you can stop inside the black hole.`,
-        ),
+        leave('enter', 'Go to the wormhole gate', () => this.gate()),
+        leave('plain', 'Enter the black hole', () => this.enter()),
       );
-    else {
-      const b = el('button', 'enter', 'Enter the black hole');
-      b.addEventListener('click', () => {
-        this.close();
-        this.enter();
-      });
-      foot.append(el('p', '', 'Every stamp is here. You can stop inside the black hole.'), b);
-    }
-    if (this.size) {
+    if (this.size || lost.some((l) => l.found)) {
       const b = el('button', 'plain', 'Start the log again');
       b.addEventListener('click', () => {
         this.clear();
+        this.forget();
         this.close();
         this.open();
       });
       foot.append(b);
     }
-    sheet.append(head, grid, foot);
+    sheet.append(head, grid, strays, foot);
     this.box.replaceChildren(sheet);
     this.box.hidden = false;
     document.body.classList.add('logging');

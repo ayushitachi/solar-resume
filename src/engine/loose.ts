@@ -44,7 +44,10 @@ const stones = (tints: string[], size: [number, number] = [0.45, 1.25]): Sort =>
   });
 /** What lies about on each world, by its number. */
 const SCENES: Scene[] = [
-  { sorts: [crates(Stuff.Metal, ['#3d5a63', '#7a3a2a', '#4a4d55'])], pull: 15 },
+  {
+    sorts: [stones(['#8b877c', '#7d7a70', '#a09888'])],
+    pull: 14,
+  },
   {
     sorts: [
       { stuff: Stuff.Wood, shape: () => prism(10, 0.42, 3), size: [0.8, 1.3], tints: ['#5a4230', '#6b4f38'] },
@@ -143,6 +146,9 @@ void main(){
   float fres = pow(max(1. + dot(n, rd), 0.), 4.); vec3 r = reflect(rd, n), c, back = haze(normalize(vec3(r.x, abs(r.y) + .03, r.z)));
 #ifdef SCULPTED
   float sun = max(dot(n, uSunDir), 0.) * sunlit(vW, n, dist); a = mix(a, DUST, clamp(max(n.y, 0.) * .45 * g, 0., .5) * (fresh ? 0. : 1.)); c = a * (SUNC * sun + ambient(n) * mix(.5, 1., smoothstep(0., .8, vW.y - land(vW.xz))));
+#if BIOME == 5
+  c += a * (ambient(n) + nearby(vW, n)) * (kind == 3 ? .25 : 1.); // fires, lamps and the lighthouses
+#endif
 #else
   float sun = max(dot(n, uSunDir), 0.); c = a * (SUNLIGHT * sun + haze(vec3(0., 1., 0.)) * 3.2 * (.6 + .4 * n.y) + haze(normalize(vec3(rd.x, .12, rd.z))) * .5 + 1.7 * FILL * (.5 + .5 * max(dot(n, -rd), 0.)));
 #endif

@@ -137,6 +137,7 @@ export class Forest extends Realm {
     bush: [],
     fern: [],
     sapling: [],
+    broad: [],
   };
   private ink: THREE.WebGLRenderTarget;
   private inkScene = new THREE.Scene();
@@ -351,7 +352,7 @@ export class Forest extends Realm {
         this.raise(plant(kind, true, seed), plant(kind, false, seed), list, {
           grows: true,
           span: low ? 1.2 : 0.62,
-          near: { pine: 78, birch: 72, spruce: 72, giant: 190, bush: 30, fern: 34, sapling: 45 }[kind],
+          near: { pine: 78, birch: 72, spruce: 72, giant: 190, bush: 30, fern: 34, sapling: 45, broad: 72 }[kind],
           far: low ? (this.ground.high ? 120 : 62) : undefined,
           shadow: !low || this.ground.high,
           defines: kind === 'giant' ? { GIANTS: 1 } : {},
@@ -700,6 +701,7 @@ export class Forest extends Realm {
   }
 
   override dispose() {
+    super.dispose();
     this.ink.dispose();
     this.forget();
   }

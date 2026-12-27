@@ -628,6 +628,118 @@ body:has(#panel:not([hidden]))::before {
   opacity: 1;
   padding-bottom: 14px;
 }
+/* A landmark's story opens in place, however long it is. */
+#panel .spots:has(.story) {
+  max-width: 460px;
+}
+.spots li:has(.story) {
+  scroll-margin-top: 106px;
+}
+.spots li:has(.story) > button {
+  font:
+    400 22px/1.25 Marcellus,
+    serif;
+  min-height: 52px;
+}
+.story {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.4s,
+    opacity 0.4s,
+    visibility 0.4s;
+}
+.spots .on .story {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  opacity: 1;
+}
+.story > div {
+  overflow: hidden;
+}
+.spots .story p,
+.spots .on .story p {
+  max-height: none;
+  padding: 0;
+  opacity: 1;
+  font-size: 16px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.spots .story .tale {
+  color: var(--ink);
+  font-size: 17px;
+}
+.story h3 {
+  margin: 20px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--tone);
+}
+.story ol {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.story ol li {
+  position: relative;
+  border: 0;
+  padding: 0 0 14px 38px;
+  counter-increment: step;
+}
+.story ol li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--tone);
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 22px;
+  text-align: center;
+  color: var(--tone);
+}
+.story ol li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 27px;
+  bottom: 3px;
+  width: 1px;
+  background: var(--hair);
+}
+.story ol b,
+.story ol span {
+  display: block;
+  line-height: 1.45;
+}
+.story ol b {
+  font-weight: 500;
+}
+.story ol span {
+  font-size: 15px;
+  color: var(--soft);
+}
+.story .links {
+  margin: 4px 0 0;
+}
+#panel .story .enter {
+  width: auto;
+  min-height: 44px;
+  margin: 18px 0 24px;
+  padding: 8px 18px;
+  font: inherit;
+  font-weight: 500;
+  color: var(--ink);
+}
+#panel .story .enter:hover {
+  color: #17110a;
+}
 .points {
   margin: 24px 0 0;
   padding: 0;
@@ -1006,12 +1118,16 @@ a.enter:hover {
 }
 #helm .acts {
   display: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+  max-width: 288px;
 }
 .hold {
   min-height: 56px;
   min-width: 84px;
   padding: 0 14px;
+  white-space: nowrap;
   border: 1px solid rgb(243 237 226 / 0.45);
   border-radius: 28px;
   background: rgb(6 6 9 / 0.55);
@@ -1031,6 +1147,150 @@ a.enter:hover {
   .keys {
     display: none;
   }
+}
+
+/* what answers the scanner, and other people's ships */
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  min-height: 44px;
+  padding: 0 8px 0 26px;
+  align-content: center;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: auto;
+  text-shadow:
+    0 1px 10px #000,
+    0 0 3px #000;
+  margin: -22px 0 0;
+}
+.mark.show {
+  visibility: visible;
+}
+.mark i {
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin-top: -13px;
+  border: 1.5px solid var(--tone);
+  border-radius: 50%;
+  box-shadow: 0 0 14px var(--tone);
+}
+/* off the screen: an arrow, pointing the way */
+.mark.out i {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tone);
+  clip-path: polygon(50% 0, 88% 100%, 50% 74%, 12% 100%);
+  transform: rotate(var(--turn));
+}
+/* near the right edge the words go on the other side */
+.mark.left {
+  padding: 0 26px 0 8px;
+  text-align: right;
+  margin-left: calc(-1 * var(--wide, 140px));
+}
+.mark.left i {
+  left: auto;
+  right: -13px;
+}
+.mark b {
+  font-weight: 600;
+  font-size: 15px;
+}
+.mark span {
+  color: var(--soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.mark:hover b {
+  color: var(--tone);
+}
+#hail {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  top: 0;
+  display: grid;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow:
+    0 0 12px #000,
+    0 0 4px #000;
+}
+#hail[hidden] {
+  display: none;
+}
+#hail b {
+  font-weight: 600;
+  font-size: 15px;
+}
+#hail span {
+  color: var(--soft);
+  font-size: 14px;
+}
+#tail {
+  position: fixed;
+  z-index: 5;
+  left: var(--edge);
+  bottom: 84px;
+  text-shadow:
+    0 0 14px #000,
+    0 0 4px #000;
+}
+#tail b {
+  display: block;
+  font:
+    400 30px/1.2 Marcellus,
+    serif;
+}
+[data-mode='trail'] #hint {
+  bottom: 212px;
+}
+
+/* a piece of work, told in full */
+.telling {
+  max-width: 46ch;
+  margin-top: 18px;
+  color: #e2dacd;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.telling .tale {
+  color: var(--ink);
+}
+.telling h3 {
+  margin: 24px 0 8px;
+  color: var(--tone);
+  font:
+    400 24px/1.2 Marcellus,
+    serif;
+}
+.telling ol {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.telling li {
+  padding: 11px 0;
+  border-top: 1px solid var(--hair);
+  line-height: 1.4;
+}
+.telling li b {
+  display: block;
+  font-weight: 500;
+  color: var(--ink);
+}
+.telling li span {
+  font-size: 16px;
 }
 
 /* the discovery log */
@@ -1074,6 +1334,19 @@ a.enter:hover {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px 16px;
+}
+.strays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 28px;
+  margin-top: 20px;
+}
+.strays h3 {
+  flex: 1 1 100%;
+  font:
+    400 22px/1.2 Marcellus,
+    serif;
 }
 .stamps button {
   width: 100%;
@@ -1122,6 +1395,7 @@ a.enter:hover {
   fill: #f4ecdc;
 }
 .stamp .mark {
+  visibility: visible; /* the scanner's marks share this name, and start hidden */
   fill: none;
   stroke: #3a2412;
   stroke-width: 2.1;
@@ -1198,6 +1472,52 @@ a.enter:hover {
 }
 .secret .enter {
   margin: 12px 22px 0 0;
+}
+
+/* the six cells of fuel */
+.cells {
+  display: inline-flex;
+  gap: 5px;
+  vertical-align: middle;
+}
+.cells i {
+  width: 15px;
+  height: 17px;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  background: rgb(150 140 130 / 0.35);
+}
+.cells .has {
+  background: var(--tone);
+}
+.secret .cells {
+  margin-bottom: 10px;
+}
+.secret .cells i {
+  width: 21px;
+  height: 24px;
+}
+.sheet .cells .has,
+#toast .cells .has {
+  background: color-mix(in srgb, var(--tone) 72%, #3a2412);
+}
+.fuel {
+  flex: 1 1 100%;
+}
+.fuel b {
+  font:
+    400 21px/1.3 Marcellus,
+    serif;
+}
+.fuel .cells {
+  margin: 0 12px;
+}
+#toast .cells {
+  display: flex;
+  margin-top: 7px;
+}
+[data-mode='tunnel'] :is(#nav, #hint, header) {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* inside the black hole */
@@ -1288,8 +1608,8 @@ a.enter:hover {
   cursor: default;
 }
 
-/* the living timeline */
-#timeline {
+/* a title and words along the bottom of the screen */
+.stage {
   position: fixed;
   z-index: 6;
   left: var(--edge);
@@ -1303,7 +1623,7 @@ a.enter:hover {
     0 0 24px #000,
     0 0 6px #000;
 }
-#timeline::before {
+.stage::before {
   content: '';
   position: fixed;
   z-index: -1;
@@ -1312,79 +1632,31 @@ a.enter:hover {
   pointer-events: none;
   background: linear-gradient(transparent, rgb(4 4 7 / 0.8));
 }
-#eraDate {
+.era > p:first-child {
   color: var(--gold);
   font-size: 18px;
   font-variant-numeric: tabular-nums;
 }
-#eraTitle {
+.era h2 {
   font-size: clamp(36px, 5vw, 76px);
   line-height: 1.04;
 }
-#eraText {
+.era h2 + p {
   margin-top: 8px;
   max-width: 46ch;
   min-height: 3em;
   font-size: 18px;
   line-height: 1.5;
 }
-#timeline .acts {
+.stage .acts {
   display: flex;
   gap: 28px;
 }
-#playTime {
-  min-width: 48px;
-}
-.track {
-  grid-column: 1 / -1;
-}
-#stops {
-  position: relative;
-  height: 44px;
-  margin: -8px 9px 0; /* the slider's thumb stops half its width from each end */
-}
-#stops > * {
-  position: absolute;
-  left: calc(var(--at) * 100%);
-  transform: translateX(-50%);
-  min-height: 44px;
-  padding: 0 6px;
-  white-space: nowrap;
-  font-size: 15px;
-}
-#stops > :first-child {
-  transform: translateX(-9px);
-  padding-left: 0;
-}
-#stops > :last-child {
-  transform: translateX(calc(-100% + 9px));
-  padding-right: 0;
-}
-#stops > *::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: -15.5px;
-  width: 7px;
-  height: 7px;
-  margin-left: -3.5px;
-  border-radius: 50%;
-  background: var(--ink);
-  pointer-events: none;
-}
-#stops > :first-child::before {
-  left: 9px;
-}
-#stops > :last-child::before {
-  left: auto;
-  right: 5.5px;
-}
-#stops button:hover {
-  color: var(--gold);
-}
-.dating #nav,
-.dating #hint,
-.dating #lab {
+.drifting #nav,
+.drifting #hint,
+.drifting #lab,
+[data-mode='light'] #nav,
+[data-mode='light'] #openLog {
   opacity: 0;
   visibility: hidden;
 }
@@ -1400,6 +1672,55 @@ a.enter:hover {
 .far #openLog {
   visibility: hidden;
 }
+/* the trip at the speed of light */
+#lightTruth.imagined {
+  color: #c9b8f0;
+}
+#light .era h2 {
+  font-size: clamp(32px, 4vw, 60px);
+}
+#light .acts {
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.gauges dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.gauges dl > div {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 14px;
+}
+.gauges dt {
+  color: var(--soft);
+  font-size: 15px;
+}
+.gauges dd {
+  min-width: 8.2em;
+  margin: 0;
+  text-align: right;
+  font:
+    400 22px/1.4 Marcellus,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+.gauges .speed dd {
+  color: var(--gold);
+}
+#lightBack {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (max-width: 900px) {
+  #light {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* rare events */
 #omen,
 #signal {
@@ -1448,98 +1769,6 @@ a.enter:hover {
   gap: 16px;
   color: var(--soft);
   font-size: 15px;
-}
-
-/* visitor stars */
-#visitor {
-  position: fixed;
-  z-index: 6;
-  left: 0;
-  top: 0;
-  width: max-content;
-  max-width: min(280px, calc(100vw - 24px));
-  padding: 10px 14px 12px;
-  background: rgb(6 6 9 / 0.94);
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-#visitor b {
-  color: var(--gold);
-  font-weight: 500;
-}
-#guest {
-  margin: auto;
-  width: min(560px, calc(100vw - 32px));
-  max-width: none;
-  max-height: calc(100dvh - 32px);
-  padding: 0;
-  border: 0;
-  background: #ece2cf;
-  overscroll-behavior: contain;
-}
-#guest::backdrop {
-  background: rgb(3 3 5 / 0.72);
-}
-#guestForm {
-  display: grid;
-  gap: 6px;
-  margin-top: 10px;
-}
-#guestForm label {
-  margin-top: 8px;
-  font-weight: 500;
-}
-#guestForm input {
-  min-height: 46px;
-  padding: 0 12px;
-  border: 1px solid #8b7b66;
-  border-radius: 0;
-  background: #f8f2e6;
-  color: inherit;
-  font: inherit;
-}
-#guestForm .small {
-  color: #5e5040;
-  font-size: 15px;
-}
-#guestForm .enter {
-  justify-self: start;
-  margin-top: 8px;
-}
-#guestNote:empty {
-  display: none;
-}
-.trap {
-  position: absolute;
-  left: -9999px;
-}
-#guest h3 {
-  margin-top: 18px;
-  padding-top: 16px;
-  border-top: 1px solid rgb(34 26 18 / 0.25);
-  font-size: 17px;
-  font-weight: 500;
-}
-#guests {
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-#guests button {
-  width: 100%;
-  min-height: 44px;
-  padding: 8px 0;
-  text-align: left;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-#guests button:hover {
-  background: rgb(34 26 18 / 0.06);
-}
-#guests b {
-  display: block;
-  font-weight: 600;
 }
 
 /* the resume: plain, light and quick */
@@ -1674,6 +1903,23 @@ a.enter:hover {
 [data-mode='voyage'] #foot,
 .flying #foot {
   display: none;
+}
+.ways {
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+}
+/* beside a story they leave the chart alone */
+@media (min-width: 900px) {
+  body:not(.roaming) .ways {
+    position: fixed;
+    right: var(--edge);
+    bottom: 96px;
+    display: flex;
+  }
+  body:not(.roaming):has(#panel:not([hidden]) .spots li.on .story) #map {
+    visibility: hidden;
+  }
 }
 #map {
   position: relative;
@@ -1822,6 +2068,22 @@ body:not(.roaming) #find,
   font-size: 16px;
   line-height: 1.45;
 }
+#find .enter {
+  display: block;
+  min-height: 44px;
+  margin: 12px 0 12px;
+  padding: 8px 18px;
+}
+/* and stays clear of the words about a place */
+[data-mode='ground']:not(.roaming):has(#panel:not([hidden])) #hint {
+  left: max(47vw, 560px);
+  bottom: 156px;
+}
+/* what is said about steering makes way for what was found */
+.roaming:has(#find:not([hidden])) #hint {
+  top: 84px;
+  bottom: auto;
+}
 #find span {
   font-size: 14px;
   color: var(--soft);
@@ -1906,32 +2168,12 @@ body:not(.roaming) #find,
   #hint {
     bottom: 318px;
   }
-  #timeline {
+  .stage {
     grid-template-columns: 1fr;
     gap: 6px;
   }
-  #eraText {
+  .era h2 + p {
     font-size: 16px;
-  }
-  #stops > * {
-    font-size: 14px;
-  }
-  /* The names from work on stand close together, so each moves aside a little. Its dot stays on the date. */
-  #stops > button:not(:first-child, :last-child) {
-    padding: 0 2px;
-    transform: translateX(calc(var(--aside) * -1));
-  }
-  #stops > button:not(:first-child, :last-child)::before {
-    left: var(--aside);
-  }
-  #stops > button:nth-of-type(2) {
-    --aside: 74%;
-  }
-  #stops > button:nth-of-type(3) {
-    --aside: 62%;
-  }
-  #stops > button:nth-of-type(4) {
-    --aside: 50%;
   }
   #omen,
   #signal {
@@ -2063,4 +2305,56 @@ body:not(.roaming) #find,
   *::after {
     transition-duration: 0.01s !important;
   }
+}
+
+/* physics you can see: clocks near the black hole, and the speed of light */
+#shipLight {
+  color: #a9cdf5;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#clocks p:not(#clockNote) {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 15px;
+}
+#clocks b {
+  min-width: 5.5em;
+  font:
+    400 22px/1.4 Marcellus,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+#clockTheirs {
+  color: var(--gold);
+}
+#clockNote {
+  font-size: 15px;
+}
+
+/* the orbit challenge */
+.drifting #space {
+  cursor: crosshair;
+}
+.drifting .tag {
+  pointer-events: none;
+}
+#drift .acts {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px 28px;
+  max-width: 460px;
+}
+#driftState {
+  flex: 1 0 100%;
+  min-height: 1.5em;
+  text-align: right;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+#driftState.good {
+  color: #a5e6b4;
 }

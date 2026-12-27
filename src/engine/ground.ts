@@ -423,6 +423,8 @@ export class Ground {
     if (biome === 3) this.wind(high ? 900 : 300);
     this.life = new Life(this, worldKey, folk, this.LAND);
     this.realm.settle(folk);
+    this.realm.hang();
+    if (!this.bakeTarget) this.realm.hoist(); // this ground is known already
     this.walker = new Walker(this, this.realm, this.LAND);
     // POWERS OFF: this.powers = new Powers(this, this.realm, this.LAND);
     this.loose = new Loose(this, this.realm, this.LAND);
@@ -477,7 +479,7 @@ export class Ground {
       renderer.render(scene, this.camera);
       renderer.setRenderTarget(null);
     });
-    return [...tiles, ...more];
+    return [...tiles, ...more, () => this.realm.hoist()];
   }
 
   material(shader: GLSL, extra: THREE.ShaderMaterialParameters = {}, defines: Record<string, string | number> = {}) {

@@ -96,6 +96,8 @@ export interface Wings {
   /** Beats a second, and how much of the time it only glides. */
   beat: number;
   glide: number;
+  /** How hard it beats when it stays in one place. */
+  hover?: number;
   back: number;
   reach: number;
   stop: number;
@@ -174,7 +176,7 @@ export class Flyer extends Ride {
     const effort = Math.max(
       1 - wings.glide,
       Math.min(1, this.climb * 0.12 + go.speed / this.rush - 0.25),
-      go.speed < 3 ? 0.7 : 0,
+      go.speed < 3 ? (wings.hover ?? 0.7) : 0,
     );
     this.phase += dt * wings.beat * 6.283 * (0.7 + effort * 0.5);
     this.flap.value += (Math.sin(this.phase) * effort + 0.12 - this.flap.value) * Math.min(1, dt * 9);

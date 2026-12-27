@@ -3,6 +3,7 @@
 // runs out over the water, and the next one answers when it arrives.
 import * as THREE from 'three';
 import type { Folk } from '../types';
+import type { Stand } from './chart';
 import { Crowd, type Resident } from './crowd';
 import { fern } from './fern';
 import { Act, type Cloth, Figures, Rig } from './figure';
@@ -113,6 +114,11 @@ class Halos {
 }
 
 export class Cave extends Realm {
+  protected override held: Stand = 'raft';
+  /** They float, so they need water that is deep enough. */
+  protected override unfit(p: XZ) {
+    return this.height(p.x, p.z) > LEVEL ? 60 : 0;
+  }
   readonly words = {
     found: 'lighthouses',
     touch: 'Drag on the left to steer your boat, and on the right to look around. Push further to go faster.',
@@ -667,6 +673,7 @@ export class Cave extends Realm {
     this.mirror?.draw(renderer, this.ground.camera);
   }
   override dispose() {
+    super.dispose();
     this.mirror?.dispose();
   }
 

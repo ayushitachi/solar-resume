@@ -1953,6 +1953,23 @@ a.enter:hover {
 .flying #foot {
   display: none;
 }
+.ways {
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+}
+/* beside a story they leave the chart alone */
+@media (min-width: 900px) {
+  body:not(.roaming) .ways {
+    position: fixed;
+    right: var(--edge);
+    bottom: 96px;
+    display: flex;
+  }
+  body:not(.roaming):has(#panel:not([hidden]) .spots li.on .story) #map {
+    visibility: hidden;
+  }
+}
 #map {
   position: relative;
   width: 132px;
@@ -2109,6 +2126,7 @@ body:not(.roaming) #find,
 /* and stays clear of the words about a place */
 [data-mode='ground']:not(.roaming):has(#panel:not([hidden])) #hint {
   left: max(47vw, 560px);
+  bottom: 156px;
 }
 /* what is said about steering makes way for what was found */
 .roaming:has(#find:not([hidden])) #hint {

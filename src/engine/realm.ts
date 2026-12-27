@@ -7,6 +7,7 @@ import type { Ground, Landmark } from './ground';
 import type { Life } from './life';
 import type { Stuff } from './loose';
 import type { Ride } from './ride';
+import type { Chapter } from './tale';
 import type { Solid } from './solid';
 
 export type XZ = { x: number; z: number };
@@ -103,6 +104,8 @@ export abstract class Realm {
   abstract readonly words: Words;
   crowd!: Crowd;
   ride?: Ride;
+  /** The part of the story that is told here. */
+  readonly tale?: Chapter;
   /** What a visitor's powers can take apart here, besides the loose things that lie about on every world. */
   readonly props: Prop[] = [];
   protected R: () => number;

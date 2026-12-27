@@ -1,4 +1,7 @@
 // The discovery log: one stamp for each world someone has set foot on.
+import { CHAPTERS, JOURNAL } from '../content/tale';
+import { STRINGS } from '../content/inside';
+import { tale } from './tale';
 import type { World } from '../types';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -155,6 +158,35 @@ export class Log {
       li.append(b);
       grid.append(li);
     }
+    // The story: a note for each world, and what has been found out so far.
+    const story = el('section', 'story'),
+      row = el('ol', 'notes'),
+      { found } = tale,
+      keys = Object.keys(STRINGS);
+    for (const key of keys) {
+      const li = el('li', found.includes(key) ? 'has' : ''),
+        { name, color } = this.worlds.find((w) => w.key === key)!;
+      li.style.setProperty('--tone', color);
+      li.append(el('i'), el('span', '', name));
+      row.append(li);
+    }
+    story.append(el('h3', '', JOURNAL.title), el('p', 'count', JOURNAL.notes(found.length, keys.length)), row);
+    for (const key of found) {
+      const { title, clue, truth } = CHAPTERS[key],
+        d = el('div', 'entry');
+      d.append(el('b', '', title));
+      for (const [label, text] of [
+        [JOURNAL.clue, clue],
+        [JOURNAL.truth, truth],
+      ]) {
+        const p = el('p');
+        p.append(el('span', '', `${label}: `), text);
+        d.append(p);
+      }
+      story.append(d);
+    }
+    story.append(el('p', '', found.length ? JOURNAL.rest : tale.heard ? JOURNAL.begin : JOURNAL.silent));
+    if (tale.heard || found.length) story.append(el('p', '', JOURNAL.question));
     const foot = el('div', 'foot');
     if (left)
       foot.append(
@@ -172,16 +204,17 @@ export class Log {
       });
       foot.append(el('p', '', 'Every stamp is here. You can stop inside the black hole.'), b);
     }
-    if (this.size) {
+    if (this.size || tale.heard) {
       const b = el('button', 'plain', 'Start the log again');
       b.addEventListener('click', () => {
         this.clear();
+        tale.clear();
         this.close();
         this.open();
       });
       foot.append(b);
     }
-    sheet.append(head, grid, foot);
+    sheet.append(head, story, grid, foot);
     this.box.replaceChildren(sheet);
     this.box.hidden = false;
     document.body.classList.add('logging');

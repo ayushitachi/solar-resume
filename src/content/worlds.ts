@@ -1,5 +1,6 @@
 // Every world, every place and every word on the page. Edit here; nothing else needs to change.
 // lat and lon put a place on its globe. "spots" are the landmarks you can fly between on the ground.
+// On a world with a chapter in tale.ts, what the locals say here is what they say once it is over.
 // "custom" is a real custom from the culture the world is named after. "folk" are invented locals; what they say about the work is true.
 // "at" is the landmark a local stands beside, counted from 0.
 
@@ -381,17 +382,19 @@ export const WORLDS: World[] = [
           {
             name: 'Sigrún',
             role: 'caravan leader',
-            says: 'A million dollars a month crossed this sand, and nobody could say where it went. Then the towers went up.',
+            says: 'There. That’s all four.',
           },
           {
             name: 'Björn',
+            at: 2,
             role: 'signal watcher',
-            says: 'See the light running through the sand? That is one click, on its way to Mixpanel.',
+            says: 'A crane pilot told me the lamps went out the same way on Shigoto.',
           },
           {
             name: 'Katla',
+            at: 1,
             role: 'stone keeper',
-            says: 'There was no path here at all. Ayush designed it from scratch.',
+            says: 'The Tuners raised these pillars, before the song stopped. You are the first since then to play it back.',
           },
         ],
         lead: 'The ads were running with no way to see what they did. I designed the tracking from scratch. Each pulse is a click on its way through it.',

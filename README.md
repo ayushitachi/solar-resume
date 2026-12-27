@@ -42,6 +42,7 @@ npm run format
 | `src/engine/shadows.ts`, `prints.ts`, `detail.ts`                               | Cast shadows, marks left in the sand, and fine surface patterns                             |
 | `src/engine/quality.ts`                                                         | How much to draw on this device                                                             |
 | `tools/sculpt/`                                                                 | Makes the models in `public/models/`                                                        |
+| `src/engine/tale.ts`                                                            | The story so far, and what a chapter is. `caravans.ts` is the first chapter, on Afrek       |
 | `src/engine/trailmap.ts`                                                        | The small round map in the corner                                                           |
 | `src/engine/models.ts`                                                          | Shapes that people, animals and houses are built from                                       |
 | `src/engine/powers.ts`                                                          | The visitor's powers, with `powerbar.ts` for the buttons and `spellsound.ts` for the sounds |
@@ -85,6 +86,12 @@ Every world is one open landscape, on both sides of the black hole, and each has
 Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around. E gets on and off where that is possible. A
 click on the ground goes there. On a phone, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
+
+## The story
+
+One mystery, the missing song, runs through the worlds. Its words are in `src/content/tale.ts`, with the rules they follow. A
+world with a chapter gives its `Realm` a `tale`, and has an entry in `CHAPTERS`. The log keeps the notes and clues. "Start the log
+again" also starts the story again. Afrek is the only chapter so far.
 
 ## Powers
 

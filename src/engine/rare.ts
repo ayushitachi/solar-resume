@@ -1,9 +1,12 @@
 // Rare events: a supernova, a whale and a lost signal. Each is built once, compiled with everything else,
 // and stays invisible, so it costs nothing until it happens.
 import * as THREE from 'three';
-import { EVENTS, SIGNALS, type EventName } from '../content/events';
+import { EVENTS, type EventName } from '../content/events';
+import { SIGNAL } from '../content/tale';
+import { STRINGS } from '../content/inside';
 import { NOISE } from './shaders';
 import type { Score } from './sound';
+import { tale } from './tale';
 import type { Shaded } from '../types';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -221,7 +224,7 @@ export class Rare {
     // ?event=whale brings one on at once, to show it to someone or to work on it.
     const asked = new URLSearchParams(location.search).get('event') as EventName | null;
     this.next = asked && NAMES.includes(asked) ? asked : null;
-    this.wait = this.next ? 2 : between(35, 75);
+    this.wait = this.next ? 2 : tale.heard ? between(35, 75) : 9;
     $('omenGo').addEventListener('click', () => this.tune());
     $('dial').addEventListener('input', () => this.drawSignal(true));
     $('signalClose').addEventListener('click', () => this.stop());
@@ -234,6 +237,7 @@ export class Rare {
 
   /** The one this visitor has gone longest without. */
   private choose(): EventName {
+    if (!tale.heard) return 'signal'; // it is where the story begins
     const pool = this.reduced ? (['signal'] as EventName[]) : NAMES,
       fresh = pool.filter((n) => !this.seen.includes(n));
     return fresh.length ? fresh[Math.floor(Math.random() * fresh.length)] : this.seen.find((n) => pool.includes(n))!;
@@ -275,7 +279,7 @@ export class Rare {
   stop() {
     this.now = null;
     this.tuner = null;
-    this.wait = between(90, 200);
+    this.wait = tale.heard ? between(90, 200) : 40;
     this.nova.visible = this.whale.visible = this.beacon.visible = false;
     $('omen').hidden = $('signal').hidden = true;
     document.body.classList.remove('omened', 'tuning');
@@ -331,9 +335,9 @@ export class Rare {
 
   // ---------------------------------------------------------------- tuning in
   private tune() {
-    const text = SIGNALS[Math.floor(Math.random() * SIGNALS.length)];
+    const text = tale.found.length ? SIGNAL.later : SIGNAL.first;
     this.tuner = { text, target: Math.round(between(18, 88)), held: 0, done: false, drawn: 0 };
-    $('omen').hidden = true;
+    $('omen').hidden = $('signalGo').hidden = true;
     $('signal').hidden = false;
     document.body.classList.add('tuning');
     $('signalNote').textContent = 'Turn the dial until the words come clear.';
@@ -356,7 +360,12 @@ export class Rare {
         u.done = true;
         $<HTMLInputElement>('dial').disabled = true;
         $('signalNote').textContent = 'Signal found.';
-        [62, 69, 74].forEach((n, i) => setTimeout(() => this.score.pluck(n, (i - 1) * 0.4, 0.7), i * 170));
+        tale.hear();
+        $('signalGo').hidden = tale.found.length > 0;
+        // The whole song, but only the notes that have been found are more than a whisper.
+        Object.entries(STRINGS).forEach(([key, { note }], i) =>
+          setTimeout(() => this.score.pluck(note, (i / 5) * 1.2 - 0.6, tale.found.includes(key) ? 0.8 : 0.1), i * 420),
+        );
       }
     }
     const NOISY = '#%&/=+*<>?~';

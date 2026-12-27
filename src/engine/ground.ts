@@ -252,6 +252,9 @@ void main(){
   vN = normalize(R * m); vP = position; vS = aB; vTint = aC; vW = at + R * q; gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.);
 }`;
 const THING_FRAG = /* glsl */ `
+#if THING == 3
+uniform float uLit[COUNT];
+#endif
 varying vec3 vN, vW, vP, vTint; varying vec4 vS;
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), c; float side = 1. - abs(dot(n, rd));
@@ -278,7 +281,7 @@ void main(){
   vec3 a = mix(vec3(.050, .040, .037), vec3(.190, .142, .110), d1.r * .6 + d3.r * .4) * (.75 + .5 * d2.g); a = mix(a, DUST * .8, clamp(smoothstep(7. + 6. * d3.r, 0., high2) * .75 + smoothstep(.66, .86, d1.r) * .3, 0., 1.)); a *= 1. - .6 * joint;
   float inner = smoothstep(.085, .05, abs(vP.x)), lit = max(dot(n, uSunDir), 0.) * shaded(vW, n, dist) * duneShade(vW.xz + n.xz * 1.5 - uSunDir.xz * 1.), open = mix(1., .25, inner) * mix(.45, 1., smoothstep(0., 5., high2)); lit = max(dot(n, uSunDir), 0.) * shaded(vW, n, dist) * (1. - inner);
   vec3 r = reflect(rd, n); c = a * (SUNC * lit + ambient(n) * open) + haze(normalize(vec3(r.x, abs(r.y) + .02, r.z))) * (.03 + .5 * pow(max(1. + dot(n, rd), 0.), 4.)) * open;
-  float climb = fract((high2 - uTime * 16.) / 58. - vS.w * .31), beat = pow(max(climb, 0.), 10.); vec3 beam = vTint * (.22 + 3.4 * beat); float core = step(abs(vP.x), .021); c = mix(c + beam * inner * .22, beam * 1.5, core);
+  float climb = fract((high2 - uTime * 16.) / 58. - vS.w * .31), beat = pow(max(climb, 0.), 10.); vec3 beam = vTint * (.22 + 3.4 * beat) * uLit[int(vS.w + .5)]; float core = step(abs(vP.x), .021); c = mix(c + beam * inner * .22, beam * 1.5, core);
 #else
   // A lighthouse: painted stone under a burning lamp.
   float y = vP.y + .5; c = mix(vec3(.75, .60, .54), vTint * .62, step(.5, fract(y * 2.5 + .1))) * (.10 + 1.5 * max(dot(n, uSunDir), 0.) + .28 * max(dot(n, normalize(vec3(-.3, .3, .9))), 0.)); c *= .85 + .15 * vnoise(vW * 2.);

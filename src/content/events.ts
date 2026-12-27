@@ -6,12 +6,3 @@ export const EVENTS: Record<EventName, string> = {
   whale: 'Something very old is passing through. Watch.',
   signal: 'A signal, very faint. Someone is out there.',
 };
-
-/** What a lost signal says once it is tuned in. All of it is true. */
-export const SIGNALS = [
-  'Moved a site with 100K+ daily users from Angular to Next.js.',
-  'Found a bug in the Mixpanel SDK, and told them about it.',
-  'Built 26K+ pages before anyone asked for them.',
-  'Cut video load time by 70%.',
-  'If you can read this, say hello: ayushc010@gmail.com',
-];

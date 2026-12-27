@@ -20,7 +20,9 @@ import { PowerBar } from './powerbar';
 import { SpellSound } from './spellsound';
 import { Ship, RATE } from './ship';
 import { Inside } from './inside';
-import { STORY } from '../content/inside';
+import { STORY, STRINGS } from '../content/inside';
+import { CHAPTERS, JOURNAL } from '../content/tale';
+import { tale, type Telling } from './tale';
 import { Jobs, within } from './jobs';
 import { Quality } from './quality';
 import { Pace } from './pace';
@@ -1313,6 +1315,7 @@ function standOn(w: Land, place: Place, spot = 0) {
   state.spot = spot;
   state.hover = null;
   const g = (surface.ground = groundFor(w));
+  if (g.realm.tale) g.realm.tale.filming = film.on;
   if (!g.baked) g.bake(renderer).forEach((slice) => slice());
   setPace(`ground ${w.key}`);
   surface.on = true;
@@ -1406,13 +1409,16 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
     lens.fade = 0;
     g.eye.copy(g.views[at].eye);
     g.aim.copy(g.views[at].aim);
-    openPanel(worldKey, placeKey);
+    if (tale.open(worldKey)) beginChapter(worldKey);
+    else openPanel(worldKey, placeKey);
     return;
   }
   dim(0, 2200);
   animate(surface, { drop: [1, 0], duration: 3400, ease: 'outQuart' });
   setTimeout(() => {
-    if (state.place === placeKey) openPanel(worldKey, placeKey);
+    if (state.place !== placeKey) return;
+    if (tale.open(worldKey)) beginChapter(worldKey);
+    else openPanel(worldKey, placeKey);
   }, 1300);
 }
 const dive = { k: 0, at: null as THREE.Vector4 | null, run: null as ReturnType<typeof animate> | null };
@@ -1497,6 +1503,40 @@ function arriveOnFoot(w: Land, place: Place, spot: number) {
   if (!still && !reduced) setTimeout(() => surface.on && say(g.realm.words[small ? 'touch' : 'keys'], 9000), 4200);
   if (!still) teach();
 }
+// ---------------------------------------------------------------- the story
+/** A few words in the middle of the screen, for the start and the end of a chapter. */
+let chapterTimer: Timer;
+function announce(title: string, line: string) {
+  const box = $('chapter');
+  box.replaceChildren(el('b', '', title), el('span', '', line));
+  box.classList.add('show');
+  clearTimeout(chapterTimer);
+  chapterTimer = setTimeout(() => box.classList.remove('show'), 5500);
+}
+/** The world comes first. The words about it wait behind their button. */
+function beginChapter(key: string) {
+  tuck();
+  announce(CHAPTERS[key].title, world(key).name);
+}
+const telling: Telling = {
+  get riding() {
+    return !!walker()?.riding;
+  },
+  near: () => say(CHAPTERS[state.mode].act, 9000),
+  nudge: () => say(CHAPTERS[state.mode].nudge[tale.step(state.mode)], 8000),
+  note: (note, force) => score.pluck(note, 0, force),
+  step() {
+    say('');
+    hush();
+    foot.heard = -1; // everyone has something new to say
+  },
+  done() {
+    announce(CHAPTERS[state.mode].done, JOURNAL.notes(tale.found.length, Object.keys(STRINGS).length));
+    score.voice(STRINGS[state.mode].note);
+    setTimeout(() => surface.on && say('Your log has what you found out, and what really happened here.', 9000), 7000);
+  },
+};
+
 /** Say once that there are powers. */
 function teach() {
   if (foot.taught) return;
@@ -1628,7 +1668,8 @@ function lookAround(w: Land, at: THREE.Vector3) {
   if (best !== foot.beside) {
     foot.beside = best;
     const card = $('find');
-    card.hidden = best < 0;
+    // What a landmark stands for is told once the visitor has found out what happened.
+    card.hidden = best < 0 || tale.open(w.key);
     if (best >= 0) {
       const spot = place.spots[best - offset(w, place)],
         fresh = foot.map!.find(best);
@@ -1663,6 +1704,7 @@ function onFoot(dt: number) {
   underfoot().live(state.elapsed + 20, dt);
   foot.map?.move(me.at, me.turn);
   if (me.roaming) lookAround(here().w, me.at);
+  underfoot().realm.tale?.play(still ? 0 : dt, me.at, telling);
 }
 $('foot').addEventListener('click', (e) => {
   const { id } = e.target as Element;
@@ -1715,6 +1757,15 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   if (!place) box.append(el('p', 'word', w.word));
   else if (place.title) box.append(el('p', 'word', place.name));
   box.append(el('p', 'lead', s.lead));
+  if (!place && tale.open(key)) {
+    const d = el('div', 'secret'),
+      { call, go: words, start } = CHAPTERS[key];
+    d.append(
+      el('p', '', call),
+      button('enter', words, () => land(key, start)),
+    );
+    box.append(d);
+  }
   if (s.stats)
     box.append(
       list(
@@ -2107,9 +2158,10 @@ function speak(i: number, asked?: boolean) {
     who = locals(w)[i],
     b = $('bubble');
   if (!who) return;
-  b.replaceChildren(el('p', 'name', `${who.name}, ${who.role}`), el('p', '', who.says));
+  const says = tale.says(w.key, who);
+  b.replaceChildren(el('p', 'name', `${who.name}, ${who.role}`), el('p', '', says));
   b.setAttribute('aria-live', asked ? 'polite' : 'off');
-  Object.assign(talk, { who: i, until: state.elapsed + (asked ? 5 : 3.5) + who.says.length * 0.055, w: 0 });
+  Object.assign(talk, { who: i, until: state.elapsed + (asked ? 5 : 3.5) + says.length * 0.055, w: 0 });
   talk.next = talk.until + 6;
 }
 function hush() {
@@ -2140,7 +2192,15 @@ function placeBubble() {
     if (talk.who >= 0) hush();
     return;
   }
-  if (talk.who < 0 && !underfoot().focus && state.elapsed > talk.next && chips.length && !still && !reduced) {
+  if (
+    talk.who < 0 &&
+    !underfoot().focus &&
+    state.elapsed > talk.next &&
+    chips.length &&
+    !still &&
+    !reduced &&
+    !tale.open(state.mode)
+  ) {
     // someone in view speaks up
     const left = narrow() ? 0 : innerWidth * 0.42,
       seen = people
@@ -3168,6 +3228,10 @@ const visitors = new Visitors({
 });
 const rare = new Rare(camera, score, glow([0.45, 0.9, 1], 9, 1), reduced);
 scene.add(visitors.points, rare.group);
+$('signalGo').addEventListener('click', () => {
+  rare.stop();
+  go('afrek');
+});
 
 // ---------------------------------------------------------------- through the black hole
 const farScene = new THREE.Scene();
@@ -3625,6 +3689,7 @@ if (still)
     enterHole,
     pluck,
     log,
+    tale,
     inner,
     held,
     go,

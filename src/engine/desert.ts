@@ -2,12 +2,13 @@
 // into the ground: a click running between towers, two paths that become one, and a crack nobody else had noticed.
 import * as THREE from 'three';
 import type { Folk } from '../types';
+import { Caravans } from './caravans';
 import { Crowd, type Resident } from './crowd';
 import type { Ground } from './ground';
 import type { Life } from './life';
 import { Act, type Cloth, Figures, Rig } from './figure';
 import { C } from './models';
-import { curve, type Layout, Realm, type Trail, type XZ } from './realm';
+import { curve, type Layout, Realm, smooth, type Trail, type XZ } from './realm';
 import { Worm } from './worm';
 
 const RIM = 430;
@@ -26,6 +27,13 @@ const SPOTS: [country: number, x: number, z: number, top: number][] = [
   [1, 27.5, -98, 34],
   [2, 0.5, -68, 40],
   [2, 27.5, -98, 34],
+];
+/** The side each caravan comes home from. */
+const LOST: XZ[] = [
+  { x: 0.95, z: -0.3 },
+  { x: -0.9, z: -0.44 },
+  { x: 0.2, z: 0.98 },
+  { x: 0.98, z: 0.2 },
 ];
 /** Tents and a fire: one in the middle of the world, and one for each country. */
 const CAMPS: XZ[] = [
@@ -94,13 +102,13 @@ float towers(vec3 w){
 /** What is drawn on it. */
 export const DESERT_FLOOR = /* glsl */ `
 #if BIOME == 3
-uniform vec4 uBody[8];
+uniform vec4 uBody[8]; uniform float uLit[COUNT], uRun;
 vec2 track(vec2 p, vec2 a, vec2 b){ vec2 d = b - a; float t = clamp(dot(p - a, d) / dot(d, d), 0., 1.); return vec2(length(p - a - d * t), t * length(d)); }
 vec3 tracks(vec3 c, vec2 p, float dist){
-  float d = 1e3, s = 0.; vec3 beam = vec3(.35, .85, 1.);
+  float d = 1e3, s = 0., on = uLit[3]; vec3 beam = vec3(.35, .85, 1.);
   if (distance(p, ${at2([18, -200])}) < 210.){
     float run = 0.; vec2 from = ${at2([FROM[0][0] - 14, FROM[0][1] + 6])};
-    for (int i = 0; i < 3; i++){ vec2 q = track(p, from, uSpots[i].xy); if (q.x < d){ d = q.x; s = run + q.y; } run += length(uSpots[i].xy - from); from = uSpots[i].xy; } // one path through every station
+    for (int i = 0; i < 3; i++){ vec2 q = track(p, from, uSpots[i].xy); if (q.x < d){ d = q.x; s = run + q.y; } run += length(uSpots[i].xy - from); from = uSpots[i].xy; } on = smoothstep(uRun + 1., uRun - 1., s); // one path through every station, as far as the light has come
   } else if (distance(p, ${at2([-221, 107])}) < 200.){
     vec2 m = (uSpots[3].xy + uSpots[4].xy) * .5 + vec2(0., 12.), o = ${at2(FROM[1])}, a = track(p, o + vec2(-46., 26.), m), b = track(p, o + vec2(64., 20.), m), e = track(p, m, m + vec2(6., -120.));
     d = a.x; s = a.y; if (b.x < d){ d = b.x; s = b.y; } if (e.x < d){ d = e.x; s = 78. + e.y; } // two paths become one
@@ -110,7 +118,7 @@ vec3 tracks(vec3 c, vec2 p, float dist){
   }
   if (d < 30.){ // light that travels just under the sand, brightest where the grains thin out over it
     float w = .11 + dist * .0012, f = fract((s - uTime * 15.) / 46.), pulse = pow(max(f, 0.), 14.) + pow(max(f, 0.), 4.) * .09; float g = texture2D(uDetail, p * .9).g, h = texture2D(uDetail, p * .21).r, core = exp(-d * d / (w * w)) * smoothstep(.22, .72, g * .5 + h * .5 + .12);
-    c += beam * (core * (pulse * 9. + .16) + exp(-d * 1.5) * pulse * .55 + exp(-d * .38) * pulse * .10); }
+    pulse *= on; core *= on; c += beam * (core * (pulse * 9. + .16) + exp(-d * 1.5) * pulse * .55 + exp(-d * .38) * pulse * .10); }
   vec2 mid = p - uBody[3].xy; if (dot(mid, mid) < 9000.){ float shade = 0.; for (int i = 0; i < 7; i++){ vec4 a = uBody[i], b = uBody[i + 1]; vec2 m = p - (a.xy + b.xy) * .5; if (dot(m, m) > 420.) continue; vec2 q = track(p, a.xy, b.xy); shade = max(shade, smoothstep(a.w * 1.7, a.w * .6, q.x) * smoothstep(-a.w * 1.2, 0., a.z)); }
     c *= 1. - .55 * shade; } // where the worm lies, less of the sky can be seen
   return c;
@@ -170,6 +178,8 @@ interface Traveller {
   way: Trail;
   long: number;
   size: number;
+  /** Where they come home from, once they can find the way. */
+  from: XZ;
   /** Someone on this animal's back. */
   rider?: number;
 }
@@ -182,6 +192,7 @@ export class Desert extends Realm {
     on: 'Ride the worm',
     off: 'Get off and walk',
   };
+  readonly tale: Caravans;
   private wild: Worm[] = [];
   private still: Figures[] = [];
   private lines: Traveller[] = [];
@@ -197,6 +208,7 @@ export class Desert extends Realm {
     const { spots } = this.plot,
       R = this.R;
     ground.uniforms.uBody = { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 9999, -99, 1)) };
+    this.tale = new Caravans(ground, LAND, spots);
     // The two over the crack burn like embers.
     ground.add(
       blades(),
@@ -295,6 +307,7 @@ export class Desert extends Realm {
     const looks = () => life.dress(ROBES, TRIMS) as Cloth,
       coats = () => ({ tint: C(life.pick(['#9a7650', '#b8966a', '#7a583a', '#c9ad84'])), trim: C(life.pick(TRIMS)) }),
       cast: Record<'camel' | 'pack' | 'drover' | 'rider', Cloth[]> = { camel: [], pack: [], drover: [], rider: [] },
+      rounds: Trail[] = [],
       line: (Omit<Traveller, 'troupe'> & { of: 'camel' | 'pack' | 'drover' })[] = [];
     [
       [0, 1],
@@ -323,6 +336,7 @@ export class Desert extends Realm {
         path = new THREE.SplineCurve([...round, round[0]]),
         long = path.getLength(),
         way = path.getSpacedPoints(Math.ceil(long / 2));
+      rounds.push(way);
       let behind = w * 40;
       for (let k = 0, n = life.n(9); k < n; k++) {
         const of = k % 4 === 0 ? 'drover' : k % 4 === 2 ? 'camel' : 'pack';
@@ -332,12 +346,14 @@ export class Desert extends Realm {
           behind,
           way,
           long,
+          from: LOST[w],
           size: of === 'drover' ? 2.35 + R() * 0.2 : 2.7 + R() * 0.35,
           rider: of === 'camel' ? cast.rider.push(looks()) - 1 : undefined,
         });
         behind += of === 'drover' ? 5 : 6.6;
       }
     });
+    this.tale.build(rounds);
     const troupes = {
       camel: new Figures(ground, LAND, 'camel', cast.camel, { rig: Rig.Beast, near: 34, defines: { DUSTY: '.7' } }),
       pack: new Figures(ground, LAND, 'pack', cast.pack, { rig: Rig.Beast, near: 34, defines: { DUSTY: '.7' } }),
@@ -391,12 +407,16 @@ export class Desert extends Realm {
     this.clock += dt;
     this.wild.forEach((w, i) => w.wander(dt, this.clock, i));
     super.update(dt, eye);
+    this.tale.update(dt);
     this.travel();
     for (const f of this.still) f.send();
   }
   /** Move the caravans along, and out of the way of the worm. */
   private travel() {
-    const { guest, room } = this.crowd;
+    const { guest, room } = this.crowd,
+      home = this.tale.filming ? 1 : this.tale.home,
+      away = (1 - home) ** 1.5,
+      seen = smooth(home, 0.02, 0.09);
     for (const t of this.lines) {
       const n = t.way.length - 1,
         at = ((((this.clock * 1.75 - t.behind) / t.long) % 1) + 1) % 1,
@@ -408,15 +428,23 @@ export class Desert extends Realm {
         f = k - i;
       let x = a.x + (b.x - a.x) * f,
         z = a.y + (b.y - a.y) * f;
-      const turn = Math.atan2((b.x - a.x) * (1 - f) + (c.x - b.x) * f, (b.y - a.y) * (1 - f) + (c.y - b.y) * f),
+      const pace = 9 * Math.sqrt(1 - home), // how fast they come in, against the pace of their rounds
+        turn = Math.atan2(
+          (b.x - a.x) * (1 - f) + (c.x - b.x) * f - t.from.x * pace,
+          (b.y - a.y) * (1 - f) + (c.y - b.y) * f - t.from.z * pace,
+        ),
         dx = x - guest.x,
         dz = z - guest.z,
         d = Math.hypot(dx, dz) || 1,
         push = room ? Math.max(0, room + 6 - d) ** 2 / (room + 6) : 0;
       x += (dx / d) * push;
       z += (dz / d) * push;
+      // Until the light is back they are lost, and then they walk in from far out.
+      const out = away * 170;
+      x += t.from.x * out;
+      z += t.from.z * out;
       const y = this.height(x, z);
-      t.troupe.set(t.i, x, y, z, turn, Act.Idle, t.size);
+      t.troupe.set(t.i, x, y, z, turn, Act.Idle, t.size * seen);
       if (t.rider !== undefined) {
         const step = t.troupe.step(t.i)[0] * Math.PI * 2;
         this.riders!.set(
@@ -426,7 +454,7 @@ export class Desert extends Realm {
           z,
           turn,
           Act.Astride,
-          2.25,
+          2.25 * seen,
           0,
         );
       }

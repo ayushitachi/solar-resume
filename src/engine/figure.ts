@@ -285,7 +285,7 @@ export class Figures {
       this.then = now;
     }
     const far = Math.hypot(x - l[p], z - l[p + 1]);
-    if (this.dt > 0 && far < 4) {
+    if (this.dt > 0 && far < 4 && size) {
       const want = far / this.dt / size,
         v = (l[p + 3] += (want - l[p + 3]) * Math.min(1, this.dt * 7)),
         bend = Math.atan2(Math.sin(turn - l[p + 2]), Math.cos(turn - l[p + 2])) / this.dt;

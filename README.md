@@ -87,9 +87,17 @@ Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around.
 click on the ground goes there. On a tablet, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
 
-## Powers
+## Powers (switched off)
 
-They work on every world, on foot and on a ride. The buttons are in the lower right corner.
+The powers are commented out, so nobody can use or see them. Everything needed to bring them back is still here:
+
+1. Search `src` and `index.html` for `POWERS OFF` and uncomment what is there.
+2. Take out what stands in for them: `loose` and `scatter` in `ground.ts`, the call to `scatter`, and the plain `return` for a
+   right click in `main.ts`.
+
+`powers.ts`, `powerbar.ts`, `spellsound.ts` and `magic.ts` are whole, but nothing loads them, so they are not in the built site.
+
+When they are on, they work on every world, on foot and on a ride. The buttons are in the lower right corner.
 
 | Power | Key                        | What it does                                                          |
 | ----- | -------------------------- | --------------------------------------------------------------------- |

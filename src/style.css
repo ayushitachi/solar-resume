@@ -1709,6 +1709,7 @@ body:has(#foot:not([hidden])) #toast {
   bottom: 172px;
 }
 /* what the visitor can do besides walk */
+/* POWERS OFF
 #powers {
   position: fixed;
   z-index: 4;
@@ -1778,7 +1779,9 @@ body:has(#foot:not([hidden])) #toast {
 #powers .held kbd {
   color: inherit;
 }
+*/
 /* a shade that drains away until the power can be used again */
+/* POWERS OFF
 #powers button::after {
   content: '';
   position: absolute;
@@ -1791,6 +1794,7 @@ body:has(#foot:not([hidden])) #toast {
 #powers .resting {
   color: var(--soft);
 }
+*/
 #find {
   position: fixed;
   z-index: 3;
@@ -1972,6 +1976,7 @@ body:not(.roaming) #find,
     scale: 0.8;
   }
   /* under the right thumb, with the slash biggest and nearest */
+  /* POWERS OFF
   #powers {
     right: max(10px, env(safe-area-inset-right));
     bottom: calc(env(safe-area-inset-bottom) + 76px);
@@ -1998,6 +2003,7 @@ body:not(.roaming) #find,
   #powers kbd {
     display: none;
   }
+  */
   /* the thumb needs the lower left, so what is found goes at the top */
   #find {
     left: 12px;

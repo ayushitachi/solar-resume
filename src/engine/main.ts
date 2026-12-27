@@ -24,6 +24,7 @@ import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
 import { Quality } from './quality';
 import { Pace } from './pace';
+import { Metronome } from './tempo';
 import { fetchModels } from './figure';
 import { LOOKS } from './looks';
 import { voyageLog as log } from './log';
@@ -3416,6 +3417,7 @@ function resize() {
 addEventListener('resize', () => {
   if (!still) pace.reset(quality.ratio);
   resize();
+  blank = true;
 });
 
 const m4 = new THREE.Matrix4(),
@@ -3558,12 +3560,36 @@ function lighten() {
 }
 
 let last = 0,
-  resized = false;
+  resized = false,
+  blank = false; // a new size clears the canvas, so it needs a picture even when nobody is here
+const metronome = new Metronome();
+/** Words are open, and nobody is walking or flying behind them. */
+const reading = () =>
+  (!$('panel').hidden || !!document.querySelector('#log:not([hidden]), dialog[open]')) &&
+  state.mode !== 'ship' &&
+  !(walker() && !foot.reading);
+/** Something is under way that would show if it stopped or slowed down. */
+const moving = () =>
+  film.on || inner.on || past.on || flight.on || surface.busy || surface.drop > 0.001 || dive.k > 0 || plunge.k > 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
+  if (document.hidden || document.body.classList.contains('reading')) {
+    last = now;
+    return pace.rest();
+  }
+  const tempo = metronome.now(reading(), moving());
+  if (!blank && !metronome.due(tempo, now - last)) {
+    if (tempo === 'away') last = now;
+    if (tempo !== 'full') pace.rest();
+    if (jobs.busy) {
+      jobs.tick(); // what is being got ready doesn't have to wait for the next picture
+      pace.rest();
+    }
+    return;
+  }
   const raw = (now - last) / 1000;
   last = now;
-  if (document.hidden || document.body.classList.contains('reading')) return pace.rest();
+  blank = false;
   if (film.on) runVoyage(Math.min(raw, 1)); // by the clock, so it stays with the music
   if (resized) {
     resized = false;
@@ -3574,6 +3600,8 @@ function loop(now: number) {
   if (jobs.busy) {
     jobs.tick();
     pace.rest(); // the extra work is ours, not the scene's
+  } else if (tempo === 'calm') {
+    pace.rest(); // these frames are slow on purpose
   } else if (pace.frame(raw)) resized = true;
   else if (pace.strained) lighten();
 }

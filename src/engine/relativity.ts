@@ -10,31 +10,35 @@ const NONE = new THREE.Vector3();
 
 /**
  * For the sky shader. Turns the direction a star is seen in into the direction it is really in, and gives back how much its
- * light is shifted: above 1 is bluer, below 1 is redder.
+ * light is shifted: above 1 is bluer, below 1 is redder. uRush points the way the visitor moves, and its length is their
+ * rapidity. Written with half angles, the sums stay exact however close to the speed of light they get.
  */
 export const ABERRATION = /* glsl */ `
-uniform vec3 uBeta;
+uniform vec3 uRush;
 float unbend(inout vec3 d){
-  float b2 = dot(uBeta, uBeta); if (b2 < 1e-5) return 1.;
-  float b = sqrt(b2), slow = sqrt(1. - b2), c = dot(d, uBeta) / b, shift = slow / (1. - b * c); vec3 n = uBeta / b;
-  d = normalize((d - n * c) * slow + n * (c - b)); return shift;
+  float r = length(uRush); if (r < .003) return 1.;
+  vec3 n = uRush / r, off = d - n; float e = exp(r), far = min(dot(off, off) * .25, 1.), a = (1. - far) / e, b = far * e, shift = 1. / (a + b);
+  d = normalize((d - n * (1. - 2. * far)) + n * (a - b)); return shift;
 }
 vec3 shifted(vec3 c, float shift){
   if (shift == 1.) return c;
   float l = clamp(log2(shift), -2.6, 2.6);
-  return c * exp2(l * (l > 0. ? vec3(.30, .72, 1.25) : vec3(.22, 1.05, 1.95)));
+  // Past what the colours can show, light from ahead goes on getting brighter, and light from behind goes out.
+  return c * exp2(l * (l > 0. ? vec3(.30, .72, 1.25) : vec3(.22, 1.05, 1.95))) * clamp(shift / 6., 1., 40.) * min(1., shift * shift * 38.);
 }
 `;
 
 export class Relativity {
-  /** Which way the visitor is moving, and at what share of the speed of light. Shared with the sky. */
-  readonly beta = { value: new THREE.Vector3() };
+  /** Which way the visitor is moving, as long as their rapidity. Shared with the sky. */
+  readonly rush = { value: new THREE.Vector3() };
+  /** The same way, as long as their share of the speed of light. */
+  private beta = new THREE.Vector3();
   /** From 0, standing still, to nearly 1. */
   share = 0;
 
   /** Pass the ship's velocity, or nothing when nobody is flying. */
   update(velocity: THREE.Vector3 | null, dt: number) {
-    const { value } = this.beta;
+    const value = this.beta;
     if (!velocity && !this.share) return;
     const to = velocity ? velocity.clone().divideScalar(LIGHT).clampLength(0, MOST) : NONE;
     value.lerp(to, dt ? 1 - Math.exp(-dt * 6) : 1);
@@ -43,6 +47,13 @@ export class Relativity {
       value.set(0, 0, 0);
       this.share = 0;
     }
+    this.rush.value.copy(value).multiplyScalar(this.share ? Math.atanh(this.share) / this.share : 1);
+  }
+  /** Move exactly this fast, for a trip that sets its own speed. */
+  set(way: THREE.Vector3, rapidity: number) {
+    this.share = Math.tanh(rapidity);
+    this.beta.copy(way).multiplyScalar(this.share);
+    this.rush.value.copy(way).multiplyScalar(rapidity);
   }
   /** How many seconds pass for everyone else during one of the pilot's. */
   get stretch() {
@@ -51,7 +62,7 @@ export class Relativity {
   /** Colour the light of something, seen from `eye`, by how fast we approach it. It matches shifted() in the sky. */
   colour(light: THREE.Vector3, at: THREE.Vector3, eye: THREE.Vector3) {
     if (this.share < 0.004) return;
-    const c = at.clone().sub(eye).normalize().dot(this.beta.value),
+    const c = at.clone().sub(eye).normalize().dot(this.beta),
       // Worlds are drawn where they really are, so that they can be steered by. This is the shift for that direction.
       l = THREE.MathUtils.clamp(Math.log2(this.stretch * (1 + c)), -2.6, 2.6),
       [r, g, b] = l > 0 ? [0.3, 0.72, 1.25] : [0.22, 1.05, 1.95];

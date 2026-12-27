@@ -36,6 +36,7 @@ import { Ship, RATE } from './ship';
 import { Relativity } from './relativity';
 import { Dilation } from './dilation';
 import { Drift } from './drift';
+import { LightRun, elapsed } from './lightrun';
 import { Inside } from './inside';
 import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
@@ -367,10 +368,6 @@ function loadPicture(name: string, ext = 'webp') {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.anisotropy = 8;
-    if (name === 'sky') {
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
-    }
     tex[name] = t;
   });
 }
@@ -404,7 +401,7 @@ const relativity = new Relativity(),
   dilation = new Dilation(),
   aged = { value: 0 };
 const skyU = {
-  uBeta: relativity.beta,
+  uRush: relativity.rush,
   uSkyTint: { value: skyTint },
   uSky: { value: tex.sky },
   uSkyRot: { value: skyRot },
@@ -1048,6 +1045,7 @@ const HOLE_BASE = Math.atan2(HOLE.at.x, HOLE.at.z); // looks at the hole with ou
 /** Where the camera wants to be for a place, given how far the visitor has turned and zoomed. */
 function view(mode: string) {
   if (mode === 'ship') return ship.chase(0, narrow());
+  if (mode === 'light') return light.view(rig.yaw, rig.pitch, narrow());
   const stray = lost.at(mode);
   if (stray?.key === 'hima') return insideIce(stray);
   const tall = innerWidth / innerHeight < 0.9;
@@ -1328,6 +1326,7 @@ let panelTimer: Timer;
 /** Go to the whole system ('overview'), or to a world. */
 async function go(key: string, opts: Trip = {}): Promise<void> {
   if (film.on) return endVoyage(key);
+  if (light.on) return leaveLight();
   if (drift.on) {
     leaveDrift();
     if (key === 'overview') return;
@@ -2678,7 +2677,7 @@ canvas.addEventListener(
 );
 /** The place under the pointer, even while it is moving. */
 function pick(x: number, y: number) {
-  if (surface.on || film.on || inner.on || drift.on || state.mode === 'intro' || state.mode === 'ship') return null;
+  if (surface.on || film.on || inner.on || drift.on || ['intro', 'ship', 'light'].includes(state.mode)) return null;
   let best: string | null = null,
     score = 1;
   for (const t of tags) {
@@ -2708,9 +2707,15 @@ addEventListener('keydown', (e) => {
   }
   if (inner.on && e.key >= '1' && e.key <= '6') return pluck(insides().keys[+e.key - 1]);
   if (e.key.toLowerCase() === 'f' && !e.repeat && canScan()) return scan();
+  if (light.on) {
+    if (e.key === 'Escape') void leaveLight();
+    else if (e.key.toLowerCase() === 'c') light.lookBack = true;
+    return;
+  }
   if (state.mode === 'ship') {
     const k = e.key.toLowerCase();
     if (k === 'escape') return go('overview');
+    if (k === 'x' && !e.repeat) return startLight();
     if ((k === 'l' || k === 'enter') && !$('shipLand').hidden && !on('button')) return $('shipLand').click();
     if (KEYS[k] || (k === ' ' && !on('button, a'))) {
       e.preventDefault();
@@ -2749,8 +2754,12 @@ addEventListener('keyup', (e) => {
   // POWERS OFF: if (walker()) bar.key(e.key, false);
 });
 addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
+addEventListener('keyup', (e) => {
+  if (e.key.toLowerCase() === 'c') light.lookBack = false;
+});
 addEventListener('blur', () => {
   held.clear();
+  light.lookBack = false;
   walker()?.halt();
   // POWERS OFF: if (walker()) underfoot().powers.halt();
 });
@@ -2939,6 +2948,7 @@ function flyShip(dt: number) {
     const pull = $('shipPull'),
       { plain, boost } = ship.thrust;
     pull.hidden = ship.weight < 0.6;
+    $('shipLightspeed').hidden = !pull.hidden; // no room for it beside the clocks
     pull.classList.toggle('danger', ship.weight > plain);
     pull.textContent = `The black hole pulls with ${ship.weight.toFixed(1)}. ${
       ship.weight > boost
@@ -3347,6 +3357,104 @@ $('startDrift').addEventListener('click', startDrift);
 function pullShip(e: PointerEvent) {
   const to = onPlane(e);
   if (to) drift.drag(to);
+}
+
+// ---------------------------------------------------------------- the trip at the speed of light
+const light = new LightRun({ system: scene, sky, hull: ship.mesh, glow, relativity, score, reduced, small });
+async function startLight() {
+  if (light.on || surface.busy || flight.on || realm.far || !['overview', 'ship'].includes(state.mode)) return;
+  surface.busy = true;
+  cancelAim();
+  say('');
+  if (drift.on) leaveDrift();
+  if (state.paused) $('pause').click();
+  // Its shaders are built while the window is dark, so that nothing halts on the way.
+  const built = still ? null : within(8000, renderer.compileAsync(light.scene, camera));
+  if (!reduced && !still) await dim(1, 700, '#000');
+  await built;
+  if (state.mode === 'ship') leaveShip();
+  ship.docked = null;
+  light.open(
+    ['shigoto', 'taito', 'korero'].map((k) => ({ pos: byKey[k].pos, radius: byKey[k].radius, ringed: k === 'korero' })),
+    [HOLE.at, V(112, 8, -258)], // the second is where the gate to the other system stands
+  );
+  markNav('');
+  setMode('light');
+  cutTo('light');
+  $('lightLeave').focus({ preventScroll: true });
+  surface.busy = false;
+  if (reduced || still) lens.fade = 0;
+  else void dim(0, 1200);
+}
+/** Home again, beside a world that has aged by as long as the trip took there. */
+async function leaveLight() {
+  if (!light.on || surface.busy) return;
+  surface.busy = true;
+  const { home, mine } = light,
+    { shigoto } = byKey,
+    whole = light.veil >= 1;
+  if (!whole && !reduced && !still) await dim(1, 600, '#000');
+  light.close();
+  scenePass.scene = scene;
+  setPace('space');
+  dilation.aged += home / (365.25 * 86400);
+  // On its day side, where the ice shows.
+  const out = shigoto.pos.clone().normalize();
+  ship.launch(shigoto);
+  ship.pos.copy(shigoto.pos).addScaledVector(out, -shigoto.radius * 3.1);
+  ship.pos.addScaledVector(V(out.z, 0.3, -out.x), shigoto.radius * 1.9);
+  ship.face(shigoto.pos.clone().sub(ship.pos));
+  takeHelm();
+  setMode('ship');
+  cutTo('ship');
+  surface.busy = false;
+  if (still) lens.fade = 0;
+  else void dim(0, whole ? 2200 : 900);
+  say(
+    home > 1.5 * 365.25 * 86400
+      ? `Home again. You were gone for ${Math.round(mine)} seconds, and ${elapsed(home)} went by here. Look how the worlds have changed.`
+      : `Home again. You were gone for ${Math.round(mine)} seconds, and ${home < 3600 ? `${Math.round(home)} seconds` : elapsed(home)} went by here.`,
+    12000,
+  );
+}
+/** One frame of the trip. */
+function runLight(dt: number) {
+  const over = light.update(dt);
+  if (!pointers.size) {
+    // The view drifts back to the way ahead once it is let go.
+    rig.gy *= Math.exp(-dt * 0.9);
+    rig.gp *= Math.exp(-dt * 0.9);
+  }
+  if (!light.near && scenePass.scene !== light.scene) {
+    scenePass.scene = light.scene;
+    setPace('light');
+  }
+  if (light.veil > 0 && !surface.busy) {
+    lens.color.setRGB(0.93, 0.87, 0.78);
+    lens.fade = light.veil;
+  }
+  if (over) void leaveLight();
+}
+for (const id of ['startLight', 'shipLightspeed']) $(id).addEventListener('click', () => startLight());
+$('lightLeave').addEventListener('click', () => leaveLight());
+{
+  const b = $('lightBack'),
+    look = (on: boolean) => () => {
+      light.lookBack = on;
+    };
+  b.addEventListener('pointerdown', (e) => {
+    b.setPointerCapture(e.pointerId);
+    light.lookBack = true;
+  });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) b.addEventListener(end, look(false));
+  b.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      light.lookBack = true;
+    }
+  });
+  b.addEventListener('keyup', look(false));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 // ---------------------------------------------------------------- rare events
@@ -3789,9 +3897,11 @@ function simulate(dt: number) {
   let step =
     state.paused || state.mode === 'intro'
       ? 0
-      : state.mode === 'ship'
-        ? dt * RATE * dilation.rate
-        : dt * state.speed * state.focus;
+      : light.on
+        ? 0 // the ship is so fast that the planets seem to stand still
+        : state.mode === 'ship'
+          ? dt * RATE * dilation.rate
+          : dt * state.speed * state.focus;
   if (drift.on) {
     step = drift.step(dt);
     if (step > 0) gravity.advance(step);
@@ -3856,16 +3966,17 @@ function simulate(dt: number) {
     field.update(dt, state.aiming, still || reduced);
   }
   // From far away the camera adds a little fill light, so planets on the near side still read.
-  U.uFill.value = roaming()
-    ? 0.35
-    : wide()
-      ? smooth(camera.position.distanceTo(V()), 30, 140)
-      : U.uFill.value * Math.exp(-dt * 2);
+  U.uFill.value =
+    roaming() || light.on
+      ? 0.35
+      : wide()
+        ? smooth(camera.position.distanceTo(V()), 30, 140)
+        : U.uFill.value * Math.exp(-dt * 2);
   U.uPower.value = Math.min(1.5, 0.12 + 0.88 * gravity.sun);
   tint(gravity.sun, U.uTint.value);
   if (realm.far) U.uLight.value.copy(FAR_LIGHT);
   else tint(gravity.sun, U.uLight.value, 0.7).multiply(DAYLIGHT);
-  relativity.update(state.mode === 'ship' && !reduced ? ship.vel : null, dt);
+  if (!light.on) relativity.update(state.mode === 'ship' && !reduced ? ship.vel : null, dt);
   for (const p of gravity.planets) {
     p.u.uLight.value.copy(U.uLight.value);
     relativity.colour(p.u.uLight.value, p.pos, camera.position);
@@ -3877,7 +3988,8 @@ function simulate(dt: number) {
 function frame(dt: number) {
   state.elapsed += dt;
   U.uTime.value = state.elapsed + 40;
-  simulate(dt);
+  if (light.on) runLight(dt);
+  if (!light.on || light.near) simulate(dt);
   if (state.mode === 'ship') flyShip(dt);
   moveCamera(dt);
   rare.update(dt, canRead() && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden])'));
@@ -3951,7 +4063,15 @@ const reading = () =>
   !(walker() && !foot.reading);
 /** Something is under way that would show if it stopped or slowed down. */
 const moving = () =>
-  film.on || inner.on || drift.on || flight.on || surface.busy || surface.drop > 0.001 || dive.k > 0 || plunge.k > 0;
+  film.on ||
+  inner.on ||
+  drift.on ||
+  light.on ||
+  flight.on ||
+  surface.busy ||
+  surface.drop > 0.001 ||
+  dive.k > 0 ||
+  plunge.k > 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
   if (document.hidden || document.body.classList.contains('reading')) {
@@ -4034,6 +4154,9 @@ if (still)
     dilation,
     relativity,
     drift,
+    light,
+    startLight,
+    leaveLight,
     startDrift,
     startVoyage,
     runVoyage,

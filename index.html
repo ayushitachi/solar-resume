@@ -104,6 +104,7 @@
       </div>
       <p id="shipPull" hidden></p>
       <button class="enter" id="shipLand" hidden></button>
+      <button class="plain" id="shipLightspeed">Go to 100% of light speed (X)</button>
       <button class="plain" id="shipScan">Scan for lost places (F)</button>
       <div class="acts">
         <button class="hold" id="shipBrake">Brake</button><button class="hold" id="shipBoost">Boost</button
@@ -145,6 +146,7 @@
       <div class="acts more">
         <button id="startVoyage" class="plain">One-minute voyage</button
         ><button id="startShip" class="plain">Fly your own ship</button
+        ><button id="startLight" class="plain">Travel at the speed of light</button
         ><button id="scan" class="plain">Scan for lost places</button
         ><button id="startDrift" class="plain">Orbit challenge</button
         ><button id="detail" class="plain">Detail: auto</button>
@@ -170,6 +172,38 @@
         ><button class="plain" id="driftAgain" hidden>Try again</button
         ><button class="plain" id="driftHelp">Show me one that works</button
         ><button class="plain" id="driftLeave">Leave</button>
+      </div>
+    </section>
+
+    <section id="light" class="stage" aria-label="A trip at the speed of light" hidden>
+      <div class="era" aria-live="polite">
+        <p id="lightTruth"></p>
+        <h2 id="lightTitle"></h2>
+        <p id="lightText"></p>
+      </div>
+      <div class="gauges">
+        <dl>
+          <div class="speed">
+            <dt>Share of light speed</dt>
+            <dd id="lightSpeed"></dd>
+          </div>
+          <div>
+            <dt>Your clock</dt>
+            <dd id="lightMine"></dd>
+          </div>
+          <div>
+            <dt>Time at home</dt>
+            <dd id="lightHome"></dd>
+          </div>
+          <div>
+            <dt>To the middle of the galaxy</dt>
+            <dd id="lightFar"></dd>
+          </div>
+        </dl>
+        <div class="acts">
+          <button class="plain" id="lightBack">Hold to look back (C)</button
+          ><button class="plain" id="lightLeave">Go home</button>
+        </div>
       </div>
     </section>
 

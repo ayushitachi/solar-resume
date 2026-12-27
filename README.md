@@ -93,13 +93,16 @@ still go straight to it.
 
 ## Stories
 
-A landmark can carry a `story` in `src/content/worlds.ts`. Srishti's seven have one. A story has a `tale`, which belongs to the
+A landmark can carry a `story` in `src/content/worlds.ts` or `beyond.ts`. Nearly every
+landmark has one. A story has a `tale`, which belongs to the
 world, then the `work` it stands for, and four `steps` that show how it fits together. The people in a tale are invented.
 Everything in `work` and `steps` is true, so check it against the code when either one changes.
 
-The steps are also painted on a sail beside the landmark, and a light runs along them. `src/engine/chart.ts` paints any four
-steps, but each world has to say where its charts stand, as `sea.ts` does. A local with no line of their own keeps a story:
-talking to them opens it.
+The steps are also painted on a chart beside the landmark, and a light runs along them. `src/engine/chart.ts` paints any four
+steps. A world says in `held` how its charts are held up: on posts, on a raft, or under balloons, lanterns or glass floats.
+`hoist` in `realm.ts` then finds a clear spot for each one, to the right of where a visitor stops.
+
+The locals who are named have no lines of their own. Each stands beside a landmark and keeps its story: talking to them opens it.
 
 ## Powers (switched off)
 

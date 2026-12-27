@@ -140,7 +140,7 @@ const ROBES = ['#c9c6be', '#a7a59e', '#8b8e96', '#d6d0c2', '#6a6d75', '#b9a98c']
   TRIMS = ['#b5532a', '#3a3d45', '#c29033', '#dcd8ce', '#7c2f24'];
 
 export class Reel extends Realm {
-  protected override raised = 9;
+  protected override raised = 15;
   readonly words = {
     found: 'screens',
     touch: 'Drag on the left to steer the dragon, and on the right to look around. Push further to fly faster.',

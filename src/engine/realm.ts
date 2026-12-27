@@ -187,6 +187,8 @@ export abstract class Realm {
   hoist() {
     const { charts, solids, ride } = this;
     if (!charts) return;
+    // Whoever flies looks over the trees.
+    const things = ride?.flies ? this.bounds : solids;
     const back = ride?.back ?? 7.4,
       ahead = 10 + back * 0.42,
       size = (back + ahead) / 44, // so that it looks as big from every ride
@@ -205,13 +207,13 @@ export abstract class Realm {
           const far = ahead + on * size,
             side = 11.5 * size + off * size * 1.5,
             p = at(far, side),
-            crowded = solids.inside(p.x, p.z, half) ? 40 : 0;
+            crowded = things.inside(p.x, p.z, half) ? 40 : 0;
           // Whatever stands between the visitor and the chart hides a part of it.
           let hidden = 0;
           for (const across of [-0.7, 0, 0.7])
             for (let t = 0.12; t < 0.95; t += 0.06) {
               const q = at(far * t, (side + across * half) * t);
-              if (solids.inside(q.x, q.z, 0.2)) {
+              if (things.inside(q.x, q.z, 0.2)) {
                 hidden += 9;
                 break;
               }

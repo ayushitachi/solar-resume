@@ -126,6 +126,7 @@ const HOUSES = [
   { x: -176, z: 26, turn: 0.4 },
 ];
 const ARCH = { from: { x: 181, z: -88 }, to: { x: 217, z: -105 }, high: 29, thick: 6.4 };
+const ARCH_WAY = Math.atan2(ARCH.from.z - ARCH.to.z, ARCH.to.x - ARCH.from.x);
 
 export function vale(): Layout {
   const v2 = (x: number, z: number) => new THREE.Vector2(x, z),
@@ -161,6 +162,7 @@ export class Valley extends Realm {
     off: 'Land and walk',
     no: 'There is only water below. Try a little further on.',
   };
+  protected override held = 'lanterns' as const;
   private stands: Stand[] = [];
   private grass: THREE.Mesh;
   private plan: THREE.DataTexture;
@@ -543,6 +545,24 @@ export class Valley extends Realm {
   }
 
   // ---------------------------------------------------------------- getting about
+  /** In front of an island, where no other island is in the way or right behind the visitor. */
+  override stop(landmark: number): XZ {
+    const s = this.plot.spots[landmark],
+      // The arch is seen from where ships pass under it.
+      way = landmark === WEST.length + 2 ? ARCH_WAY : Math.atan2(-s.x, -s.z) + 0.12,
+      { stop, back } = this.ride!,
+      at = (a: number, far: number) => ({ x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far });
+    for (let turn = 0; turn < 3; turn += 0.1)
+      for (const a of [way + turn, way - turn])
+        if (
+          [0.6, 0.8, 1, 1 + back / stop].every((k) => {
+            const p = at(a, stop * k);
+            return !this.bounds.inside(p.x, p.z, 5);
+          })
+        )
+          return at(a, stop);
+    return super.stop(landmark);
+  }
   private bridge(x: number, z: number) {
     const b = BRIDGES.find((q) => Math.abs(q - z) < 1.9);
     if (b === undefined) return -1;
@@ -670,6 +690,7 @@ export class Valley extends Realm {
       rush: 42,
       beat: 0.8,
       glide: 0.7,
+      hover: 0.15, // paper on the wind, and a chart to read behind it
       back: 16.5,
       reach: 40,
       stop: 46,
@@ -694,6 +715,7 @@ export class Valley extends Realm {
     this.grass.visible = eye.y - this.height(eye.x, eye.z) < 16;
   }
   override dispose() {
+    super.dispose();
     this.plan.dispose();
   }
 

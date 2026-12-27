@@ -49,19 +49,21 @@ export const WORLDS: World[] = [
             name: 'Ren',
             at: 1,
             role: 'island keeper',
-            says: 'This used to be one enormous rock. Now Blogs, Drugs and Landing each float on their own, and still fly in step.',
           },
           {
             name: 'Hana',
             at: 0,
             role: 'gardener',
-            says: 'We moved the whole garden from Angular to Next.js, with 100K+ people walking through it every day.',
           },
           {
             name: 'Sora',
             at: 2,
             role: 'guide',
-            says: 'Five falls, five ways in: B2B, Pass, Regular, Partial and Drug Partner. I just point people to the right one.',
+          },
+          {
+            name: 'Kaede',
+            at: 4,
+            role: 'blossom keeper',
           },
         ],
         lead: 'Software Development Engineer, September 2024 to now.',
@@ -73,26 +75,86 @@ export const WORLDS: World[] = [
           {
             name: 'The big move',
             text: 'Moved the site from Angular to Next.js while 100K+ people used it every day.',
+            story: {
+              tale: 'This island used to lie beyond the mountain. People had their gardens on it, and nobody could leave one for even a day. So it was carried here through the air with everyone still at home. Hana remembers watering the plum trees on each morning of the journey, and looking up now and then to see that the mountain had moved a little. The tea never spilled.',
+              work: 'I led the move of PocketPills from Angular to Next.js. More than 100,000 people use the site every day, so there was never a quiet moment to do it in. It was also the time to ask how each kind of page should reach people. The 26,000 and more drug pages never have to be worked out while someone waits, so they are built ahead. Blogs are drawn on the server, and landing pages do some of each. The look of a page can stay the same while everything under it changes.',
+              steps: [
+                ['Angular', 'Where the site lived.'],
+                ['100K+ a day', 'All of them still using it.'],
+                ['Each page type', 'Built ahead, on request, or both.'],
+                ['Next.js', 'Where it lives now.'],
+              ],
+            },
           },
           {
             name: 'Micro frontends',
             text: 'Split Blogs, Drugs and Landing into separate apps with Module Federation and Turborepo.',
+            story: {
+              tale: 'Ren keeps three islands, and can tell you about the time when they were one great rock. If somebody mended a roof, the whole rock heard the hammer. Then it was cut in three. Each island has its own weather now, and its own people to mend things. They still fly in step, and from the shore you would never guess that they aren’t one.',
+              work: 'When a front end is one big app, every release carries all of it. I split the PocketPills site into three: Blogs, Drugs and Landing. A change to an article no longer has to rebuild the drug pages. Module Federation is what lets them fly in step. One app can publish a part of itself, and another can load that part while the page is running, instead of keeping a copy. Turborepo holds all three in one repository and knows which depends on what, so it builds only what has changed.',
+              steps: [
+                ['One big app', 'Every release carries it all.'],
+                ['Three apps', 'Blogs, Drugs and Landing.'],
+                ['Shared parts', 'Loaded while the page runs.'],
+                ['One site', 'That is all a visitor sees.'],
+              ],
+            },
           },
           {
             name: 'Sign-up hall',
             text: 'Built a sign-up system with five flows: B2B in four variations, Pass, Regular, Partial and Drug Partner.',
+            story: {
+              tale: 'Five streams come over the edge here, and Sora stands where you can see them all. Each one rises somewhere else and has its own idea of the way down. Visitors ask Sora which is the right one. Sora points at the lake below, where you can’t tell the five apart any more, and says that it depends on where you were standing when you got thirsty.',
+              work: 'I own the sign-up system at PocketPills. It has five flows: B2B, which comes in four variations, and then Pass, Regular, Partial and Drug Partner. People come for different reasons, so they can’t all be asked the same things in the same order. But every flow has to end at the same place, with one account. That is why sign-up and account merging belong together. Someone who comes down a second stream is still the same person, and should find what they left the first time.',
+              steps: [
+                ['Who is it?', 'One of five kinds of visitor.'],
+                ['Their own flow', 'B2B alone has four variations.'],
+                ['Known already?', 'Then the accounts are merged.'],
+                ['One account', 'Whichever stream it was.'],
+              ],
+            },
           },
           {
             name: 'Design system',
             text: 'Built the 12-column design system and UI library, with a config-driven UI on top.',
+            story: {
+              tale: 'Nobody carved these columns. The rock cooled, and it cooled into twelve. Carpenters fly up from the valley to measure against them, because a door that fits here will fit any house below. The oldest of them say the columns saved the valley more arguments than any judge. Before you ask how wide a thing should be, you go up and look.',
+              work: 'I created the design system that all PocketPills projects use. It starts with a grid of 12 columns. Twelve is a good number, because it divides into halves, thirds, quarters and sixths, and they all share the same lines. On the grid sits a UI library, so a part is made once and used everywhere. On top of that I built a config-driven UI. A page is written down as data, which says what parts it has and in what order, and the site draws it from that. A new page needs no change to the code.',
+              steps: [
+                ['12 columns', 'Halves, thirds and quarters line up.'],
+                ['UI library', 'Each part is made once.'],
+                ['A config', 'A page, written down as data.'],
+                ['A new page', 'With no change to the code.'],
+              ],
+            },
           },
           {
             name: 'Launch pages',
             text: 'Built animated GSAP landing pages for the Novo Nordisk (Ozempic) partnership.',
+            story: {
+              tale: 'In other valleys the cherry trees flower for one week, and people take the day off to see it. On this island it is always that week. Kaede looks after the trees, and says the secret is never to let them open all at once. One branch goes first. The next waits until you have looked up. By then you have stopped walking, and that is all a flower ever wanted.',
+              work: 'A launch page has a few seconds to make someone stop. I built these ones at PocketPills for the partnership with Novo Nordisk, the company behind Ozempic, and used GSAP for the movement. Landing pages there are partly built ahead of time. The part that never changes arrives at once, so there is something to read straight away, and the rest is filled in as it is ready. Then the movement can lead the eye from one thing to the next, on a page that is already there.',
+              steps: [
+                ['Page opened', 'A few seconds to make them stop.'],
+                ['Fixed part', 'Built ahead, so it comes at once.'],
+                ['The rest', 'Filled in as it is ready.'],
+                ['Movement', 'GSAP leads the eye.'],
+              ],
+            },
           },
           {
             name: 'The edge',
-            text: 'Moved routing to the Vercel edge, which cut its cost, and built the blog service on Strapi and GraphQL.',
+            text: 'Optimised the routing between the Vercel edge and Next.js, which cut its cost, and built the blog service on Strapi and GraphQL.',
+            story: {
+              tale: 'This island is long and thin, and the water leaves it at the very tip. An old couple used to carry each bucket from the tip to the house in the middle, look at it, and carry it back out to be poured. One summer they moved their stools to the end of the ledge. The water still goes to the same places. It only stopped being carried so far.',
+              work: 'Every place that a request stops at costs time and money. I optimised the routing between the Vercel edge, which is the first place it reaches, and Next.js, and that cut what the infrastructure costs. I also architected an API gateway that keeps business routes and internal ones apart. And behind the blog pages I built the service that feeds them. Writers work in Strapi, the pages ask for articles with GraphQL, and every answer is brought into one shape before a page sees it.',
+              steps: [
+                ['A request', 'Someone wants to read an article.'],
+                ['Vercel edge', 'The first place it reaches.'],
+                ['Next.js', 'Draws the page.'],
+                ['Blog service', 'Strapi, asked through GraphQL.'],
+              ],
+            },
           },
         ],
         links: [['Visit PocketPills', 'https://www.pocketpills.com']],
@@ -108,13 +170,13 @@ export const WORLDS: World[] = [
         folk: [
           {
             name: 'Kiri',
+            at: 0,
             role: 'boat hand',
-            says: 'We used to haul each film across whole. Now we carry it in small pieces, and nobody waits.',
           },
           {
             name: 'Umi',
+            at: 2,
             role: 'harbour master',
-            says: 'Half as many ships fail to dock since Docker and CI/CD came to the harbour.',
           },
         ],
         lead: 'Full-stack developer trainee, remote, June 2023 to August 2024.',
@@ -123,10 +185,62 @@ export const WORLDS: World[] = [
           ['60%', 'faster site'],
         ],
         spots: [
-          { name: 'Streaming', text: 'Moved video to HLS streaming, which cut load time by 70%.' },
-          { name: 'Uploads', text: 'Compressed files and sent them in chunks, which halved upload time.' },
-          { name: 'Shipping', text: 'Set up Docker and CI/CD, which halved deployment failures.' },
-          { name: 'Community', text: 'Built nested comments, Google and Apple sign-in, and full account deletion.' },
+          {
+            name: 'Streaming',
+            text: 'Moved video to HLS streaming, which cut load time by 70%.',
+            story: {
+              tale: 'Kiri works the boats, and remembers when films came to the bay whole. The village sat on the sand and waited while one enormous crate was rowed ashore, and the children were asleep before it was open. Now it comes down these three falls instead, one wide, one middling and one thin. The first drops are enough to begin with, and nobody has slept through a beginning since.',
+              work: 'At FeedAnts I built adaptive video streaming with HLS, and videos took 70% less time to load. HLS cuts a video into pieces that last a few seconds, and keeps each piece in several qualities. A small playlist says where they all are. The player needs only the first piece to start. After that it watches how fast the pieces arrive, and picks a better or a lighter one for the next few seconds. On a bad connection the picture gets softer for a while, and the film goes on.',
+              steps: [
+                ['One video', 'Too big to wait for.'],
+                ['Short pieces', 'Each in several qualities.'],
+                ['A playlist', 'Says where the pieces are.'],
+                ['Playing', 'After the first piece.'],
+              ],
+            },
+          },
+          {
+            name: 'Uploads',
+            text: 'Compressed files and sent them in chunks, which halved upload time.',
+            story: {
+              tale: 'They say that whoever set these stones on top of one another was not strong. A strong person would have tried to lift the whole tower, and be standing there still. This one squeezed the water out of the moss, broke the rock where it wanted to break, and carried it over the bay a piece at a time. Every piece had a number on it, so the last evening was easy.',
+              work: 'Sending a video is the hard direction, because most connections are slower going up than coming down. I did two things about it at FeedAnts, and uploads took half the time. First the video is compressed, so there is less of it to send. Then it is sent in chunks. A chunk that gets lost can be sent again by itself, without starting the whole film over. Once they have all arrived, they are put back in order.',
+              steps: [
+                ['Compress', 'Less of it to send.'],
+                ['Cut', 'Into small chunks.'],
+                ['Send', 'A lost one goes again by itself.'],
+                ['Join', 'Back in order at the other end.'],
+              ],
+            },
+          },
+          {
+            name: 'Shipping',
+            text: 'Set up Docker and CI/CD, which halved deployment failures.',
+            story: {
+              tale: 'Umi is the harbour master, and every ship that leaves this bay has to pass under Umi’s arch. If a mast is too tall, it is found out here, in calm water, with everyone still able to swim home. Captains complained at first. Then came the autumn storms, and only half as many boats had to be towed back as the year before. Now they salute.',
+              work: 'At FeedAnts I set up Docker and CI/CD, and deployment failures fell by half. The pipeline is the arch. Every change goes the same way, through the same steps, and one that breaks is stopped there and not in front of the people using the site. Docker makes sure that the ship is the same on both sides of the arch. The app is packed with everything it needs, so it doesn’t matter whose computer it was built on.',
+              steps: [
+                ['A change', 'It goes in one way only.'],
+                ['Packed', 'Docker puts in all it needs.'],
+                ['The pipeline', 'The same steps every time.'],
+                ['Released', 'With half the failures.'],
+              ],
+            },
+          },
+          {
+            name: 'Community',
+            text: 'Built nested comments, Google and Apple sign-in, and full account deletion.',
+            story: {
+              tale: 'First there was one island. Someone settled beside it to be near a friend, and someone else settled beside them, and so it grew. In the evening people call from rock to rock. An answer goes to whoever spoke, and the answer to that one goes a rock further. When a family moves away, the neighbours take down their lamps, every one, because that was the promise.',
+              work: 'I built the parts of FeedAnts that people meet each other through. Signing in with Google or Apple came first, using OAuth, and user retention went up by 70%. Then the API for nested comments, where every reply can have replies of its own, as deep as people want to talk. I also led full account deletion. When someone leaves, the delete runs on through MongoDB to everything that hangs from their account. Being easy to leave is a part of being good to join.',
+              steps: [
+                ['Sign in', 'With Google or Apple.'],
+                ['Comment', 'Say the first thing.'],
+                ['Reply', 'And reply to the reply.'],
+                ['Leave', 'And everything goes with you.'],
+              ],
+            },
+          },
         ],
         links: [['Visit FeedAnts', 'https://feedants.com']],
       },
@@ -680,7 +794,7 @@ export const WORLDS: World[] = [
             name: 'Ad click',
             story: {
               tale: 'A caravan leader called Sigrún used to bring goods worth a million dollars across this sand every month. They left at dawn, went over the first dune, and that was the last anyone could say. Some of it surely arrived. Sigrún couldn’t tell you which road had been the good one, only what the camels had cost. So one evening, instead of buying more camels, Sigrún asked for a tower.',
-              work: 'At PocketPills, about $1M a month was going into ads, and there was no way to see what came of it. I designed the tracking architecture from scratch, and it begins here, with the click. Someone who arrives from an ad usually brings a few words in the address that say which campaign sent them. On the next page those words are gone, so the first job is to catch them.',
+              work: 'PocketPills spends about $1M a month on ads, and someone has to be able to say what came of it. I designed the tracking architecture from scratch, and it begins here, with the click. Someone who arrives from an ad usually brings a few words in the address that say which campaign sent them. On the next page those words are gone, so the first job is to catch them.',
               steps: [
                 ['An ad', 'Part of about $1M a month.'],
                 ['A click', 'Someone chose to come.'],
@@ -794,10 +908,10 @@ export const WORLDS: World[] = [
             story: {
               tale: 'Everyone in the camp agreed that Hekla had counted wrong. The numbers didn’t add up, and Hekla was the one who had written them down. So Hekla counted again, and then put the book away and walked, looking at the ground. On the third day the ground opened. It hadn’t been the counting. The crack ran under all of it.',
               heading: 'How I found it',
-              work: 'The numbers in our analytics did not add up. The likely answer was a mistake in our own code, so that is where I looked first. When our side held, I kept going down, into the Mixpanel SDK itself. The fault was there, in identity stitching, the step that joins what someone did as a stranger to what they do once they have signed in. When that goes wrong, one person can be counted as two.',
+              work: 'When numbers go wrong, the mistake is nearly always in your own code, and that is the first place anyone looks. This one wasn’t. I found it a layer further down, inside the Mixpanel SDK that the code was standing on. The fault was in identity stitching, the step that joins what someone did as a stranger to what they do once they have signed in. When that goes wrong, one person can be counted as two.',
               steps: [
                 ['Odd numbers', 'They didn’t add up.'],
-                ['Our own code', 'The first place to look.'],
+                ['Our own code', 'The first place anyone looks.'],
                 ['The SDK', 'The next place down.'],
                 ['The bug', 'In how identities are joined.'],
               ],

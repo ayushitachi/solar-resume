@@ -8,8 +8,8 @@ import { Fleet, Kit, Of } from './joinery';
 import { C, V } from './models';
 import type { XZ } from './realm';
 
-/** How a chart is held up: afloat, on two posts, under paper balloons, or under glass floats in the sea. */
-export type Stand = 'raft' | 'posts' | 'balloons' | 'floats';
+/** How a chart is held up: afloat, on two posts, under paper balloons or lanterns, or under glass floats in the sea. */
+export type Stand = 'raft' | 'posts' | 'balloons' | 'lanterns' | 'floats';
 /** What is painted on one sail. */
 export interface Painting {
   title: string;
@@ -150,8 +150,9 @@ function rig(fine: number, stand: Stand) {
     k.tube([V(0, 0, -0.5), V(0, TOP + 1.5, -0.5)], (t) => 0.3 - 0.12 * t, Of.Beam, 9);
   }
   for (const y of [LOW - 0.12, TOP + 0.12]) k.tube([V(-half, y, -0.12), V(half, y, -0.12)], 0.13, Of.Beam, 7);
-  if (stand === 'balloons' || stand === 'floats') {
-    const air = stand === 'balloons',
+  if (stand !== 'raft' && stand !== 'posts') {
+    const air = stand !== 'floats',
+      ribbed = stand === 'lanterns',
       r = air ? 2.1 : 1.05;
     for (const [x, y] of [
       [-5.2, 4.4],
@@ -159,10 +160,16 @@ function rig(fine: number, stand: Stand) {
       [5.2, 4.4],
     ]) {
       const at = V(x, TOP + (air ? y : y * 0.55), -0.12),
-        round = Array.from({ length: 9 }, (_, i) => {
-          const a = (i / 8) * Math.PI;
-          return [Math.sin(a) * r * (air ? 1 - 0.18 * Math.cos(a) : 1), -Math.cos(a) * r * (air ? 1.15 : 1)];
-        });
+        // A lantern is paper over hoops, open at both ends.
+        round = ribbed
+          ? Array.from({ length: 21 }, (_, i) => [
+              (1.05 + 0.75 * Math.sin((i / 20) * Math.PI)) * (i % 2 ? 1 : 0.93),
+              (i / 10 - 1) * 2.1,
+            ])
+          : Array.from({ length: 9 }, (_, i) => {
+              const a = (i / 8) * Math.PI;
+              return [Math.sin(a) * r * (air ? 1 - 0.18 * Math.cos(a) : 1), -Math.cos(a) * r * (air ? 1.15 : 1)];
+            });
       k.lathe(round, at, air ? Of.Canvas : Of.Copper, 18);
       for (const s of [1, -1])
         k.tube([V(x + s * r * 0.3, at.y - r, -0.12), V(x + s * 1.7, TOP + 0.12, -0.12)], 0.035, Of.Rope, 4);
@@ -234,7 +241,10 @@ export class Charts {
       ground,
       LAND,
       rig(ground.high ? 1 : 0.6, stand),
-      paintings.map(() => ({ tint: C(stand === 'balloons' ? '#c9a878' : '#7a604a'), trim: C('#94492a') })),
+      paintings.map(() => ({
+        tint: C(stand === 'balloons' ? '#c9a878' : stand === 'lanterns' ? '#c8402c' : '#7a604a'),
+        trim: C('#94492a'),
+      })),
     );
     const cloth = new THREE.PlaneGeometry(WIDE, TOP - LOW, 18, 10).translate(0, (TOP + LOW) / 2, 0.02);
     this.boards = paintings.map((painting) => {
@@ -312,7 +322,8 @@ export class Charts {
         // One that hangs in the air or in the water comes to the height of whoever passes.
         const least = height(pose.x, pose.z) + 0.6,
           want =
-            Math.max(least, eye.y - far * 0.1 - ((TOP + LOW) / 2) * size.value) + Math.sin(this.clock * 0.7 + i) * 0.25;
+            Math.max(least, eye.y - far * (this.stand === 'lanterns' ? 0.02 : 0.1) - ((TOP + LOW) / 2) * size.value) +
+            Math.sin(this.clock * 0.7 + i) * 0.25;
         pose.y += (want - pose.y) * (moved ? 1 : Math.min(1, dt * 0.9));
       }
       this.set(i);

@@ -233,7 +233,7 @@ export class Dragon extends Ride {
     this.pitch += (-Math.atan2(this.climb, Math.max(12, speed)) * 0.7 * (1 - down) - this.pitch) * ease(4);
     // It beats hard to climb, to hurry or to hover, and glides the rest of the time.
     const glide = 0.5 + 0.5 * Math.sin(this.clock * 0.37),
-      work = Math.max(0.28 + 0.4 * glide, Math.min(1, this.climb * 0.12 + speed / this.rush - 0.1), 0.85 - speed / 14);
+      work = Math.max(0.28 + 0.25 * glide, Math.min(1, this.climb * 0.12 + speed / this.rush - 0.1), 0.5 - speed / 14);
     this.effort += (work * (1 - down) - this.effort) * ease(1.6);
     this.phase += dt * 6.283 * (0.34 + 0.34 * this.effort);
     this.fold += ((down > 0.75 ? 1 : 0) - this.fold) * ease(1.7);

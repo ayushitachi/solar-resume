@@ -1512,6 +1512,7 @@ a.enter:hover {
   margin: 0 12px;
 }
 #toast .cells {
+  display: flex;
   margin-top: 7px;
 }
 [data-mode='tunnel'] :is(#nav, #hint, header) {

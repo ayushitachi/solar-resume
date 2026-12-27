@@ -44,7 +44,10 @@ const stones = (tints: string[], size: [number, number] = [0.45, 1.25]): Sort =>
   });
 /** What lies about on each world, by its number. */
 const SCENES: Scene[] = [
-  { sorts: [crates(Stuff.Metal, ['#3d5a63', '#7a3a2a', '#4a4d55'])], pull: 15 },
+  {
+    sorts: [stones(['#8b877c', '#7d7a70', '#a09888'])],
+    pull: 14,
+  },
   {
     sorts: [
       { stuff: Stuff.Wood, shape: () => prism(10, 0.42, 3), size: [0.8, 1.3], tints: ['#5a4230', '#6b4f38'] },

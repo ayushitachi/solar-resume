@@ -1,4 +1,4 @@
-// Standing on a world. One terrain engine, nine landscapes: a city at night, a forest with four seasons, a sea that pours
+// Standing on a world. One terrain engine, nine landscapes: a green valley, a forest with four seasons, a sea that pours
 // into an abyss, dunes, a mountain above the clouds, a cave, a plain that rings, a reef and a cinema.
 import * as THREE from 'three';
 import type { Painting } from './chart';
@@ -11,7 +11,7 @@ import { FOREST, Forest, LEVEL, layout } from './forest';
 import { DESERT, Desert, dunes } from './desert';
 import { CAVE } from './grotto';
 import type { Layout, Realm } from './realm';
-import { City, RIVER, streets } from './city';
+import { vale, Valley, VALLEY } from './valley';
 import { Cave, cavern } from './cave';
 import { mountain, Peaks, PEAKS, rings } from './peaks';
 import { cinema, Reel, REEL } from './reel';
@@ -31,12 +31,10 @@ import { Shadows } from './shadows';
 const MAX = 7;
 // For worlds whose look doesn't say.
 const SUN: Record<number, Triple> = {
-  0: [0.55, 0.1, -0.83],
   1: [0.46, 0.44, -0.77],
   5: [0.28, 0.9, 0.3],
 };
 const FOG: Record<number, number> = {
-  0: 0.0052,
   1: 0.0062,
   5: 0.0042,
 };
@@ -56,13 +54,13 @@ ${DESERT}
 ${OCEAN}
 ${PEAKS}
 ${CAVE}
-${RIVER}
+${VALLEY}
 ${SONG}
 ${REEF}
 ${REEL}
 float raw(vec2 p){
 #if BIOME == 0
-  return smoothstep(9., 13., abs(p.x - river(p.y))) * 1.6 - 1.6;
+  return country(p);
 #elif BIOME == 1
   return woodland(p);
 #elif BIOME == 2
@@ -118,9 +116,6 @@ vec3 haze(vec3 d){
   float up = max(d.y, 0.), s = max(dot(d, uSunDir), 0.); vec3 c;
 #if ${look?.haze ? 1 : 0}
 ${look?.haze ?? ''}
-#elif BIOME == 0
-  c = mix(mix(vec3(.21, .150, .115), uTintA * vec3(.20, .19, .24), .35), vec3(.034, .056, .092), smoothstep(0., .17, up)); c = mix(c, vec3(.006, .012, .028), smoothstep(.10, .60, up));
-  c += vec3(1., .56, .28) * (pow(max(s, 0.), 9.) * .16 + pow(max(s, 0.), 60.) * .22) * mix(vec3(1.), uTintA, .3);
 #elif BIOME == 1
   c = mix(yearly(vec3(.36, .50, .17), vec3(.78, .42, .22), vec3(.50, .46, .66), vec3(.60, .74, .50)), yearly(vec3(.11, .33, .24), vec3(.44, .25, .27), vec3(.17, .25, .50), vec3(.24, .52, .62)), smoothstep(0., .30, up));
   c = mix(c, yearly(vec3(.03, .17, .23), vec3(.13, .11, .24), vec3(.03, .06, .20), vec3(.07, .26, .50)), smoothstep(.18, .85, up));
@@ -133,8 +128,6 @@ vec3 heavenIn(vec3 d, float steps){
   vec3 c = haze(d); float s = dot(d, uSunDir), up = max(d.y, 0.);
 #if ${look?.heaven ? 1 : 0}
 ${look?.heaven ?? ''}
-#elif BIOME == 0
-  c += stars(d) * smoothstep(.08, .4, up) * .7; c = disc(c, d, normalize(vec3(.30, .34, -.89)), .105, vec3(1., .82, .66), .75, vec3(.9, .2, .35));
 #elif BIOME == 1
   c += stars(d) * smoothstep(.10, .5, up) * uSeason.z; c = disc(c, d, normalize(vec3(-.62, .40, .67)), .16, vec3(.9, .95, 1.), .30, vec3(.6, .5, -.7));
   vec2 q = d.xz / (up + .16) * .8 + uTime * .004; float b = vnoise(vec3(q, 3.)) * .62 + vnoise(vec3(q * 2.7, 6.)) * .38; c = mix(c, haze(vec3(0., .02, -1.)) * 1.15 + sunlight() * .10, smoothstep(.50, .78, b) * smoothstep(.05, .30, up) * .55);
@@ -182,32 +175,14 @@ void main(){
   float close = exp(-dist * .020); vec3 c;
 #if BIOME == 1
   if (close > .03) n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
-#elif BIOME != 0 && BIOME != 2
+#elif BIOME != 2
   n.xz += (vec2(vnoise(vec3(p * 11., 1.)), vnoise(vec3(p * 11., 5.))) - .5) * .30 * close;
 #endif
   n = normalize(n); float light = max(dot(n, uSunDir), 0.);
-#if BIOME != 0 && BIOME != 2 && BIOME != 5
+#if BIOME != 2 && BIOME != 5
   light *= here.w;
 #endif
-#if BIOME == 0
-  if (h0 > -1.){
-    // Wet streets on a grid, with traffic on them.
-    vec2 g = p / 12. + .5, cell = abs(fract(g) - .5) * 12.; float sx = 6. - cell.x, sz = 6. - cell.y, road = max(smoothstep(2.0, 1.7, sx), smoothstep(2.0, 1.7, sz));
-    float aa = .04 + dist * .0016;
-    c = mix(vec3(.030, .026, .024), vec3(.012, .012, .014), road); c += uTintA * .035 * (1. - road) * vnoise(vec3(p * .5, 1.));
-    float puddle = smoothstep(.35, .75, vnoise(vec3(p * .16, 4.))) * road; c += haze(reflect(rd, vec3(0., 1., 0.))) * (.10 + .45 * puddle) * square(1. - abs(rd.y));
-    float k = smoothstep(2., 1.4, sx), id = floor(g.x + .5), a = p.y * (mod(id, 2.) < 1. ? 1. : -1.) + uTime * (9. + 6. * hash13(vec3(id, 1., 2.))), lane = smoothstep(.16 + aa, 0., abs(sx - .75));
-    float car = smoothstep(.955, .99, vnoise(vec3(a * .55, id * 7., 0.)) * .5 + .52); c += lane * car * k * mix(vec3(1., .16, .05), vec3(1., .86, .62), step(0., fract(g.x) - .5)) * 5.;
-    float k2 = smoothstep(2., 1.4, sz), id2 = floor(g.y + .5), a2 = p.x * (mod(id2, 2.) < 1. ? 1. : -1.) + uTime * (8. + 6. * hash13(vec3(id2, 5., 2.))), lane2 = smoothstep(.16 + aa, 0., abs(sz - .75));
-    float car2 = smoothstep(.955, .99, vnoise(vec3(a2 * .55, id2 * 7., 9.)) * .5 + .52); c += lane2 * car2 * k2 * mix(vec3(1., .16, .05), vec3(1., .86, .62), step(0., fract(g.y) - .5)) * 5.;
-    vec2 lamp = abs(fract(p / 6.) - .5) * 6.; c += uTintA * vec3(1., .72, .45) * exp(-dot(lamp - 3., lamp - 3.) * .9) * .22 * road;
-  } else {
-    vec3 w = normalize(vec3((vnoise(vec3(p * .8, uTime * .6)) - .5) * .10, 1., (vnoise(vec3(p * .5, uTime * .5 + 5.)) - .5) * .30)); c = haze(reflect(rd, w)) * .8;
-    float col = pow(vnoise(vec3(p.x * .55, p.y * .02, uSeed)), 5.); c += col * uTintA * vec3(1., .66, .36) * 2.2 * (.4 + .6 * vnoise(vec3(p.x * 2., p.y * .7 + uTime * 1.5, 2.)));
-  }
-#else
-  c = vec3(0.); // the rest have floors of their own
-#endif
+  c = vec3(0.); // most worlds have floors of their own
   gl_FragColor = vec4(veil(c, rd, dist, vW.y), 1.);
 }`,
 };
@@ -247,18 +222,7 @@ const THING_FRAG = /* glsl */ `
 varying vec3 vN, vW, vP, vTint; varying vec4 vS;
 void main(){
   vec3 to = vW - cameraPosition; float dist = length(to); vec3 rd = to / dist, n = normalize(vN), c; float side = 1. - abs(dot(n, rd));
-#if THING == 0
-  // A tower: dark glass, lit floors, a beacon on top.
-  bool roof = n.y > .5; vec2 uv = vec2(abs(n.x) > .5 ? vW.z : vW.x, vW.y); float mark = step(.99, vS.w);
-  vec2 g = uv / vec2(.62, 1.0), id = floor(g), f = fract(g); float r = hash13(vec3(id, floor(vS.w * 997. + .5))), fade = clamp(1.15 - dist * .0070, 0., 1.);
-  float on = step(.66 - .24 * vS.w, r) * step(.10, f.x) * step(f.x, .90) * step(.22, f.y) * step(f.y, .80); float flick = .85 + .15 * step(.03, fract(r * 91. + uTime * .06));
-  vec3 lampCol = mix(vec3(1., .58, .26), vec3(1., .82, .60), fract(r * 7.)); lampCol = mix(lampCol, vec3(.55, .80, 1.), step(.90, fract(r * 13.)));
-  float avg = .24 * (.34 + .24 * vS.w); c = vec3(.016, .017, .022) + haze(reflect(rd, n)) * (.10 + .5 * pow(max(side, 0.), 3.));
-  if (!roof) c += lampCol * mix(vTint, vec3(1.), .80) * mix(avg, on * flick * (.35 + 1.5 * fract(r * 31.)), fade) * (.75 + .25 * mark);
-  float top = vS.y * (.5 - vP.y); float edge = smoothstep(.55, .15, top) * (1. - float(roof)); c += mix(vTint, vec3(1., .8, .5), .15) * edge * (.10 + mark * 4.);
-  if (mark > .5 && !roof){ vec2 q = abs(vP.xz) * 2.; float corner = smoothstep(.93, .97, max(min(q.x, q.y), 0.)); c += mix(vTint, vec3(1., .8, .5), .15) * corner * 1.1; float band = smoothstep(.985, 1., sin(vW.y * .42 - uTime * 1.2)); c += mix(vTint, vec3(1.), .3) * band * 1.2; }
-  c += vec3(1., .10, .04) * float(roof) * step(.80, vS.w) * exp(-dot(vP.xz, vP.xz) * 60.) * pow(.5 + .5 * sin(uTime * 2.2 + vS.w * 50.), 8.) * 2.5;
-#elif THING == 2
+#if THING == 2
   // A drop: the whole sky, upside down, inside it.
   float fr = .03 + .97 * pow(1. - min(max(dot(n, -rd), 0.), 1.), 4.); vec3 t = refract(rd, n, 1. / 1.33); vec3 inside = haze(normalize(vec3(-t.x, -t.y * .9 + .10, t.z))); vec3 r = reflect(rd, n); r.y = abs(r.y);
   c = mix(inside * mix(vec3(1.), vTint, .35) * .95 + vTint * vec3(.02, .06, .07), haze(normalize(r)), fr); float big = step(2., vS.x), core = pow(max(dot(n, -rd), 0.), 26.);
@@ -392,7 +356,7 @@ export class Ground {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(42, 1, 0.3, 4000);
     this.mist = look?.mist ?? FOG[biome];
-    this.plot = [streets, layout, water, dunes, mountain, cavern, plates, seabed, cinema][biome](countries);
+    this.plot = [vale, layout, water, dunes, mountain, cavern, plates, seabed, cinema][biome](countries);
     this.spots = this.plot.spots;
     const base = [0, LEVEL, 0, 5, 0, 5, 0, 0, 0][biome],
       n1 = high ? 176 : level ? 112 : 88,
@@ -433,7 +397,7 @@ export class Ground {
         Object.assign(this.defines, this.shadows.defines, { PRINTED: 1 });
       }
     }
-    if (biome !== 0 && biome !== 2) this.setUpBake(high ? 2048 : 1024); // city streets are flat, and the sea never keeps still
+    if (biome !== 2) this.setUpBake(high ? 2048 : 1024); // the sea never keeps still
     const floor = new THREE.Mesh(
       biome === 4 ? rings(high) : look?.floor ? rug(n1, look.floor.rings ?? 8) : grid(high ? 400 : 240),
       this.material(this.landed(look?.floor ?? FLOOR), { side: THREE.DoubleSide }),
@@ -453,7 +417,7 @@ export class Ground {
     this.colours = tints.map((t) => new THREE.Color(t).convertSRGBToLinear());
     this.views = this.plot.views;
     this.tops = this.spots.map((s) => new THREE.Vector3(s.x, s.top + 1.4, s.z));
-    [this.city, this.wood, this.drops, this.sands, this.peaks, this.coast, this.music, this.reef, this.films][
+    [this.valley, this.wood, this.drops, this.sands, this.peaks, this.coast, this.music, this.reef, this.films][
       biome
     ].call(this);
     if (biome === 3) this.wind(high ? 900 : 300);
@@ -551,28 +515,8 @@ export class Ground {
     return m;
   }
 
-  private city() {
-    this.realm = new City(this, this.LAND);
-  }
-  traffic(count: number) {
-    // lights moving between the towers
-    const p = new Float32Array(count * 3).map(() => this.random()),
-      g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(p, 3));
-    const m = new THREE.Points(
-      g,
-      this.material(
-        {
-          vertexShader:
-            this.LAND +
-            `varying vec3 vC; void main(){ vec3 s = position; float lane = floor(s.y * 7.), dir = mod(lane, 2.) < 1. ? 1. : -1., cross = step(4., lane); float a = fract(s.x + uTime * (.012 + .010 * hash13(vec3(lane, 1., 1.))) * dir) * 520. - 260.; float b = floor((s.z - .5) * 9.) * 24. + 6.;
-  vec2 far = cameraPosition.xz; vec3 w = mix(vec3(a, 14. + lane * 5. + s.z * 2., b + floor(far.y / 24.) * 24.), vec3(b + floor(far.x / 24.) * 24., 12. + lane * 4. + s.z * 2., a), cross); vec2 q = mod(w.xz - far + 260., 520.) - 260. + far; w.xz = mix(vec2(q.x, w.z), vec2(w.x, q.y), cross); vC = mix(vec3(1., .18, .06), vec3(1., .85, .62), step(.0, dir)); vec4 m = viewMatrix * vec4(w, 1.); gl_Position = projectionMatrix * m; gl_PointSize = clamp(260. / -m.z, 1.5, 9.); vC *= exp(-max(-m.z - 40., 0.) * .006); }`,
-          fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vC * exp(-d * d * 5.) * 2.2, 1.); }`,
-        },
-        { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
-      ),
-    );
-    m.frustumCulled = false;
-    this.scene.add(m);
+  private valley() {
+    this.realm = new Valley(this, this.LAND);
   }
 
   private wood() {

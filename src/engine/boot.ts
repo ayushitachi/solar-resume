@@ -1,6 +1,12 @@
 // Runs first. The resume is plain HTML, so it opens at once; the solar system loads only when someone wants it.
 import '../style.css';
 
+/**
+ * Phones get the resume and nothing else, so they never download the solar system. This goes by the size of the screen, not
+ * the window, so turning a phone changes nothing. The same sizes are in style.css and on the preload in index.html.
+ */
+const PHONE = '(pointer: coarse) and (max-device-width: 700px), (pointer: coarse) and (max-device-height: 700px)';
+
 const $ = (id: string) => document.getElementById(id)!,
   body = document.body;
 let system: Promise<unknown> | null = null,
@@ -40,5 +46,8 @@ $('resume').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && !$('leaveResume').hidden) closeResume();
 });
 
-if (location.hash === '#resume') openResume();
+if (matchMedia(PHONE).matches) {
+  $('leaveResume').hidden = true;
+  openResume();
+} else if (location.hash === '#resume') openResume();
 else loadSystem();

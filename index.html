@@ -28,7 +28,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#050507" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="./textures/sky.webp" as="image" crossorigin />
+    <!-- Not on phones, which only get the resume. See PHONE in boot.ts. -->
+    <link
+      rel="preload"
+      href="./textures/sky.webp"
+      as="image"
+      crossorigin
+      media="not all and (pointer: coarse), (min-device-width: 701px) and (min-device-height: 701px)"
+    />
   </head>
   <body data-mode="loading">
     <canvas

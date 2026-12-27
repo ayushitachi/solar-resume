@@ -1630,6 +1630,16 @@ a.enter:hover {
 .tools button:hover {
   background: #8a4b12;
 }
+/* phones show only the resume, from the first paint. Keep the sizes the same as PHONE in boot.ts */
+@media (pointer: coarse) and (max-device-width: 700px), (pointer: coarse) and (max-device-height: 700px) {
+  body > :not(#resume),
+  .tools {
+    display: none !important;
+  }
+  #resume {
+    display: block !important;
+  }
+}
 @media print {
   body > :not(#resume) {
     display: none !important;

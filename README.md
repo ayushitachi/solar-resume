@@ -2,6 +2,7 @@
 
 My portfolio as a small solar system you can fly through. Every world is a part of my work, and you can land on it.
 The plain resume is one click away, and it is ordinary HTML, so search engines and link previews can read it.
+Phones open the resume only, and never download the solar system. Tablets and computers get both.
 
 ## Run it
 
@@ -83,7 +84,7 @@ Every world is one open landscape, on both sides of the black hole, and each has
 | Eiga    | An open-air cinema on a silver moon  | A dragon                |
 
 Steer with WASD or the arrow keys, hold Shift to hurry, and drag to look around. E gets on and off where that is possible. A
-click on the ground goes there. On a phone, drag on the left to move and on the right to look. The buttons for each place
+click on the ground goes there. On a tablet, drag on the left to move and on the right to look. The buttons for each place
 still go straight to it.
 
 ## Powers

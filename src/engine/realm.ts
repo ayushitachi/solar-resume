@@ -153,6 +153,8 @@ export abstract class Realm {
   }
   /** The note a piece of ground plays as the visitor crosses it, counted up from 0. */
   note?(x: number, z: number): number;
+  /** Where a visitor stops for a landmark, if just in front of it won't do. */
+  stop?(landmark: number): XZ;
   /** Too deep to walk. */
   wet: (x: number, z: number) => boolean = () => false;
 

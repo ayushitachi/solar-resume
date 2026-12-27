@@ -102,7 +102,7 @@ function lateen(k: Kit, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, be
   k.tube([a, c], 0.035, Of.Rope, 4);
 }
 /** A lamp in a copper cage. */
-function lantern(k: Kit, at: THREE.Vector3, s = 1) {
+export function lantern(k: Kit, at: THREE.Vector3, s = 1) {
   k.lathe(
     [
       [0.02, -0.2 * s],

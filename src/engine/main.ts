@@ -1522,15 +1522,9 @@ function standBeside(w: Land, place: Place, spot: number) {
     { spots, trails, gates } = g.realm.plot,
     c = w.places.indexOf(place);
   if (spot) {
-    const s = spots[offset(w, place) + spot - 1],
-      { ride } = g.realm,
-      far = ride && g.walker.riding ? ride.stop : 22,
-      inward = Math.atan2(-s.x, -s.z) + 0.12,
-      at = g.realm.stop?.(offset(w, place) + spot - 1) ?? {
-        x: s.x + Math.sin(inward) * far,
-        z: s.z + Math.cos(inward) * far,
-      };
-    g.walker.put(at.x, at.z, s);
+    const i = offset(w, place) + spot - 1,
+      at = g.realm.stop(i);
+    g.walker.put(at.x, at.z, spots[i]);
   } else {
     const p = gates[c],
       t = trails[c];
@@ -1651,7 +1645,7 @@ function lookAround(w: Land, at: THREE.Vector3) {
       card.replaceChildren(
         el('b', '', spot.name),
         el('p', '', spot.story?.tale ?? spot.text ?? `One of the tools I use for ${place.name.toLowerCase()}.`),
-        ...(spot.story ? [button('enter', 'How I built it', unfold)] : []),
+        ...(spot.story ? [button('enter', spot.story.heading ?? BUILT, unfold)] : []),
         el('span', '', `${place.name}. ${foot.map!.found} of ${plot.spots.length} ${words.found} found.`),
       );
       if (fresh && !reduced) score.pluck(62 + ((best * 7) % 17), 0, 0.5);
@@ -1899,15 +1893,20 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
   );
   box.querySelectorAll<HTMLElement>('.big').forEach((n) => countUp(n));
 }
+/** What the real part of a story is called, unless it says otherwise. */
+const BUILT = 'How I built it';
 /** The story of a landmark, with a way on to the next one. */
 function storyOf(w: Land, place: Place, i: number) {
-  const { tale, work, steps, links = [] } = place.spots[i].story!,
+  const { tale, work, heading = BUILT, steps, links = [] } = place.spots[i].story!,
     box = el('div', 'story'),
     inner = el('div'),
     path = el('ol'),
     ends = el('div', 'links'),
-    p = place.spots[i + 1] ? place : w.places[w.places.indexOf(place) + 1],
-    next = p === place ? i + 1 : 0;
+    // Every story after this one on the world, in order.
+    [next] = w.places
+      .slice(w.places.indexOf(place))
+      .flatMap((p) => p.spots.map((s, k) => ({ p, s, k })))
+      .filter(({ p, s, k }) => s.story && (p !== place || k > i));
   for (const [name, what] of steps) {
     const li = el('li');
     li.append(el('b', '', name), el('span', '', what));
@@ -1920,8 +1919,8 @@ function storyOf(w: Land, place: Place, i: number) {
     a.rel = 'noopener';
     ends.append(a);
   }
-  inner.append(el('p', 'tale', tale), el('h3', '', 'How I built it'), el('p', '', work), path, ends);
-  if (p?.spots[next].story) inner.append(button('enter', `Sail on: ${p.spots[next].name}`, () => travel(p, next + 1)));
+  inner.append(el('p', 'tale', tale), el('h3', '', heading), el('p', '', work), path, ends);
+  if (next) inner.append(button('enter', `Next: ${next.s.name}`, () => travel(next.p, next.k + 1)));
   box.append(inner);
   return box;
 }

@@ -3,6 +3,7 @@
 // year. Cords with knots in them hang from the top to the lowest step, and keep the record.
 import * as THREE from 'three';
 import type { Folk } from '../types';
+import type { Stand } from './chart';
 import { Condor } from './condor';
 import { Crowd, type Resident } from './crowd';
 import { Act, type Cloth, Figures, Rig } from './figure';
@@ -217,6 +218,10 @@ interface Grazer extends XZ {
 }
 
 export class Peaks extends Realm {
+  protected override held: Stand = 'balloons';
+  protected override unfit() {
+    return 0; // they hang in the air
+  }
   readonly words = {
     found: 'landmarks',
     touch: 'Drag on the left to steer the condor, and on the right to look around. Push further to fly faster.',

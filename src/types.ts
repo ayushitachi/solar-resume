@@ -20,6 +20,8 @@ export interface Story {
   tale: string;
   /** What was built and how it works. All of it is true. */
   work: string;
+  /** What to call that part, where "How I built it" doesn't fit. */
+  heading?: string;
   /** The way through it, in four steps: a few words that are painted on the chart beside the landmark, and what happens there. */
   steps: [name: string, what: string][];
   links?: Link[];

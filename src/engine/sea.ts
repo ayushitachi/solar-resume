@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { Folk } from '../types';
 import { DISK, DROP, FALLS, HEAVY_WORLD, MIST, RISING, SPRAY, WELL } from './abyss';
-import { Charts } from './chart';
+import type { Stand } from './chart';
 import { Crowd, type Resident } from './crowd';
 import { Act, type Cloth, Figures, Rig } from './figure';
 import type { Ground } from './ground';
@@ -102,7 +102,6 @@ export class Sea extends Realm {
   private still: Figures[] = [];
   private wheel?: Fleet;
   private waiting?: Fleet;
-  private charts?: Charts;
   private clock = 0;
   private ship!: { fleet: Fleet; at: THREE.Matrix4; go: { value: number }; where: THREE.Vector4 };
 
@@ -250,6 +249,11 @@ export class Sea extends Realm {
     const a = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) - (landmark ? 0 : 0.9); // a village lies behind the first
     return { x: s.x + Math.sin(a) * 47, z: s.z + Math.cos(a) * 47 };
   }
+  protected override held: Stand = 'raft';
+  /** There is open water where the charts float, and the canoes already keep clear of it. */
+  override hoist() {
+    this.sails.forEach((p, i) => this.charts?.put(i, p, p, 1, (x, z) => this.height(x, z)));
+  }
   /** Where the charts float: ahead of a visitor who has stopped, and to the right. */
   private get sails(): XZ[] {
     return this.plot.spots.flatMap((s, i) => {
@@ -310,13 +314,6 @@ export class Sea extends Realm {
     );
     CRAGS.forEach((c, i) => rocks.set(i, c.x, -9.5, c.z, i * 2.4, 0, c.tall, 0));
     this.still = [isles, rocks];
-
-    this.charts = new Charts(
-      ground,
-      LAND,
-      this.sails,
-      ground.charts.filter((c) => c !== undefined),
-    );
 
     // Fishing canoes, each on its own round, with someone at the back.
     const rounds: Omit<Canoe, 'fleet' | 'i'>[] = [];
@@ -513,7 +510,6 @@ export class Sea extends Realm {
     super.update(dt, eye);
     this.fish(eye);
     this.breach();
-    this.charts?.update(dt, eye, (x, z) => this.height(x, z));
     const s = this.plot.spots[2],
       turn = Math.atan2(s.x - ABYSS.x, s.z - ABYSS.z) + 0.35;
     this.wheel?.set(
@@ -607,10 +603,6 @@ export class Sea extends Realm {
       );
     });
     this.pods!.send();
-  }
-
-  override dispose() {
-    this.charts?.dispose();
   }
 
   paint(c: CanvasRenderingContext2D, at: (metres: number) => number, size: number) {

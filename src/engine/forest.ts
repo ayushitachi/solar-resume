@@ -700,6 +700,7 @@ export class Forest extends Realm {
   }
 
   override dispose() {
+    super.dispose();
     this.ink.dispose();
     this.forget();
   }

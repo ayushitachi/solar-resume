@@ -36,6 +36,7 @@ import { Ship, RATE } from './ship';
 import { Relativity } from './relativity';
 import { Dilation } from './dilation';
 import { Drift } from './drift';
+import { LightRun, elapsed } from './lightrun';
 import { Inside } from './inside';
 import { STORY } from '../content/inside';
 import { Jobs, within } from './jobs';
@@ -51,6 +52,8 @@ import { Lost, MOUTH, type Site as Stray } from './lost';
 import { Scanner } from './scanner';
 import { LOST } from '../content/lost';
 import { STAR_RADIUS, filmRing, routes } from './beyond';
+import { GATE, Gate, Tunnel } from './gate';
+import { FUEL, GATE_WORDS } from '../content/gate';
 import { BEYOND, FAR_SKY, type FarWorld, SCALE, STAR } from '../content/beyond';
 import { CUE, LENGTH, SHOTS, shotAt, spanOf, type GroundShot } from '../content/voyage';
 
@@ -236,7 +239,7 @@ const PLANETS: (Orbit & Look)[] = [
     ring: 1,
   },
 ];
-// The second system, on the far side of the black hole.
+// The second system, on the far side of the wormhole.
 const FAR_PLANETS: (Orbit & Look)[] = [
   {
     key: 'wimbo',
@@ -367,10 +370,6 @@ function loadPicture(name: string, ext = 'webp') {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = THREE.RepeatWrapping;
     t.anisotropy = 8;
-    if (name === 'sky') {
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
-    }
     tex[name] = t;
   });
 }
@@ -404,7 +403,7 @@ const relativity = new Relativity(),
   dilation = new Dilation(),
   aged = { value: 0 };
 const skyU = {
-  uBeta: relativity.beta,
+  uRush: relativity.rush,
   uSkyTint: { value: skyTint },
   uSky: { value: tex.sky },
   uSkyRot: { value: skyRot },
@@ -453,6 +452,19 @@ const hole = new THREE.Mesh(
 hole.position.copy(HOLE.at);
 hole.renderOrder = -5;
 scene.add(hole);
+
+// ---------------------------------------------------------------- wormhole gate
+/** The worlds that fill the gate's cells, in the order the log counts them. */
+const CELLS = WORLDS.filter((w) => w.places).map((w) => w.color);
+const gate = new Gate(skyU, CELLS, {
+  near: { turn: NEAR_SKY, tint: V(1, 1, 1), star: [1.25, 0.86, 0.5] },
+  far: { turn: FAR_ROT, tint: V(...FAR_SKY.tint), star: [0.62, 0.8, 1.35] },
+});
+const tunnel = new Tunnel(CELLS);
+scene.add(gate.group);
+/** `?gate` in the address opens the gate without any stamps, for showing it to someone. */
+const waved = new URLSearchParams(location.search).has('gate');
+const fuelled = () => log.complete || waved;
 
 // ---------------------------------------------------------------- Sun
 const sun = new Star({ ...KINDS_OF_STAR.sun, radius: SUN_RADIUS }, U, !lite);
@@ -594,7 +606,7 @@ function build(p: Planet, countries: Country[], into: THREE.Scene) {
 }
 for (const p of gravity.planets) build(p, landAt(p.key).places, scene);
 const byKey = Object.fromEntries(gravity.planets.map((p) => [p.key, p]));
-/** The system we are in. `far` is the one beyond the black hole. */
+/** The system we are in. `far` is the one beyond the wormhole. */
 const realm = { far: false, gravity };
 function sharpen(key: string) {
   if (!sharp || sharpFor === key || !byKey[key]) return;
@@ -933,9 +945,10 @@ const film = { on: false, t: 0, shot: -1, over: false }; // the guided voyage
 const inner = { on: false, world: null as Inside | null, last: null as { x: number; y: number } | null }; // inside the black hole
 /** What is in the hole. Only for use once it has been entered. */
 const insides = () => inner.world!;
-const plunge = { k: 0, run: null as ReturnType<typeof animate> | null };
-/** Fall toward the black hole. */
-function startPlunge(ms: number) {
+const plunge = { k: 0, to: HOLE.at, run: null as ReturnType<typeof animate> | null };
+/** Fall into the black hole, or into the gate. */
+function startPlunge(ms: number, to = HOLE.at) {
+  plunge.to = to;
   plunge.run = animate(plunge, { k: [0, 1], duration: ms, ease: 'inCubic' });
 }
 /** Stop the fall as well as clearing it. A fall that is still running would pull the camera back in after we leave. */
@@ -1048,6 +1061,7 @@ const HOLE_BASE = Math.atan2(HOLE.at.x, HOLE.at.z); // looks at the hole with ou
 /** Where the camera wants to be for a place, given how far the visitor has turned and zoomed. */
 function view(mode: string) {
   if (mode === 'ship') return ship.chase(0, narrow());
+  if (mode === 'light') return light.view(rig.yaw, rig.pitch, narrow());
   const stray = lost.at(mode);
   if (stray?.key === 'hima') return insideIce(stray);
   const tall = innerWidth / innerHeight < 0.9;
@@ -1082,6 +1096,11 @@ function view(mode: string) {
     pitch += 0.26;
     dist *= HOLE.rs * (tall ? 33 : 21);
     roll = 0.14;
+  } else if (mode === 'gate') {
+    centre = gate.at;
+    az += Math.atan2(-gate.at.x, -gate.at.z) + 0.34;
+    pitch += 0.1;
+    dist *= GATE * (tall ? 7 : 4.6);
   } else if (mode === 'sun') {
     az += 0.7;
     pitch += 0.1;
@@ -1235,7 +1254,7 @@ function fly(mode: string, { seconds, instant }: Trip = {}): Promise<void> {
 const camPrev = V(),
   velocity = V();
 function moveCamera(dt: number) {
-  if (surface.on || inner.on) return;
+  if (surface.on || inner.on || tunnel.on) return;
   rig.gy += rig.vy * dt;
   rig.gp += rig.vp * dt;
   const drag = Math.exp(-dt * 3.2);
@@ -1275,7 +1294,7 @@ function moveCamera(dt: number) {
     camera.position.copy(to.pos);
     camera.quaternion.copy(to.quat);
   }
-  if (plunge.k > 0) camera.position.lerp(HOLE.at, plunge.k * plunge.k * 0.955);
+  if (plunge.k > 0) camera.position.lerp(plunge.to, plunge.k * plunge.k * 0.955);
   if (dive.k > 0 && dive.at && byKey[state.mode]) {
     // falling toward the chosen place
     const p = byKey[state.mode],
@@ -1328,6 +1347,7 @@ let panelTimer: Timer;
 /** Go to the whole system ('overview'), or to a world. */
 async function go(key: string, opts: Trip = {}): Promise<void> {
   if (film.on) return endVoyage(key);
+  if (light.on) return leaveLight();
   if (drift.on) {
     leaveDrift();
     if (key === 'overview') return;
@@ -1336,7 +1356,7 @@ async function go(key: string, opts: Trip = {}): Promise<void> {
     if (!realm.far) return crossOver(key);
   } else if (realm.far) {
     if (!(await crossBack())) return;
-    if (key === 'hole') return arrive('hole', 0);
+    if (key === 'gate') return arrive('gate', 0);
   }
   if (state.mode === 'ship' && key !== 'overview' && !opts.leave) return setCourse(key);
   if (inner.on) {
@@ -1383,7 +1403,7 @@ function arrive(key: string, wait: number) {
     const stray = lost.at(key);
     if (stray) discover(stray);
     if (still || stray) return;
-    if (key === 'hole' && !realm.far) flight.done.then(() => state.mode === 'hole' && void prepareBeyond());
+    if (key === 'gate') flight.done.then(() => state.mode === 'gate' && fuelled() && void prepareBeyond());
     else flight.done.then(() => prepareAhead(key));
   }, wait);
 }
@@ -1887,21 +1907,31 @@ function openPanel(key: string, placeKey?: string, quiet?: boolean) {
       left = log.worlds.length - log.size;
     if (log.complete)
       d.append(
-        el('p', '', 'Every stamp is in your log, so you can stop inside the black hole, or fly straight through it.'),
+        el('p', '', 'Every stamp is in your log, so you can stop inside the black hole.'),
         button('enter', 'Stop inside', () => enterHole()),
-        button('plain', 'Fly through to the second system', () => go('beyond')),
       );
-    else {
+    else
       d.append(
         el(
           'p',
           '',
-          `There is a second system on the other side. Something is hidden on the way there too, and it opens when you have landed on ${left === log.worlds.length ? `all ${left} worlds` : left === 1 ? 'one more world' : `${left} more worlds`}.`,
+          `Something is hidden inside. It opens when you have landed on ${left === log.worlds.length ? `all ${left} worlds` : left === 1 ? 'one more world' : `${left} more worlds`}.`,
         ),
-        button('enter', 'Fly through', () => go('beyond')),
         button('plain', 'Open the discovery log', () => log.open()),
       );
-    }
+    box.append(d);
+  }
+  if (key === 'gate') {
+    const d = el('div', 'secret'),
+      left = log.worlds.length - log.size,
+      next = log.worlds.find((_, i) => !log.cells[i]);
+    d.append(log.gauge(), el('p', '', fuelled() ? GATE_WORDS.full : GATE_WORDS.empty(left, log.worlds.length)));
+    if (fuelled()) d.append(button('enter', 'Go through the wormhole', () => go('beyond')));
+    else
+      d.append(
+        button('enter', `Fly to ${next!.name}`, () => go(next!.key)),
+        button('plain', 'Open the discovery log', () => log.open()),
+      );
     box.append(d);
   }
   if (s.points)
@@ -2095,8 +2125,8 @@ function say(text: string, hold = 7000) {
 }
 
 // Labels follow the planets; nearer ones win when two would overlap.
-/** The black hole, as a way home from the second system. */
-const BACK = { key: 'back', name: 'The way back', topic: 'Through the black hole', color: '#ffd9a0' };
+/** The gate, as a way home from the second system. */
+const BACK = { key: 'back', name: 'The way back', topic: 'Through the wormhole', color: '#ffd9a0' };
 const tags = [...WORLDS, ...BEYOND, BACK].map((s) => {
   const b = el('button', 'tag');
   b.append(el('b', '', s.name), el('span', '', s.topic));
@@ -2155,8 +2185,9 @@ function placeTags() {
     .map((t) => {
       const p = byKey[t.key],
         middle = t.key === 'sun' || t.key === STAR,
-        pos = p ? p.pos : middle ? ORIGIN : HOLE.at,
-        radius = p ? p.radius * (p.ring ? 1.4 : 1) : middle ? SUN_RADIUS : HOLE.rs * 4;
+        hub = t.key === 'gate' || t.key === 'back',
+        pos = p ? p.pos : middle ? ORIGIN : hub ? gate.at : HOLE.at,
+        radius = p ? p.radius * (p.ring ? 1.4 : 1) : middle ? SUN_RADIUS : hub ? GATE * 1.15 : HOLE.rs * 4;
       const d = pos.distanceTo(camera.position),
         s = project(pos),
         px = pixels(radius, d);
@@ -2387,6 +2418,14 @@ for (const s of [...WORLDS, ...BEYOND, BACK]) {
   b.addEventListener('pointerenter', () => tags.find((t) => t.key === s.key)!.node.classList.add('lit'));
   b.addEventListener('pointerleave', () => tags.find((t) => t.key === s.key)!.node.classList.remove('lit'));
   $('nav').append(b);
+}
+/** Say how much fuel there is, wherever the gate has its name. */
+function showFuel() {
+  const text = fuelled() ? 'Wormhole, open' : `Wormhole, fuel ${log.size}/${log.worlds.length}`,
+    tag = tags.find((t) => t.key === 'gate')!;
+  for (const n of [tag.node, $('nav').querySelector('[data-key=gate]')!])
+    child(n as HTMLElement, 'span').textContent = text;
+  tag.w = 0;
 }
 function markNav(key: string) {
   for (const b of $('nav').children as HTMLCollectionOf<HTMLElement>) {
@@ -2678,7 +2717,7 @@ canvas.addEventListener(
 );
 /** The place under the pointer, even while it is moving. */
 function pick(x: number, y: number) {
-  if (surface.on || film.on || inner.on || drift.on || state.mode === 'intro' || state.mode === 'ship') return null;
+  if (surface.on || film.on || inner.on || drift.on || ['intro', 'ship', 'light'].includes(state.mode)) return null;
   let best: string | null = null,
     score = 1;
   for (const t of tags) {
@@ -2708,9 +2747,15 @@ addEventListener('keydown', (e) => {
   }
   if (inner.on && e.key >= '1' && e.key <= '6') return pluck(insides().keys[+e.key - 1]);
   if (e.key.toLowerCase() === 'f' && !e.repeat && canScan()) return scan();
+  if (light.on) {
+    if (e.key === 'Escape') void leaveLight();
+    else if (e.key.toLowerCase() === 'c') light.lookBack = true;
+    return;
+  }
   if (state.mode === 'ship') {
     const k = e.key.toLowerCase();
     if (k === 'escape') return go('overview');
+    if (k === 'x' && !e.repeat) return startLight();
     if ((k === 'l' || k === 'enter') && !$('shipLand').hidden && !on('button')) return $('shipLand').click();
     if (KEYS[k] || (k === ' ' && !on('button, a'))) {
       e.preventDefault();
@@ -2749,8 +2794,12 @@ addEventListener('keyup', (e) => {
   // POWERS OFF: if (walker()) bar.key(e.key, false);
 });
 addEventListener('keyup', (e) => held.delete(KEYS[e.key.toLowerCase()] || (e.key === ' ' ? 'thrust' : '')));
+addEventListener('keyup', (e) => {
+  if (e.key.toLowerCase() === 'c') light.lookBack = false;
+});
 addEventListener('blur', () => {
   held.clear();
+  light.lookBack = false;
   walker()?.halt();
   // POWERS OFF: if (walker()) underfoot().powers.halt();
 });
@@ -2841,7 +2890,9 @@ function shipReach() {
     stray = n && lost.at(n.key);
   if (stray)
     return stray.key === 'hima' ? (lost.within(stray, ship.pos) ? n : null) : n.gap < stray.radius * 1.3 ? n : null;
-  return n && n.gap < (n.p ? n.radius * 2.4 + 1.2 : n.key === 'sun' ? 17 : HOLE.rs * 14) ? n : null;
+  return n && n.gap < (n.p ? n.radius * 2.4 + 1.2 : n.key === 'sun' ? 17 : n.key === 'gate' ? GATE * 5 : HOLE.rs * 14)
+    ? n
+    : null;
 }
 $('shipLand').addEventListener('click', async () => {
   const n = shipReach();
@@ -2891,7 +2942,11 @@ function flyShip(dt: number) {
         ? `Beside ${name(o.arrived)}. Land when you like.`
         : o.arrived === 'sun'
           ? 'This is as close to the Sun as is safe.'
-          : 'In orbit around the black hole. Your clock runs slow here. Look back at the Sun, and watch the planets race.',
+          : o.arrived === 'gate'
+            ? fuelled()
+              ? 'The gate is open. Thrust, and fly straight through it.'
+              : GATE_WORDS.shut
+            : 'In orbit around the black hole. Your clock runs slow here. Look back at the Sun, and watch the planets race.',
       9000,
     );
   if (!state.paused) {
@@ -2916,17 +2971,19 @@ function flyShip(dt: number) {
     say(`Too fast. The air over ${name(o.crashed)} threw you back.`, 4000);
     if (!reduced) animate(shake, { amount: [1, 0], duration: 700, ease: 'outQuad' });
   }
-  if (o.burned || o.lost) {
+  const taken = o.fell && !log.complete;
+  if (o.burned || o.lost || taken) {
     lens.color.set(o.burned ? '#ffb35c' : '#000');
     if (!reduced) animate(lens, { fade: [1, 0], duration: 1400, ease: 'outQuad' });
     ship.launch(byKey.afrek);
     cutTo('ship');
-    say(o.burned ? 'Too close to the Sun. Here is a new ship.' : 'You left the system. Here is a new ship.', 5000);
+    say(
+      `${o.burned ? 'Too close to the Sun.' : taken ? 'The black hole kept your ship.' : 'You left the system.'} Here is a new ship.`,
+      5000,
+    );
   }
-  if (o.fell) {
-    if (log.complete) enterHole(true);
-    else crossOver('beyond', true);
-  }
+  if (o.fell && log.complete) enterHole(true);
+  else if (fuelled() && !flight.on && gate.holds(ship.pos)) crossOver('beyond', true);
   const n = ship.near,
     near = shipReach(),
     text = `${ship.speed.toFixed(1)}|${n.key}|${Math.max(0, n.gap).toFixed(0)}|${near?.key}|${flight.on}|${ship.weight.toFixed(1)}`;
@@ -2939,6 +2996,7 @@ function flyShip(dt: number) {
     const pull = $('shipPull'),
       { plain, boost } = ship.thrust;
     pull.hidden = ship.weight < 0.6;
+    $('shipLightspeed').hidden = !pull.hidden; // no room for it beside the clocks
     pull.classList.toggle('danger', ship.weight > plain);
     pull.textContent = `The black hole pulls with ${ship.weight.toFixed(1)}. ${
       ship.weight > boost
@@ -2956,7 +3014,9 @@ function flyShip(dt: number) {
           ? `Land on ${name(near.key)}`
           : near.key === 'sun'
             ? 'Meet Ayush'
-            : 'Read how it works';
+            : near.key === 'gate'
+              ? 'Look at the gate'
+              : 'Read how it works';
   }
 }
 
@@ -3134,13 +3194,20 @@ function showStamp(w: World) {
     words = el('div');
   words.append(
     el('b', '', `Stamped: ${w.name}`),
-    el('span', '', left ? `${left} more to find` : 'Your log is full. You can stop inside the black hole.'),
+    el(
+      'span',
+      '',
+      left
+        ? `You earned ${FUEL}. ${left} more ${left === 1 ? 'world opens' : 'worlds open'} the wormhole gate.`
+        : `Your ${FUEL} is full. The wormhole gate will open for you.`,
+    ),
+    log.gauge(),
   );
   if (!left)
     words.append(
-      button('plain', 'Go to the black hole', () => {
+      button('plain', 'Go to the gate', () => {
         t.classList.remove('show');
-        enterHole();
+        go('gate');
       }),
     );
   t.replaceChildren(log.stamp(w), words);
@@ -3279,14 +3346,18 @@ async function leaveInside() {
   else dim(0, 1200);
 }
 $('climb').addEventListener('click', () => go('hole'));
-$('through').addEventListener('click', () => go('beyond'));
 log.attach({
   worlds: WORLDS.filter((w) => byKey[w.key]),
   visit: go,
   enter: () => enterHole(),
+  gate: () => void go('gate'),
+  counted: showFuel,
   lost: () => lost.sites.map(({ key, found, place: { name, topic } }) => ({ key, name, topic, found })),
   forget: () => lost.forget(),
 });
+
+gate.settle(waved ? CELLS.map(() => true) : log.cells);
+gate.onCell = (i) => score.pluck([50, 57, 62, 65, 69, 74][i], (i / 5) * 1.2 - 0.6, 0.8);
 
 // ---------------------------------------------------------------- the whole system in view
 /** Looking at a whole system, with nothing in the way. */
@@ -3349,6 +3420,104 @@ function pullShip(e: PointerEvent) {
   if (to) drift.drag(to);
 }
 
+// ---------------------------------------------------------------- the trip at the speed of light
+const light = new LightRun({ system: scene, sky, hull: ship.mesh, glow, relativity, score, reduced, small });
+async function startLight() {
+  if (light.on || surface.busy || flight.on || realm.far || !['overview', 'ship'].includes(state.mode)) return;
+  surface.busy = true;
+  cancelAim();
+  say('');
+  if (drift.on) leaveDrift();
+  if (state.paused) $('pause').click();
+  // Its shaders are built while the window is dark, so that nothing halts on the way.
+  const built = still ? null : within(8000, renderer.compileAsync(light.scene, camera));
+  if (!reduced && !still) await dim(1, 700, '#000');
+  await built;
+  if (state.mode === 'ship') leaveShip();
+  ship.docked = null;
+  light.open(
+    ['shigoto', 'taito', 'korero'].map((k) => ({ pos: byKey[k].pos, radius: byKey[k].radius, ringed: k === 'korero' })),
+    [HOLE.at, gate.at],
+  );
+  markNav('');
+  setMode('light');
+  cutTo('light');
+  $('lightLeave').focus({ preventScroll: true });
+  surface.busy = false;
+  if (reduced || still) lens.fade = 0;
+  else void dim(0, 1200);
+}
+/** Home again, beside a world that has aged by as long as the trip took there. */
+async function leaveLight() {
+  if (!light.on || surface.busy) return;
+  surface.busy = true;
+  const { home, mine } = light,
+    { shigoto } = byKey,
+    whole = light.veil >= 1;
+  if (!whole && !reduced && !still) await dim(1, 600, '#000');
+  light.close();
+  scenePass.scene = scene;
+  setPace('space');
+  dilation.aged += home / (365.25 * 86400);
+  // On its day side, where the ice shows.
+  const out = shigoto.pos.clone().normalize();
+  ship.launch(shigoto);
+  ship.pos.copy(shigoto.pos).addScaledVector(out, -shigoto.radius * 3.1);
+  ship.pos.addScaledVector(V(out.z, 0.3, -out.x), shigoto.radius * 1.9);
+  ship.face(shigoto.pos.clone().sub(ship.pos));
+  takeHelm();
+  setMode('ship');
+  cutTo('ship');
+  surface.busy = false;
+  if (still) lens.fade = 0;
+  else void dim(0, whole ? 2200 : 900);
+  say(
+    home > 1.5 * 365.25 * 86400
+      ? `Home again. You were gone for ${Math.round(mine)} seconds, and ${elapsed(home)} went by here. Look how the worlds have changed.`
+      : `Home again. You were gone for ${Math.round(mine)} seconds, and ${home < 3600 ? `${Math.round(home)} seconds` : elapsed(home)} went by here.`,
+    12000,
+  );
+}
+/** One frame of the trip. */
+function runLight(dt: number) {
+  const over = light.update(dt);
+  if (!pointers.size) {
+    // The view drifts back to the way ahead once it is let go.
+    rig.gy *= Math.exp(-dt * 0.9);
+    rig.gp *= Math.exp(-dt * 0.9);
+  }
+  if (!light.near && scenePass.scene !== light.scene) {
+    scenePass.scene = light.scene;
+    setPace('light');
+  }
+  if (light.veil > 0 && !surface.busy) {
+    lens.color.setRGB(0.93, 0.87, 0.78);
+    lens.fade = light.veil;
+  }
+  if (over) void leaveLight();
+}
+for (const id of ['startLight', 'shipLightspeed']) $(id).addEventListener('click', () => startLight());
+$('lightLeave').addEventListener('click', () => leaveLight());
+{
+  const b = $('lightBack'),
+    look = (on: boolean) => () => {
+      light.lookBack = on;
+    };
+  b.addEventListener('pointerdown', (e) => {
+    b.setPointerCapture(e.pointerId);
+    light.lookBack = true;
+  });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) b.addEventListener(end, look(false));
+  b.addEventListener('keydown', (e) => {
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      light.lookBack = true;
+    }
+  });
+  b.addEventListener('keyup', look(false));
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
 // ---------------------------------------------------------------- rare events
 const rare = new Rare(camera, score, glow([0.45, 0.9, 1], 9, 1), reduced);
 scene.add(rare.group);
@@ -3356,7 +3525,7 @@ scene.add(rare.group);
 // ---------------------------------------------------------------- traffic, lost places and the scanner
 const lost = new Lost(gravity as Gravity, U, glow, lite);
 scene.add(lost.group);
-ship.sites = lost.sites;
+ship.sites = [...lost.sites, gate.site];
 const traffic = new Traffic(
   gravity.planets.map((p) => ({
     key: p.key,
@@ -3533,7 +3702,7 @@ function runTraffic(step: number, dt: number) {
     );
 }
 
-// ---------------------------------------------------------------- through the black hole
+// ---------------------------------------------------------------- through the wormhole
 const farScene = new THREE.Scene();
 let farReady: Promise<void> | null = null;
 let farGravity: Gravity<Planet, Comet> | null = null;
@@ -3552,7 +3721,15 @@ function prepareBeyond(): Promise<void> {
       ghar = new Star({ ...KINDS_OF_STAR.hot, radius: STAR_RADIUS }, steady, !lite);
     farScene.add(ghar.mesh, ghar.corona);
     const all = g.planets.map((p) => paintable(p.key));
-    if (!still) await within(8000, Promise.all([painter.compile(all), renderer.compileAsync(farScene, camera)]));
+    if (!still)
+      await within(
+        8000,
+        Promise.all([
+          painter.compile(all),
+          renderer.compileAsync(farScene, camera),
+          renderer.compileAsync(tunnel.scene, tunnel.camera),
+        ]),
+      );
     const rehearse = () => {
       renderer.setRenderTarget(rehearsal);
       renderer.render(farScene, camera);
@@ -3563,12 +3740,13 @@ function prepareBeyond(): Promise<void> {
     await done;
   })());
 }
-/** Change which system is drawn. The sky, the hole and the dust are the same objects in both. */
+/** Change which system is drawn. The sky, the gate and the dust are the same objects in both. */
 function enterRealm(far: boolean) {
   const to = far ? farScene : scene;
   realm.far = far;
   realm.gravity = far ? farGravity! : gravity;
-  to.add(sky, hole, dust, sparks.mesh!);
+  to.add(sky, gate.group, dust, sparks.mesh!);
+  gate.place(far);
   skyRot.copy(far ? FAR_ROT : NEAR_SKY);
   if (far) skyTint.set(...FAR_SKY.tint);
   else skyTint.set(1, 1, 1);
@@ -3580,79 +3758,98 @@ function enterRealm(far: boolean) {
   document.body.classList.toggle('far', far);
   $('nav').scrollTo({ left: 0 });
 }
-/** Fly through to the second system. `fell` is true when a ship went in by itself. */
-async function crossOver(key: string, fell = false): Promise<void> {
+/** Ride from one side to the other, while `ready` finishes. The screen is dark before it and bright after it. */
+async function ride(far: boolean, ready: Promise<void>) {
+  tunnel.begin(far);
+  scenePass.scene = tunnel.scene;
+  scenePass.camera = tunnel.camera;
+  grade.uniforms.uExposure.value = 1;
+  grade.uniforms.uWarp.value = 0;
+  setMode('tunnel');
+  void dim(0, 700);
+  await wait((Tunnel.LONG - 0.7) * 1000);
+  await Promise.all([dim(1, 700, far ? '#dfe4ff' : '#ffe2b8'), ready]);
+  tunnel.on = false;
+}
+/** Go through the gate to the second system. `flown` is true when a ship went in by itself. */
+async function crossOver(key: string, flown = false): Promise<void> {
   if (surface.busy || realm.far) return;
-  const inside = inner.on;
   if (state.mode === 'ship') {
     leaveShip();
-    if (!fell) cutTo('overview');
+    if (!flown) cutTo('overview');
   }
-  if (!inside && !fell && state.mode !== 'hole') {
-    await go('hole');
-    if (state.mode !== 'hole') return;
+  if (!flown && state.mode !== 'gate') {
+    await go('gate');
+    if (state.mode !== 'gate') return;
   }
+  if (!fuelled()) return say(GATE_WORDS.shut);
   surface.busy = true;
   clearTimeout(panelTimer);
   closePanel();
   say('');
-  score.muffle(2.6);
   const ready = prepareBeyond();
   if (!reduced && !still) {
-    if (!inside && !fell) {
-      document.body.classList.add('flying');
-      sendSignal();
-      startPlunge(2900);
+    document.body.classList.add('flying');
+    for (let i = 0; i < 80 && gate.open < 1; i++) await wait(100); // the last cells may still be filling
+    score.muffle(2.6);
+    if (!flown) {
+      startPlunge(2900, gate.at);
       await wait(1900);
     }
-    await dim(1, inside || fell ? 600 : 1000, '#dfe4ff');
+    await dim(1, flown ? 350 : 1000, '#0a1222');
+    endPlunge();
+    jobs.rate = 2;
+    await ride(true, ready);
   }
   jobs.rate = 4;
   await ready;
   jobs.rate = 1;
-  if (inside) shutInside();
   enterRealm(true);
   endPlunge();
   surface.busy = false;
+  document.body.classList.remove('flying');
   markNav('');
   setMode('beyond');
   if (reduced || still) {
     cutTo('beyond');
     lens.fade = 0;
   } else {
-    // Come out of the hole facing the new star.
-    cutTo('hole');
-    camera.position.copy(HOLE.at).multiplyScalar(1 - (HOLE.rs * 9) / HOLE.at.length());
+    // Come out of the gate facing the new star.
+    cutTo('gate');
+    camera.position.copy(gate.at).multiplyScalar(1 - (GATE * 2) / gate.at.length());
     camera.lookAt(0, 0, 0);
-    dim(0, 2200);
+    dim(0, 1800);
     await fly('beyond', { seconds: 6 });
   }
   if (state.mode !== 'beyond') return;
   if (key !== 'beyond') return go(key);
-  say('The second system. This side is for life away from work. The way back is through the black hole.', 9000);
+  say(GATE_WORDS.arrived, 9000);
 }
-/** Return to the first system, beside its black hole. Resolves to false if something else is going on. */
+/** Return to the first system, beside its gate. Resolves to false if something else is going on. */
 async function crossBack(): Promise<boolean> {
   if (surface.busy) return false;
   surface.busy = true;
   clearTimeout(panelTimer);
   closePanel();
   say('');
+  if (state.place) standOff();
   if (!reduced && !still) {
-    setMode('hole');
-    await fly('hole', { seconds: 3 });
+    setMode('gate');
+    await fly('gate', { seconds: 3 });
     document.body.classList.add('flying');
     score.muffle(1.8);
-    startPlunge(1500);
-    await wait(600);
-    await dim(1, 850, '#ffe2b8');
+    startPlunge(1700, gate.at);
+    await wait(900);
+    await dim(1, 750, '#0a1222');
+    endPlunge();
+    await ride(false, Promise.resolve());
     document.body.classList.remove('flying');
   }
   enterRealm(false);
   endPlunge();
-  setMode('hole');
-  cutTo('hole');
-  markNav('hole');
+  setMode('gate');
+  cutTo('gate');
+  markNav('gate');
   surface.busy = false;
   if (reduced || still) lens.fade = 0;
   else dim(0, 1200);
@@ -3789,9 +3986,11 @@ function simulate(dt: number) {
   let step =
     state.paused || state.mode === 'intro'
       ? 0
-      : state.mode === 'ship'
-        ? dt * RATE * dilation.rate
-        : dt * state.speed * state.focus;
+      : light.on
+        ? 0 // the ship is so fast that the planets seem to stand still
+        : state.mode === 'ship'
+          ? dt * RATE * dilation.rate
+          : dt * state.speed * state.focus;
   if (drift.on) {
     step = drift.step(dt);
     if (step > 0) gravity.advance(step);
@@ -3856,16 +4055,17 @@ function simulate(dt: number) {
     field.update(dt, state.aiming, still || reduced);
   }
   // From far away the camera adds a little fill light, so planets on the near side still read.
-  U.uFill.value = roaming()
-    ? 0.35
-    : wide()
-      ? smooth(camera.position.distanceTo(V()), 30, 140)
-      : U.uFill.value * Math.exp(-dt * 2);
+  U.uFill.value =
+    roaming() || light.on
+      ? 0.35
+      : wide()
+        ? smooth(camera.position.distanceTo(V()), 30, 140)
+        : U.uFill.value * Math.exp(-dt * 2);
   U.uPower.value = Math.min(1.5, 0.12 + 0.88 * gravity.sun);
   tint(gravity.sun, U.uTint.value);
   if (realm.far) U.uLight.value.copy(FAR_LIGHT);
   else tint(gravity.sun, U.uLight.value, 0.7).multiply(DAYLIGHT);
-  relativity.update(state.mode === 'ship' && !reduced ? ship.vel : null, dt);
+  if (!light.on) relativity.update(state.mode === 'ship' && !reduced ? ship.vel : null, dt);
   for (const p of gravity.planets) {
     p.u.uLight.value.copy(U.uLight.value);
     relativity.colour(p.u.uLight.value, p.pos, camera.position);
@@ -3877,8 +4077,9 @@ function simulate(dt: number) {
 function frame(dt: number) {
   state.elapsed += dt;
   U.uTime.value = state.elapsed + 40;
-  simulate(dt);
-  if (state.mode === 'ship') flyShip(dt);
+  if (light.on) runLight(dt);
+  if (!light.on || light.near) simulate(dt);
+  if (state.mode === 'ship' && !tunnel.on) flyShip(dt);
   moveCamera(dt);
   rare.update(dt, canRead() && !flight.on && !state.aiming && !document.querySelector('#log:not([hidden])'));
   if (!realm.far && !surface.on)
@@ -3889,6 +4090,19 @@ function frame(dt: number) {
       controlsBox(),
     );
   placeHail();
+  if (tunnel.on) tunnel.update(dt);
+  else if (!surface.on && !inner.on) {
+    gate.group.visible = !drift.on; // the challenge is only about the planets
+    const watching = state.mode === 'gate' || (state.mode === 'ship' && ship.near.key === 'gate');
+    gate.update(
+      still ? 10 : dt,
+      waved || realm.far ? CELLS.map(() => true) : log.cells,
+      watching,
+      camera.position,
+      U.uPix.value,
+      reduced,
+    );
+  }
   if (inner.on) {
     insides().pixels = innerHeight * pace.ratio;
     insides().update(dt);
@@ -3951,7 +4165,15 @@ const reading = () =>
   !(walker() && !foot.reading);
 /** Something is under way that would show if it stopped or slowed down. */
 const moving = () =>
-  film.on || inner.on || drift.on || flight.on || surface.busy || surface.drop > 0.001 || dive.k > 0 || plunge.k > 0;
+  film.on ||
+  inner.on ||
+  drift.on ||
+  light.on ||
+  flight.on ||
+  surface.busy ||
+  surface.drop > 0.001 ||
+  dive.k > 0 ||
+  plunge.k > 0;
 function loop(now: number) {
   requestAnimationFrame(loop);
   if (document.hidden || document.body.classList.contains('reading')) {
@@ -4034,6 +4256,9 @@ if (still)
     dilation,
     relativity,
     drift,
+    light,
+    startLight,
+    leaveLight,
     startDrift,
     startVoyage,
     runVoyage,
@@ -4061,6 +4286,9 @@ if (still)
     ready,
     realm,
     crossOver,
+    gate,
+    tunnel,
+    scenePass,
     rare,
     traffic,
     lost,

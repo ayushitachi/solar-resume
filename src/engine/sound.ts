@@ -14,6 +14,9 @@ const MIX: Record<string, number[]> = {
   voyage: [0.8, 0.9, 1.05, 1.1],
   inside: [0.8, 0, 0.45, 0.3],
   beyond: [1.0, 0, 0.35, 1.3],
+  gate: [1.0, 0.2, 0.9, 1.0],
+  tunnel: [1.1, 0.9, 1.1, 0.4],
+  light: [1.0, 0, 0.5, 0],
 };
 // What each world sounds like up close. Bands of noise: [centre in Hz, width, level, how fast it swells, how much].
 const PLACE: Record<string, Surroundings> = {
@@ -497,6 +500,43 @@ export class Score {
       [90, 34, 1.12, 1.4, 0.16],
     ]);
   }
+  /** The engine on the way to the speed of light: on, or off. */
+  rush(on: boolean) {
+    const old = this.engine;
+    this.engine = null;
+    if (old) {
+      old.gain.gain.setTargetAtTime(0, old.gain.context.currentTime, 0.4);
+      old.tones.forEach((o) => o.stop(old.gain.context.currentTime + 2.5));
+    }
+    if (!on || !this.ctx || !this.on) return;
+    const c = this.ctx,
+      gain = c.createGain(),
+      air = c.createBiquadFilter();
+    gain.gain.value = 0;
+    air.type = 'lowpass';
+    air.frequency.value = 160;
+    air.connect(gain);
+    gain.connect(this.tone);
+    const tones = [1, 1.006, 1.5].map((times) => {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = 42 * times;
+      o.connect(air);
+      o.start();
+      return o;
+    });
+    this.engine = { gain, air, tones };
+  }
+  /** How hard it is running, and how loud, both from 0 to 1. */
+  push(hard: number, loud: number) {
+    if (!this.engine) return;
+    const { gain, air, tones } = this.engine,
+      t = gain.context.currentTime;
+    gain.gain.setTargetAtTime((0.05 + 0.05 * hard) * loud, t, 0.25);
+    air.frequency.setTargetAtTime(150 + 750 * hard, t, 0.3);
+    [1, 1.006, 1.5].forEach((times, i) => tones[i].frequency.setTargetAtTime(42 * times * (1 + hard), t, 0.3));
+  }
+  private engine: { gain: GainNode; air: BiquadFilterNode; tones: OscillatorNode[] } | null = null;
   /** Gliding tones: [from in Hz, to, when it starts, how long it lasts, level]. */
   private tones(all: [number, number, number, number, number][]) {
     if (!this.ctx || !this.on) return;

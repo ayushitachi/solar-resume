@@ -1115,6 +1115,18 @@ export const WORLDS: World[] = [
     ],
   },
   {
+    key: 'gate',
+    name: 'Setu',
+    topic: 'Wormhole gate',
+    word: 'Sanskrit, सेतु: bridge',
+    color: '#9fc4ff',
+    lead: 'A ring with six cells in it. Fill them all and it opens a wormhole to a second system, with three more worlds to explore.',
+    points: [
+      'General relativity allows wormholes, but nobody has ever seen one. Holding one open would take a kind of matter that may not exist.',
+      'So the fuel here is made up. The way the opening bends the stars around it is only drawn to look right.',
+    ],
+  },
+  {
     key: 'hole',
     name: 'Nola',
     topic: 'How it works',

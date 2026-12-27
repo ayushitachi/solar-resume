@@ -1,5 +1,6 @@
 // The discovery log: one stamp for each world someone has set foot on.
 import type { World } from '../types';
+import { FUEL } from '../content/gate';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MARKS: Record<string, string> = {
@@ -25,6 +26,10 @@ interface Actions {
   visit: (key: string) => void;
   /** Go into the black hole. */
   enter: () => void;
+  /** Go to the wormhole gate. */
+  gate: () => void;
+  /** Told whenever the number of stamps changes. */
+  counted: () => void;
   /** The lost places: what to call each one, and whether it has been found. */
   lost: () => { key: string; name: string; topic: string; found: boolean }[];
   /** Lose them all again. */
@@ -37,6 +42,8 @@ export class Log {
   worlds: World[];
   private visit: Actions['visit'] = () => {};
   private enter: Actions['enter'] = () => {};
+  private gate: Actions['gate'] = () => {};
+  private counted: Actions['counted'] = () => {};
   private lost: Actions['lost'] = () => [];
   private forget: Actions['forget'] = () => {};
   private box: HTMLElement;
@@ -63,8 +70,8 @@ export class Log {
       if (e.target === this.box) this.close();
     });
   }
-  attach({ worlds, visit, enter, lost, forget }: Actions) {
-    Object.assign(this, { worlds, visit, enter, lost, forget });
+  attach({ worlds, visit, enter, gate, counted, lost, forget }: Actions) {
+    Object.assign(this, { worlds, visit, enter, gate, counted, lost, forget });
     for (const k of Object.keys(this.found)) if (!worlds.some((w) => w.key === k)) delete this.found[k];
     this.count();
   }
@@ -81,6 +88,25 @@ export class Log {
   count() {
     this.button.textContent = `Log ${this.size}/${this.worlds.length}`;
     this.button.setAttribute('aria-label', `Discovery log, ${this.size} of ${this.worlds.length} stamps`);
+    this.counted();
+  }
+  /** Which cells of the gate hold fuel: one for each world, in the order of the list. */
+  get cells() {
+    return this.worlds.map((w) => !!this.found[w.key]);
+  }
+  /** The six cells as a row of small lights. */
+  gauge(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'cells';
+    box.setAttribute('role', 'img');
+    box.setAttribute('aria-label', `${FUEL}: ${this.size} of ${this.worlds.length} cells full`);
+    for (const w of this.worlds) {
+      const cell = document.createElement('i');
+      cell.style.setProperty('--tone', w.color);
+      cell.classList.toggle('has', !!this.found[w.key]);
+      box.append(cell);
+    }
+    return box;
   }
   /** Returns true when this world is new. */
   earn(key: string, place: string): boolean {
@@ -177,22 +203,28 @@ export class Log {
       }),
     );
     const foot = el('div', 'foot');
-    if (left)
+    const fuel = el('p', 'fuel'),
+      leave = (cls: string, text: string, to: () => void) => {
+        const b = el('button', cls, text);
+        b.addEventListener('click', () => {
+          this.close();
+          to();
+        });
+        return b;
+      };
+    fuel.append(
+      el('b', '', FUEL),
+      this.gauge(),
+      left
+        ? `Each world you land on fills a cell. ${left === this.worlds.length ? `All ${left} open` : left === 1 ? 'One more opens' : `${left} more open`} the wormhole gate, and the way inside the black hole.`
+        : 'Every cell is full. The wormhole gate is open, and you can stop inside the black hole.',
+    );
+    foot.append(fuel);
+    if (!left)
       foot.append(
-        el(
-          'p',
-          '',
-          `Land on ${left === this.worlds.length ? 'every world' : left === 1 ? 'one more world' : `${left} more worlds`} and you can stop inside the black hole.`,
-        ),
+        leave('enter', 'Go to the wormhole gate', () => this.gate()),
+        leave('plain', 'Enter the black hole', () => this.enter()),
       );
-    else {
-      const b = el('button', 'enter', 'Enter the black hole');
-      b.addEventListener('click', () => {
-        this.close();
-        this.enter();
-      });
-      foot.append(el('p', '', 'Every stamp is here. You can stop inside the black hole.'), b);
-    }
     if (this.size || lost.some((l) => l.found)) {
       const b = el('button', 'plain', 'Start the log again');
       b.addEventListener('click', () => {

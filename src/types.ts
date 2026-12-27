@@ -65,6 +65,7 @@ export interface World {
   points?: string[];
   /** A label and its answer. One with an empty answer is left out. */
   facts?: [label: string, answer: string][];
+  story?: Story;
 }
 /** A world that can be landed on. */
 export type Land = World & { places: Place[] };

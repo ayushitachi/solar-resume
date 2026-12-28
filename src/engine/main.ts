@@ -1042,19 +1042,37 @@ async function prepare(w: Land): Promise<void> {
     if (still) jobs.flush();
     await done;
     g.settled = true;
-  })());
+  })().catch((e) => {
+    g.ready = undefined; // so the next landing can try again
+    throw e;
+  }));
 }
 /** While someone reads about a world, get its landscape ready. */
 async function prepareAhead(key: string) {
   if (!world(key).places) return;
   await wait(400);
-  if (state.mode === key && !state.place && !surface.busy) await prepare(landAt(key));
+  if (state.mode === key && !state.place && !surface.busy) prepareQuietly(landAt(key));
 }
-/** Wait for a place, using a black screen to work faster. */
+/** Start early. If that fails nobody has to know, because landing tries again and says so if it can't. */
+function prepareQuietly(w: Land) {
+  prepare(w).catch((e) => console.warn(`${w.name} is not ready yet`, e));
+}
+/**
+ * Wait for a place, using a dark screen to work faster. The work also goes on between frames, because some browsers draw
+ * only once a second to save power, and the screen would then stay dark for half a minute.
+ */
 async function readyToLand(w: Land) {
   jobs.rate = 4;
-  await prepare(w);
-  jobs.rate = 1;
+  const pump = still ? undefined : setInterval(() => jobs.tick(), 30),
+    slow = still ? undefined : setTimeout(() => say(`Getting ${w.name} ready.`, 90000), 1500);
+  try {
+    await prepare(w);
+  } finally {
+    clearInterval(pump);
+    clearTimeout(slow);
+    if ($('hint').textContent?.startsWith('Getting ')) say('');
+    jobs.rate = 1;
+  }
 }
 const HOLE_BASE = Math.atan2(HOLE.at.x, HOLE.at.z); // looks at the hole with our Sun behind it
 
@@ -1461,8 +1479,37 @@ function cutTo(mode: string) {
   camPrev.copy(v.pos);
 }
 
-/** Drop from orbit to a place on the world we are at. */
-async function land(worldKey: string, placeKey: string, { instant, spot }: { instant?: boolean; spot?: number } = {}) {
+interface Landing {
+  instant?: boolean;
+  spot?: number;
+}
+/** Drop from orbit to a place on the world we are at. If that fails, go back to where we were, with everything working. */
+async function land(worldKey: string, placeKey: string, how: Landing = {}) {
+  try {
+    await descend(worldKey, placeKey, how);
+  } catch (e) {
+    console.error(e);
+    callOff(worldKey);
+  }
+}
+/** Bring the light back after a landing that failed. Otherwise the screen stays dark and no other world opens either. */
+function callOff(worldKey: string) {
+  const w = landAt(worldKey);
+  surface.busy = false;
+  document.body.classList.remove('flying');
+  if (document.body.dataset.mode === 'ground' && state.place && state.mode !== worldKey) {
+    openPanel(state.mode, state.place); // still standing on the world we were leaving
+  } else {
+    standOff();
+    setMode(worldKey);
+    cutTo(worldKey);
+    openPanel(worldKey);
+  }
+  if (reduced) lens.fade = 0;
+  else dim(0, 900);
+  say(`${w.name} could not be loaded. Check your connection, then try again.`, 12000);
+}
+async function descend(worldKey: string, placeKey: string, { instant, spot }: Landing) {
   if (surface.busy) return;
   const w = landAt(worldKey),
     place = placeOf(w, placeKey),
@@ -1471,7 +1518,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
   if (state.place) {
     surface.busy = true;
     closePanel();
-    prepare(w);
+    prepareQuietly(w);
     await dim(1, 700, w.color);
     await readyToLand(w);
     surface.busy = false;
@@ -1481,7 +1528,7 @@ async function land(worldKey: string, placeKey: string, { instant, spot }: { ins
     surface.busy = true;
     closePanel();
     if (!instant && !reduced) {
-      prepare(w);
+      prepareQuietly(w);
       document.body.classList.add('flying');
       dive.at = byKey[worldKey].spots[w.places.indexOf(place)];
       score.muffle(2.1);
@@ -3077,7 +3124,16 @@ async function startVoyage() {
   sharpen('shigoto');
   for (const s of SHOTS)
     if (s.space === undefined && film.on) {
-      await prepare(landAt(s.world));
+      try {
+        await prepare(landAt(s.world));
+      } catch (e) {
+        console.error(e);
+        if (film.on) {
+          endVoyage();
+          say('The voyage could not be loaded. Check your connection, then try again.', 12000);
+        }
+        return;
+      }
       await wait(250);
     } // ready before their cut comes
 }

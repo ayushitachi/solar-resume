@@ -13,10 +13,23 @@ interface Clay {
 const shapes = new Map<string, Clay>();
 const asked = new Map<string, Promise<void>>();
 
+const TRIES = 3,
+  PATIENCE = 15000; // ms to wait for one file before asking again
+
+/** Fetch a file, and ask again if the connection drops it. */
+async function download(name: string): Promise<ArrayBuffer> {
+  for (let i = 1; ; i++)
+    try {
+      const answer = await fetch(`models/${name}.clay`, { signal: AbortSignal.timeout(PATIENCE) });
+      if (!answer.ok) throw new Error(`No model called ${name}`);
+      return await answer.arrayBuffer();
+    } catch (e) {
+      if (i === TRIES) throw e;
+      await new Promise((ok) => setTimeout(ok, 400 * i));
+    }
+}
 async function fetchClay(name: string) {
-  const answer = await fetch(`models/${name}.clay`);
-  if (!answer.ok) throw new Error(`No model called ${name}`);
-  let raw = await answer.arrayBuffer();
+  let raw = await download(name);
   // Packed with gzip, unless the server or the browser has already opened it.
   if (new DataView(raw).getUint16(0) === 0x1f8b)
     raw = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
